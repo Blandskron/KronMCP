@@ -123,6 +123,8 @@ def test_a_lost_or_foreign_key_stops_it_and_is_not_replaced(instance: Instance) 
         assert not key.exists()
 
     key.write_bytes(mine.replace(mine[20:24], b"AAAA"))
+    # En Linux, una clave que cualquiera puede leer se rechaza antes de mirar cuál es.
+    key.chmod(0o600)
     for role in ("all", "gateway"):
         foreign = instance.run("serve", KRONMCP_ROLE=role)
         assert foreign.returncode == 1
