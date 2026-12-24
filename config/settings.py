@@ -5,6 +5,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from core import master_key
+from core.cipher import Purpose
 from core.master_key import MasterKeyMissing
 from core.settings import Settings, load
 
@@ -39,13 +40,13 @@ def _signing_keys(settings: Settings) -> list[str]:
     except MasterKeyMissing:
         # Antes de «migrate» no la hay. Vacía, Django falla en cuanto algo quiera firmar.
         return [""]
-    return [key.derive("django").hex() for key in keyring.keys]
+    return [key.derive(Purpose.DJANGO).hex() for key in keyring.keys]
 
 
 SECRET_KEY, *SECRET_KEY_FALLBACKS = _signing_keys(KRONMCP)
 DATABASES = {"default": _database(KRONMCP)}
 # Los usuarios llegan en T1-05, con su propio modelo: cambiarlo después de migrar es muy costoso.
-INSTALLED_APPS = ["installation", "django.contrib.sessions"]
+INSTALLED_APPS = ["installation", "vault", "django.contrib.sessions"]
 ROOT_URLCONF = "config.urls"
 
 # Del plano de control. El gateway no pasa por aquí (ADR-04).

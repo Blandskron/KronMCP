@@ -155,5 +155,7 @@ Nace en la carpeta de datos la primera vez, o se monta como secreto. De ella se 
 
 - **Porque** una copia robada de la base no debe servir para nada. Y si la clave se pierde, crear otra escondería la pérdida: por eso no se arranca.
 - **Descartado:** pedir la clave en una variable de entorno, que se ve en la configuración del contenedor y acaba en registros. Un valor por defecto, que ya fue un fallo grave en otra plataforma.
-- **Coste:** hay que copiarla aparte. Sin ella, las credenciales guardadas no se recuperan.
+- **Cifrado:** AES-256-GCM, con cada dato atado a su tabla, fila, columna y organización. Copiado a otro sitio, no se abre. Igual que en KronLLM.
+- **Rotación:** dos pasos, para que nada se quede sin su clave. Quien cifra retiene un cerrojo hasta confirmar y quien cambia las claves espera a tenerlo. El archivo se lee en cada operación, así que vale para todos los procesos sin avisarlos.
+- **Coste:** hay que copiarla aparte. Sin ella, las credenciales guardadas no se recuperan. Todos los procesos deben ver el mismo archivo.
 - **Revisar si** hace falta un gestor de claves externo, en E6.

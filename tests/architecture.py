@@ -17,10 +17,11 @@ ALLOWED: dict[str, set[str]] = {
     "runner": {"core", "tools"},
     "gateway": {"core", "tools", "engine"},
     "audit": {"core"},
+    "vault": {"core"},
     "tenancy": {"core", "audit"},
     "access": {"core", "audit", "tenancy"},
-    "registry": {"core", "tools", "audit", "tenancy", "access"},
-    "installation": set(DOMAIN),
+    "registry": {"core", "tools", "audit", "vault", "tenancy", "access"},
+    "installation": {*DOMAIN, "vault"},
     "console": {*DOMAIN, "installation"},
     "api": {*DOMAIN, "installation"},
 }
@@ -38,6 +39,7 @@ EXTERNAL: dict[str, set[str]] = {
     "engine": {"agnara"},
     "upstream": {"httpx2", "mcp", "mcp_types"},
     "gateway": {"mcp", "mcp_types", "starlette"},
+    "vault": {"django"},
     "installation": {"django"},
     "config": {"anyio", "django", "starlette", "uvicorn"},
 }

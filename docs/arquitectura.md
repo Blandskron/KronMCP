@@ -74,7 +74,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 
 | Módulo | Responsabilidad | Puede depender de |
 |---|---|---|
-| `core` | Configuración, clave maestra, errores, secretos y la única salida de red. Puro | — |
+| `core` | Configuración, clave maestra, cifrado, errores, secretos y la única salida de red. Puro | — |
 | `tools` | Definición, esquema, clasificación, huella y nombre público. Puro, sin red | `core` |
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |
@@ -82,14 +82,15 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `connectors` | API, GraphQL y servicios como herramientas (E3). Puro | `core`, `tools` |
 | `runner` | Hablar con el proceso aislado que ejecuta STDIO y código (E3). Puro | `core`, `tools` |
 | `audit` | Eventos de administración (E1) | `core` |
+| `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
 | `tenancy` | Organización y proyecto (E1) | `core`, `audit` |
 | `access` | Usuarios, sesiones, claves y la decisión de permiso (E1) | `core`, `audit`, `tenancy` |
-| `registry` | Servidores, credenciales, versiones, publicaciones y revisiones (E1) | `core`, `tools`, `audit`, `tenancy`, `access` |
-| `installation` | Migrar, crear la clave maestra y comprobar que se puede arrancar. Primer administrador, copia y recuperación (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
+| `registry` | Servidores, credenciales, versiones, publicaciones y revisiones (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
+| `installation` | Migrar, crear y rotar la clave maestra, y comprobar que se puede arrancar. Primer administrador, copia y recuperación (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
 | `console` | Pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `installation` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `vault`, `installation` y `config`; los demás tienen ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -154,11 +155,23 @@ Todo por variables de entorno. Un valor inválido o un nombre desconocido impide
 2. Con los demás papeles no migra. Si la base no está al día, no arranca y lo dice: `kronmcp migrate` se ejecuta una vez por despliegue. Todos comparten la base y la clave maestra.
 3. La base recuerda con qué clave maestra nació. Si falta o es otra, no arranca ([ADR-18](decisiones.md#adr-18-la-clave-maestra-es-un-archivo-fuera-de-la-base)).
 
+### Rotar la clave maestra
+
+Sin parar nada: cada proceso lee el archivo cuando lo necesita.
+
+1. `kronmcp key rotate` pone una clave nueva delante y pasa a ella todo lo cifrado. La anterior sigue en el archivo.
+2. **Copia el archivo nuevo** antes de seguir. Una copia de la base solo se abre con la clave que tenía entonces.
+3. `kronmcp key retire` comprueba que la anterior ya no cifra nada y la quita. Reinicia antes la consola, o las sesiones abiertas dejarán de valer.
+
+Si una orden se corta, repítela: `retire` y `kronmcp key renew` terminan lo que quedó a medias. Si algún dato no se puede abrir, se dice cuál y la clave anterior no se quita.
+
+Con la clave **montada desde fuera**, KronMCP no la escribe: `kronmcp key new` da una línea nueva, se pone la primera en el archivo y `kronmcp key retire` renueva y avisa de cuándo quitar las demás.
+
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
 
 ## Datos
 
-Django con SQLite para probar y PostgreSQL en producción. Hoy solo guarda la fila de la instancia y las sesiones; lo que sigue llega en E1. Toda fila de cliente lleva `organization`. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Las credenciales se guardan cifradas con una clave maestra externa y con versión. Redis o Valkey solo hará falta con varias réplicas, en E6.
+Django con SQLite para probar y PostgreSQL en producción. Hoy solo guarda la fila de la instancia y las sesiones; lo que sigue llega en E1. Toda fila de cliente lleva `organization`. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
 
 ## Tecnología
 

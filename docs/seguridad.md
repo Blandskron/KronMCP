@@ -27,7 +27,7 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | A-09 | Inyección de instrucciones en un resultado | No se puede impedir del todo. Se limita el daño: permisos mínimos, aprobación y ningún permiso concedido por un texto | Parcial. Inspección, en T5-05 |
 | A-10 | Un esquema o una respuesta que agota el proceso | Expresiones de tiempo lineal; topes de tamaño, profundidad, páginas y herramientas; plazo; sin compresión | Hecho: [herramientas](../tests/test_tools.py), [red](../tests/test_net.py). Concurrencia y frecuencia, en T1-09 |
 | A-11 | Secretos en registros o errores | Tipo `Secret`; el registro no lleva argumentos ni resultados; los errores ajenos no se repiten | Hecho: [motor](../tests/test_engine.py), [extremo a extremo](../tests/test_end_to_end.py) |
-| A-12 | Robo de la base de datos | La clave maestra vive fuera y no se sustituye si falta; credenciales cifradas con ella; claves de API como resumen | Parcial: [clave maestra](../tests/test_installation.py). Lo demás, en T1-02 y T1-06 |
+| A-12 | Robo de la base de datos | La clave maestra vive fuera y no se sustituye si falta; las columnas con secretos se cifran con ella, atadas a su fila y organización, y no admiten texto en claro; claves de API como resumen | Hecho el cifrado: [columnas y rotación](../tests/test_vault.py), [clave maestra](../tests/test_core.py). Claves de API, en T1-06 |
 | A-13 | Código ajeno en el proceso | No se ejecuta: STDIO y funciones no se admiten hasta el runner aislado | Hecho por ausencia. Runner, en T3-01 |
 | A-14 | Dependencias o CI comprometidas | Versiones con hash, imágenes por digest, acciones por SHA, SBOM y escáner; la CI no tiene secretos | Hecho: [suministro](../tests/test_supply_chain.py). Firma, en T1-15 |
 | A-15 | Una página web usa el gateway desde el navegador | `Host` y `Origin` con lista de admitidos, cerrada por defecto | Hecho: [extremo a extremo](../tests/test_end_to_end.py) |
@@ -53,4 +53,5 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 - **Un resultado puede contener instrucciones** para el modelo. KronMCP limita qué se puede hacer después, no lo que el modelo cree.
 - **Una descripción maliciosa escrita con caracteres normales** solo la detiene quien la revisa.
 - **Quien autoriza un destino privado** abre ese destino a quien pueda registrar servidores.
+- **Rotar la clave maestra no arregla una fuga.** Quien ya tenga una copia de la base y la clave vieja puede leer aquellas credenciales: hay que cambiarlas también en cada servicio.
 - El registro de llamadas incluye quién usó qué herramienta y cuándo: también es un dato personal.

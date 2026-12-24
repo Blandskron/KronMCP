@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 import anyio
 
 from core.errors import KronError
+from core.master_key import new_line
 from core.net import Guard
 from core.secret import Secret
 from core.settings import ConfigurationError, Role, load
@@ -93,6 +94,46 @@ def _migrate() -> None:
 
     services.prepare(settings.KRONMCP)
     print("Base de datos al día.")
+
+
+def _rotate_key() -> None:
+    from installation import keys
+
+    _ready()
+    done = keys.rotate()
+    print(f"Clave nueva: {done.key_id}. Datos renovados: {done.renewed}.")
+    print("Copia ahora el archivo de la clave. Después, «kronmcp key retire» quita la anterior.")
+
+
+def _renew_key() -> None:
+    from installation import keys
+
+    _ready()
+    done = keys.renew()
+    print(f"Clave actual: {done.key_id}. Datos renovados: {done.renewed}.")
+
+
+def _retire_key() -> None:
+    from installation import keys
+
+    _ready()
+    done = keys.retire()
+    if done.spare:
+        # Es externa: KronMCP no la escribe.
+        print(f"Todo usa {done.key_id}: ya puedes quitar las demás líneas del archivo.")
+    else:
+        print(f"Solo queda la clave {done.key_id}.")
+
+
+def _ready() -> None:
+    from django.conf import settings
+
+    from installation import services
+
+    services.check(settings.KRONMCP)
+
+
+KEY_ORDERS = {"rotate": _rotate_key, "renew": _renew_key, "retire": _retire_key}
 
 
 def _serve() -> None:
@@ -177,6 +218,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser(
         "migrate", help="Prepara o actualiza la base de datos y, la primera vez, la clave maestra."
     )
+    keys = commands.add_parser("key", help="Crea o rota la clave maestra.")
+    orders = keys.add_subparsers(dest="key", required=True)
+    orders.add_parser("new", help="Escribe una clave nueva, para guardarla fuera de KronMCP.")
+    orders.add_parser("rotate", help="Pone una clave nueva y pasa a ella lo cifrado.")
+    orders.add_parser("renew", help="Pasa lo cifrado a la primera clave del archivo.")
+    orders.add_parser("retire", help="Quita las claves que ya no cifran nada.")
     look = commands.add_parser(
         "inspect", help="Conecta con un servidor MCP y enseña qué herramientas se podrían publicar."
     )
@@ -201,6 +248,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _with_django(_migrate)
         case "serve":
             return serve()
+        case "key" if args.key == "new":
+            print(new_line())
+            return 0
+        case "key":
+            return _with_django(KEY_ORDERS[args.key])
     parser.print_help()
     return 0
 

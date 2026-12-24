@@ -4,6 +4,7 @@ Versiones `MAYOR.MENOR.PARCHE`. Hasta la 1.0, una versión menor puede romper el
 
 ## Sin publicar
 
+- Cifrado de secretos en la base y rotación de la clave maestra sin parar: `kronmcp key rotate`, `renew`, `retire` y `new`. Todavía no hay credenciales que guardar.
 - `kronmcp serve` y `kronmcp migrate`: base de datos en SQLite o PostgreSQL, clave maestra, papeles `all`, `console` y `gateway`, y sondas `/livez` y `/readyz`. Aún no hay claves ni páginas, así que nadie puede entrar.
 - Investigación, arquitectura, decisiones, modelo de amenazas y roadmap.
 - Núcleo: cliente MCP, motor sobre Agnara, gateway sin sesiones y salida de red protegida. Solo se usa desde código.

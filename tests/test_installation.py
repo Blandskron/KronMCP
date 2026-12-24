@@ -35,9 +35,9 @@ class Instance:
         if SERVER and database:
             self.environment["KRONMCP_DATABASE_URL"] = f"{SERVER.rpartition('/')[0]}/{database}"
 
-    def run(self, order: str, **extra: str) -> subprocess.CompletedProcess[str]:
+    def run(self, *order: str, **extra: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, "-m", "config.cli", order],
+            [sys.executable, "-m", "config.cli", *order],
             env={**self.environment, **extra},
             capture_output=True,
             encoding="utf-8",
@@ -194,6 +194,25 @@ def test_each_role_serves_only_its_plane(instance: Instance) -> None:
     with instance.serving(KRONMCP_ROLE="console") as url:
         assert knock(url) in {403, 404}
         assert status(url, "/readyz") == 200
+
+
+def test_the_key_rotates_from_the_terminal(instance: Instance) -> None:
+    assert instance.run("migrate").returncode == 0
+    file = instance.folder / "master.key"
+    first = file.read_text("utf-8").splitlines()
+
+    with instance.serving() as url:
+        rotated = instance.run("key", "rotate")
+        assert rotated.returncode == 0, rotated.stderr
+        assert file.read_text("utf-8").splitlines()[1:] == first
+        retired = instance.run("key", "retire")
+        assert retired.returncode == 0, retired.stderr
+        assert len(file.read_text("utf-8").splitlines()) == 1
+        assert status(url, "/readyz") == 200
+    # Ninguna orden enseña la clave, solo su identificador.
+    secret = file.read_text("utf-8").strip().partition(":")[2]
+    assert secret not in rotated.stdout + rotated.stderr + retired.stdout + retired.stderr
+    assert instance.run("migrate").returncode == 0
 
 
 # --- Dentro del proceso

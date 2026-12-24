@@ -35,6 +35,7 @@
 - El permiso se comprueba al listar **y** al llamar.
 - Toda salida de red pasa por `core.net`. La credencial de un cliente nunca se reenvía.
 - Nada se reintenta si pudo ejecutarse.
+- Un secreto se guarda solo en un `SealedField`, y nunca se enseña después de guardarlo.
 - El código ajeno no corre en el proceso de KronMCP, tampoco como subproceso.
 - Ningún secreto, argumento ni resultado aparece en registros, trazas, errores o pruebas.
 - Ninguna regla de seguridad usa `assert`. Sin usuarios, claves ni secretos por defecto.

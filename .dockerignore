@@ -7,6 +7,7 @@
 !installation
 !tools
 !upstream
+!vault
 !pyproject.toml
 !uv.lock
 !LICENSE

@@ -21,3 +21,5 @@ with mock.patch.dict(os.environ, _environment, clear=True):
 if not _url:
     # En archivo, como en producción: en memoria, dos hilos no compiten de verdad por escribir.
     DATABASES["default"]["TEST"] = {"NAME": Path(_folder.name) / "test.sqlite3"}
+INSTALLED_APPS = [*INSTALLED_APPS, "vault_sample"]
+MIGRATION_MODULES = {"vault_sample": None}
