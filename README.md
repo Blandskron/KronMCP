@@ -2,7 +2,7 @@
 
 Gateway y plataforma de administración de servidores y herramientas [MCP](https://modelcontextprotocol.io), autohospedable. **Powered by [Agnara](https://github.com/Blandskron/Agnara).**
 
-> **En construcción: aún no es un producto.** No hay consola, usuarios, base de datos ni ninguna versión publicada. Existe el núcleo, probado de extremo a extremo, y una orden para inspeccionar servidores. Lo que falta está en el [roadmap](ROADMAP.md).
+> **En construcción: aún no es un producto.** No hay consola, usuarios ni ninguna versión publicada. Existe el núcleo, probado de extremo a extremo, una orden para inspeccionar servidores y una instancia que arranca vacía: todavía no deja entrar a nadie. Lo que falta está en el [roadmap](ROADMAP.md).
 
 ## Qué será
 
@@ -15,6 +15,7 @@ Descargas una imagen, la arrancas, conectas un servidor MCP y publicas solo las 
 | [Cliente](upstream/client.py) | Descubre y llama a servidores MCP remotos, actuales y anteriores |
 | [Motor](engine/engine.py) | Ejecuta cada herramienta como capacidad de Agnara: permiso, aprobación, validación y plazo |
 | [Gateway](gateway/app.py) | Las sirve a un cliente MCP estándar, con clave y sin sesiones |
+| [Instancia](installation/services.py) | Prepara la base de datos, en SQLite o PostgreSQL, y la clave maestra ([configuración](docs/arquitectura.md#configuración)) |
 | [Red](core/net.py) | Impide llegar a la red interna desde una dirección registrada |
 
 Lo peligroso (borrar, ejecutar, pagos, datos sensibles, irreversible) se bloquea: todavía no hay quien lo apruebe.

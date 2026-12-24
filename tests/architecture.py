@@ -33,12 +33,13 @@ PURE = {"core", "tools", "engine", "upstream", "connectors", "runner", "gateway"
 # Paquetes externos admitidos, además de la biblioteca estándar. Lo demás se rechaza.
 # Cada uno se añade al módulo que lo usa cuando entra en pyproject.toml.
 EXTERNAL: dict[str, set[str]] = {
-    "core": {"anyio", "httpx2"},
+    "core": {"anyio", "cryptography", "httpx2"},
     "tools": {"jsonschema_rs"},
     "engine": {"agnara"},
     "upstream": {"httpx2", "mcp", "mcp_types"},
     "gateway": {"mcp", "mcp_types", "starlette"},
-    "config": {"anyio"},
+    "installation": {"django"},
+    "config": {"anyio", "django", "starlette", "uvicorn"},
 }
 FRAMEWORKS = {"django", "rest_framework", "drf_spectacular", "fastapi"}
 

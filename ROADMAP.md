@@ -38,6 +38,8 @@ El [núcleo](docs/arquitectura.md) existe y está probado. Falta lo que exige to
 
 El recorrido de los [criterios de éxito](#criterios-de-éxito), con una organización por persona y claves locales. Los controles de seguridad esenciales entran aquí, no después.
 
+**Hecha:** T1-01 ([configuración](tests/test_settings.py), [arranque](tests/test_installation.py)). Las demás, no.
+
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
 | T1-01 | Django, configuración por entorno y papeles | P0 | T0-03 | Migra en SQLite y PostgreSQL; un valor inválido o un secreto ausente impide arrancar y dice cuál | 5 |
@@ -141,7 +143,7 @@ Un fallo se arregla o se escribe como límite; no se omite.
 | Gate | Exige | Hoy |
 |---|---|---|
 | G1 Código | Formato, análisis estático y tipos sin errores; dependencias en un solo sentido | En CI |
-| G2 Pruebas | Unidad, integración y extremo a extremo; en PostgreSQL desde T1-01. Cada criterio, con su prueba | En CI |
+| G2 Pruebas | Unidad, integración y extremo a extremo, en SQLite y en PostgreSQL. Cada criterio, con su prueba | En CI |
 | G3 Seguridad | Amenaza nueva con prueba; cruce entre organizaciones; fuga de secretos | Parcial: sin organizaciones |
 | G4 Compatibilidad MCP | Las dos eras con el SDK oficial; otros clientes desde T1-13 | Parcial: SDK de Python |
 | G5 Contrato | Ningún cambio incompatible de la API sin declarar | Desde T2-11 |

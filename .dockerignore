@@ -4,6 +4,7 @@
 !core
 !engine
 !gateway
+!installation
 !tools
 !upstream
 !pyproject.toml

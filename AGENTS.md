@@ -1,6 +1,6 @@
 # Reglas para agentes y colaboradores
 
-**Estado:** [E0](ROADMAP.md#e0-cimientos), sin cerrar: hay núcleo, pruebas e imagen de muestra; ni base de datos, ni usuarios, ni consola. Sigue [E1](ROADMAP.md#e1-mvp). Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+**Estado:** [E0](ROADMAP.md#e0-cimientos), sin cerrar: queda lo que exige tocar GitHub. En marcha [E1](ROADMAP.md#e1-mvp): hay núcleo y una instancia que arranca vacía; ni usuarios, ni claves, ni consola. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
 
 ## Trabajo
 
@@ -52,6 +52,7 @@ Requieren [uv](https://docs.astral.sh/uv/), que instala Python 3.14 si falta.
 uv sync                        # entorno con las versiones bloqueadas
 uv run pytest                  # con -n4, en paralelo
 uv run ruff format && uv run ruff check && uv run mypy
+KRONMCP_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1/postgres uv run pytest   # en PostgreSQL
 
 # Imagen, con Docker en marcha. No publica nada.
 uv run python deploy/build_image.py
@@ -60,6 +61,7 @@ uv run python deploy/check_image.py kronmcp:0.0.0    # vulnerabilidades, secreto
 ```
 
 - **Un módulo nuevo** se añade en `pyproject.toml` y en `.dockerignore`; sus reglas ya están en [tests/architecture.py](tests/architecture.py) y en la tabla de la [arquitectura](docs/arquitectura.md#módulos), que deben coincidir. **Un paquete externo**, en `EXTERNAL`, solo para el módulo que lo usa.
+- **Una migración:** `python -m django makemigrations`, con `DJANGO_SETTINGS_MODULE=kronmcp_test_settings` y `tests` en `PYTHONPATH`.
 - **Los servidores de prueba** son de verdad, con uvicorn en un puerto libre ([tests/samples.py](tests/samples.py)). El servidor ajeno simulado es `Fake`, en [tests/test_end_to_end.py](tests/test_end_to_end.py).
 - **Los documentos se prueban:** enlaces, tareas citadas y suma de puntos del roadmap.
 

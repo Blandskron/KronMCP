@@ -4,7 +4,7 @@ Qué hay, qué habrá y cómo encaja. Lo que aún no existe lleva su etapa del [
 
 ## Estado
 
-**Hoy hay un núcleo probado, no un producto.** Se puede descubrir un servidor MCP, publicar sus herramientas a través de Agnara y consumirlas con un cliente estándar, pero solo desde código: faltan la base de datos, los usuarios y la consola, que son la etapa [E1](../ROADMAP.md#e1-mvp).
+**Hoy hay un núcleo probado y una instancia que arranca vacía, no un producto.** El núcleo descubre un servidor MCP, publica sus herramientas a través de Agnara y las sirve a un cliente estándar, pero solo desde código. `kronmcp serve` prepara la base de datos y escucha; como aún no hay claves ni publicaciones, el gateway responde 401 a todo y la consola no tiene páginas. Lo que falta es la etapa [E1](../ROADMAP.md#e1-mvp).
 
 ## Vista general
 
@@ -37,7 +37,7 @@ flowchart LR
 Las líneas continuas existen y están probadas; las discontinuas están previstas.
 
 - **Dos planos.** El de control escribe; el de ejecución solo lee una instantánea inmutable de lo publicado. Una consola caída no corta las llamadas.
-- **Una imagen, varios papeles** (E1): `all` para empezar; `console`, `gateway`, `worker` y `runner` para separarlos sin cambiar nada más.
+- **Una imagen, varios papeles:** `all` para empezar; `console` y `gateway` para separarlos sin cambiar nada más. `runner` llegará en E3 y `worker` en E4.
 - **Un monolito modular.** Lo único que se aísla en otro proceso es lo que ejecuta código ajeno.
 
 ## Recorrido de una llamada
@@ -74,7 +74,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 
 | Módulo | Responsabilidad | Puede depender de |
 |---|---|---|
-| `core` | Errores, secretos y la única salida de red. Puro | — |
+| `core` | Configuración, clave maestra, errores, secretos y la única salida de red. Puro | — |
 | `tools` | Definición, esquema, clasificación, huella y nombre público. Puro, sin red | `core` |
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |
@@ -85,11 +85,11 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `tenancy` | Organización y proyecto (E1) | `core`, `audit` |
 | `access` | Usuarios, sesiones, claves y la decisión de permiso (E1) | `core`, `audit`, `tenancy` |
 | `registry` | Servidores, credenciales, versiones, publicaciones y revisiones (E1) | `core`, `tools`, `audit`, `tenancy`, `access` |
-| `installation` | Primer arranque, copia y recuperación (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
+| `installation` | Migrar, crear la clave maestra y comprobar que se puede arrancar. Primer administrador, copia y recuperación (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
 | `console` | Pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `installation` y `config`; los demás tienen ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -134,9 +134,31 @@ No hay extensiones propias: un cliente MCP estándar no necesita saber que habla
 
 `github` y `issues.create` se publican como `github__issues_create`. Es el subconjunto que aceptan los clientes más estrictos: letras, cifras, `_` y `-`, hasta 64 caracteres. Si no cabe, se pide un alias; nunca se recorta. Un identificador de servidor no lleva guion bajo, así que dos servidores no pueden producir el mismo nombre.
 
-## Datos (E1)
+## Configuración
 
-Django con SQLite para probar y PostgreSQL en producción. Toda fila de cliente lleva `organization`. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Las credenciales se guardan cifradas con una clave maestra externa y con versión. Redis o Valkey solo hará falta con varias réplicas, en E6.
+Todo por variables de entorno. Un valor inválido o un nombre desconocido impide arrancar, y el error dice cuál es la variable sin repetir su valor.
+
+| Variable | Qué es | Sin ella |
+|---|---|---|
+| `KRONMCP_DATA_DIR` | Carpeta de datos, ruta absoluta que exista | No arranca |
+| `KRONMCP_DATABASE_URL` | `postgresql://usuario:clave@servidor:puerto/base` | SQLite en la carpeta de datos |
+| `KRONMCP_MASTER_KEY_FILE` | Clave maestra montada como secreto. KronMCP la lee; no la crea | `master.key` en la carpeta de datos |
+| `KRONMCP_PUBLIC_URL` | Dirección con la que se abre, como `https://mcp.example.com` | Solo contesta en el propio equipo |
+| `KRONMCP_ROLE` | `all`, `console` o `gateway` | `all` |
+| `KRONMCP_HOST` | IP en la que escucha | `127.0.0.1` |
+| `KRONMCP_PORT` | Puerto | `8090` |
+
+### Arranque
+
+1. `kronmcp serve` con el papel `all` ejecuta antes `kronmcp migrate`: actualiza la base y, **solo la primera vez**, crea la clave maestra. Es para un único proceso.
+2. Con los demás papeles no migra. Si la base no está al día, no arranca y lo dice: `kronmcp migrate` se ejecuta una vez por despliegue. Todos comparten la base y la clave maestra.
+3. La base recuerda con qué clave maestra nació. Si falta o es otra, no arranca ([ADR-18](decisiones.md#adr-18-la-clave-maestra-es-un-archivo-fuera-de-la-base)).
+
+`/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
+
+## Datos
+
+Django con SQLite para probar y PostgreSQL en producción. Hoy solo guarda la fila de la instancia y las sesiones; lo que sigue llega en E1. Toda fila de cliente lleva `organization`. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Las credenciales se guardan cifradas con una clave maestra externa y con versión. Redis o Valkey solo hará falta con varias réplicas, en E6.
 
 ## Tecnología
 

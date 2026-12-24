@@ -148,3 +148,12 @@ Las herramientas van por MCP. A2A se evalúa en E4 para agentes que conversan y 
 Se instala por separado, declara sus destinos, permisos y secretos, y no toca el núcleo. Los de terceros irán en el runner. Antes de escribir uno se mira si ya hay un servidor MCP oficial: entonces basta con registrarlo.
 
 - **Revisar si** el contrato, en T3-06, obliga a cambiar el núcleo.
+
+### ADR-18. La clave maestra es un archivo fuera de la base
+
+Nace en la carpeta de datos la primera vez, o se monta como secreto. De ella se derivan las demás, una por uso. La base guarda su identificador, que no la revela.
+
+- **Porque** una copia robada de la base no debe servir para nada. Y si la clave se pierde, crear otra escondería la pérdida: por eso no se arranca.
+- **Descartado:** pedir la clave en una variable de entorno, que se ve en la configuración del contenedor y acaba en registros. Un valor por defecto, que ya fue un fallo grave en otra plataforma.
+- **Coste:** hay que copiarla aparte. Sin ella, las credenciales guardadas no se recuperan.
+- **Revisar si** hace falta un gestor de claves externo, en E6.

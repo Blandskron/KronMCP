@@ -1,21 +1,25 @@
-"""La orden ``kronmcp``. Hoy inspecciona un servidor MCP; el gateway con consola llega en E1."""
+"""La orden ``kronmcp``: preparar la instancia, atender e inspeccionar servidores MCP."""
 
 import argparse
 import json
 import os
 import re
+import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from importlib.metadata import version
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import anyio
 
 from core.errors import KronError
 from core.net import Guard
 from core.secret import Secret
+from core.settings import ConfigurationError, Role, load
 from tools.model import namespaced
-from upstream.client import Credential, Discovery, Server, Upstream
+
+if TYPE_CHECKING:
+    from upstream.client import Discovery
 
 _PRIVATE = re.compile(r"[^\s:/@]+:\d{1,5}")
 
@@ -58,6 +62,9 @@ def _print(found: Discovery, slug: str) -> None:
 
 
 def inspect(args: argparse.Namespace) -> int:
+    # Aquí y no arriba: cargar el SDK de MCP es lo que más tarda, y «migrate» no lo usa.
+    from upstream.client import Credential, Server, Upstream
+
     credential = None
     if args.bearer_env:
         token = os.environ.get(args.bearer_env)
@@ -79,6 +86,83 @@ def inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _migrate() -> None:
+    from django.conf import settings
+
+    from installation import services
+
+    services.prepare(settings.KRONMCP)
+    print("Base de datos al día.")
+
+
+def _serve() -> None:
+    import uvicorn
+    from django.conf import settings
+    from django.db import connection
+
+    from config import asgi
+    from installation import services
+
+    kronmcp = settings.KRONMCP
+    services.check(kronmcp)
+    connection.close()
+    print(f"KronMCP abre {kronmcp.host}:{kronmcp.port} ({kronmcp.role}).", flush=True)
+    uvicorn.run(
+        asgi.create(kronmcp),
+        host=kronmcp.host,
+        port=kronmcp.port,
+        log_level="warning",
+        # Las direcciones pueden llevar datos, y de un proxy no se cree nada por defecto.
+        access_log=False,
+        proxy_headers=False,
+        server_header=False,
+        ws="none",
+    )
+
+
+def _with_django(order: Callable[[], None]) -> int:
+    if os.name == "posix":
+        # La base guarda sesiones: nadie más en el servidor la lee.
+        os.umask(0o077)
+    # Siempre los nuestros: la variable puede venir de otro proyecto.
+    os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
+    try:
+        import django
+
+        django.setup()
+
+        from django.db import Error
+
+        try:
+            order()
+        except Error:
+            # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
+            raise ConfigurationError("la base de datos no responde o rechaza el acceso") from None
+    except ConfigurationError as error:
+        print(f"kronmcp: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def serve() -> int:
+    """Con el papel «all» prepara la base; los demás esperan a que alguien lo haya hecho.
+
+    En otro proceso, porque la clave que firma se lee al cargar los ajustes: tras crearla en este,
+    seguiría vacía.
+    """
+    try:
+        role = load(os.environ).role
+    except ConfigurationError as error:
+        print(f"kronmcp: {error}", file=sys.stderr)
+        return 1
+    if role is Role.ALL:
+        # «-P»: que un «config» de la carpeta actual no pase por el nuestro.
+        done = subprocess.run([sys.executable, "-P", "-m", "config.cli", "migrate"])
+        if done.returncode:
+            return done.returncode
+    return _with_django(_serve)
+
+
 def _host_and_port(value: str) -> str:
     if not _PRIVATE.fullmatch(value):
         raise argparse.ArgumentTypeError("debe tener la forma servidor:puerto")
@@ -89,6 +173,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kronmcp", description="KronMCP by BLANDSKRON")
     parser.add_argument("--version", action="version", version=f"kronmcp {version('kronmcp')}")
     commands = parser.add_subparsers(dest="command")
+    commands.add_parser("serve", help="Atiende a los clientes y a la consola.")
+    commands.add_parser(
+        "migrate", help="Prepara o actualiza la base de datos y, la primera vez, la clave maestra."
+    )
     look = commands.add_parser(
         "inspect", help="Conecta con un servidor MCP y enseña qué herramientas se podrían publicar."
     )
@@ -106,7 +194,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Una consola de Windows sin UTF-8 no debe hacer fallar la orden.
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
-    if args.command == "inspect":
-        return inspect(args)
+    match args.command:
+        case "inspect":
+            return inspect(args)
+        case "migrate":
+            return _with_django(_migrate)
+        case "serve":
+            return serve()
     parser.print_help()
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

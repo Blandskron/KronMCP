@@ -30,6 +30,34 @@ def test_runs_without_privileges_network_nor_writable_root() -> None:
     assert "Read-only" in run("/opt/x", entrypoint="touch").stderr
 
 
+def test_serves_with_a_read_only_root() -> None:
+    probe = (
+        "import time, urllib.request as r\n"
+        "for _ in range(120):\n"
+        "    try: print(r.urlopen('http://127.0.0.1:8090/readyz').status); break\n"
+        "    except OSError: time.sleep(0.25)"
+    )
+    started = subprocess.run(
+        ["docker", "run", "--detach", *HARDENED, "--volume=/data", IMAGE, "serve"],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    )
+    container = started.stdout.strip()
+    try:
+        answer = subprocess.run(
+            ["docker", "exec", container, "python", "-c", probe],
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert answer.stdout.strip() == "200", answer.stderr
+    finally:
+        subprocess.run(
+            ["docker", "rm", "--force", "--volumes", container], capture_output=True, check=True
+        )
+
+
 def test_has_no_package_installer() -> None:
     assert "No module named pip" in run("-m", "pip", entrypoint="python").stderr
     assert run("-c", "command -v uv pip", entrypoint="sh").stdout == ""

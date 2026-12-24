@@ -22,11 +22,14 @@ FROM python:3.14.11-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74db
 # En producción no se instala nada: sin pip hay menos que vigilar.
 RUN python -m pip uninstall --yes --quiet --root-user-action=ignore pip \
     && groupadd --gid 10001 kronmcp \
-    && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin kronmcp
+    && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin kronmcp \
+    && install --directory --owner=10001 --group=10001 --mode=0700 /data
 COPY --from=build /opt/kronmcp /opt/kronmcp
 ENV PATH=/opt/kronmcp/bin:/usr/local/bin:/usr/bin:/bin \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    KRONMCP_DATA_DIR=/data \
+    KRONMCP_HOST=0.0.0.0
 ARG VERSION=unknown
 ARG REVISION=unknown
 ARG CREATED=1970-01-01T00:00:00Z
@@ -39,5 +42,7 @@ LABEL org.opencontainers.image.title="KronMCP" \
       org.opencontainers.image.revision="$REVISION" \
       org.opencontainers.image.created="$CREATED"
 USER 10001:10001
-# El servidor, su volumen y su sonda llegan en la etapa E1.
+VOLUME /data
+EXPOSE 8090
+# La orden por defecto y la sonda del contenedor llegan con Compose, en T1-12.
 ENTRYPOINT ["kronmcp"]
