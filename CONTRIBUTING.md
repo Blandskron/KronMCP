@@ -4,8 +4,6 @@ Sigue el estándar Git Flow de Blandskron, BLK-ENG-001 v1.0, igual que KronIAM. 
 
 **Un fallo de seguridad no va en una incidencia ni en un pull request:** lee [SECURITY.md](SECURITY.md).
 
-> Las protecciones de rama todavía no existen: las crea la tarea T0-10, con autorización del propietario ([P-02](docs/decisiones.md#pendientes-del-propietario)).
-
 ## El camino de un cambio
 
 | Rama | Qué es | Qué recibe |
@@ -16,6 +14,7 @@ Sigue el estándar Git Flow de Blandskron, BLK-ENG-001 v1.0, igual que KronIAM. 
 
 - **Nombre:** `tipo/id-descripcion`, en minúsculas ASCII, como `feature/t1-06-claves-api`. Tipos: `feature`, `fix`, `hotfix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`, `security` y `spike`.
 - **Commits y título del PR:** [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/), como `feat(gateway): limitar la frecuencia`. Lo incompatible lleva `!`.
+- **GitHub lo exige**, también al propietario: `main` y `develop` solo cambian con un PR y todas las comprobaciones en verde, y no se pueden borrar ni reescribir. Un PR a `develop` tiene que estar al día con ella. Si cambias el nombre de un trabajo de la CI, cambia también las reglas del repositorio, o ningún PR podrá integrarse.
 - **Deshacer:** `git revert` en una rama nueva. Nunca `reset` ni `push --force` en `main` o `develop`.
 
 ## Antes de abrir el pull request

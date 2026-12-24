@@ -19,7 +19,7 @@ De la investigación a la 1.0. Las etapas E0 a E6 son las fases 0 a 6 del encarg
 
 ## E0. Cimientos
 
-El [núcleo](docs/arquitectura.md) existe y está probado. Falta lo que exige tocar GitHub.
+El [núcleo](docs/arquitectura.md) existe y está probado. Etapa cerrada.
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Estado | Puntos |
 |---|---|---|---|---|---|---|
@@ -32,7 +32,7 @@ El [núcleo](docs/arquitectura.md) existe y está probado. Falta lo que exige to
 | T0-07 | Cliente de servidores MCP | P0 | T0-04, T0-05 | [Descubre y llama en las dos eras](tests/test_end_to_end.py), una sola vez por llamada | Hecha | 5 |
 | T0-08 | Gateway MCP | P0 | T0-06 | [Un cliente oficial lista y llama](tests/test_end_to_end.py); sin clave, 401 | Hecha | 5 |
 | T0-09 | `kronmcp inspect` | P1 | T0-07 | Enseña qué se podría publicar de un servidor, sin ejecutar nada | Hecha | 2 |
-| T0-10 | Repositorio | P0 | T0-03 | `develop`, ramas protegidas, avisos privados y CI en verde en GitHub ([P-02 y P-03](docs/decisiones.md#pendientes-del-propietario)) | **Espera al propietario** | 2 |
+| T0-10 | Repositorio | P0 | T0-03 | `develop`, ramas protegidas, avisos privados y CI en verde en GitHub ([reglas](CONTRIBUTING.md#el-camino-de-un-cambio)) | Hecha | 2 |
 
 ## E1. MVP
 
