@@ -4,7 +4,7 @@ KronMCP está en construcción: **no hay ninguna versión publicada**, ni nada q
 
 ## Avisar de un fallo
 
-**No abras una incidencia pública.** El canal será el [formulario privado de GitHub](https://github.com/Blandskron/KronMCP/security/advisories/new), que el propietario debe activar antes de publicar la 0.1 ([P-03](docs/decisiones.md#pendientes-del-propietario)).
+**No abras una incidencia pública.** Usa el [formulario privado de GitHub](https://github.com/Blandskron/KronMCP/security/advisories/new): solo lo ve quien mantiene el proyecto.
 
 Cuenta la versión, cómo reproducirlo y qué permitiría hacer. No incluyas claves, argumentos ni datos de personas reales. Lo mantiene una sola persona: no hay un plazo de respuesta garantizado.
 

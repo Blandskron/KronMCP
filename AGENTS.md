@@ -1,6 +1,6 @@
 # Reglas para agentes y colaboradores
 
-**Estado:** [E0](ROADMAP.md#e0-cimientos), sin cerrar: queda lo que exige tocar GitHub. En marcha [E1](ROADMAP.md#e1-mvp): hay núcleo y una instancia que arranca vacía; ni usuarios, ni claves, ni consola. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+**Estado:** [E0](ROADMAP.md#e0-cimientos), cerrada. En marcha [E1](ROADMAP.md#e1-mvp): hay núcleo y una instancia que arranca vacía; ni usuarios, ni claves, ni consola. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
 
 ## Trabajo
 
