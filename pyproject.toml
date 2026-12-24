@@ -41,10 +41,10 @@ dev = [
 
 # Listas de permitidos: nada ajeno al producto entra en los paquetes.
 [tool.hatch.build.targets.wheel]
-packages = ["audit", "config", "core", "engine", "gateway", "installation", "tools", "upstream", "vault"]
+packages = ["audit", "config", "core", "engine", "gateway", "installation", "tenancy", "tools", "upstream", "vault"]
 
 [tool.hatch.build.targets.sdist]
-only-include = ["audit", "config", "core", "engine", "gateway", "installation", "tools", "upstream", "vault"]
+only-include = ["audit", "config", "core", "engine", "gateway", "installation", "tenancy", "tools", "upstream", "vault"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

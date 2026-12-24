@@ -46,7 +46,7 @@ def _signing_keys(settings: Settings) -> list[str]:
 SECRET_KEY, *SECRET_KEY_FALLBACKS = _signing_keys(KRONMCP)
 DATABASES = {"default": _database(KRONMCP)}
 # Los usuarios llegan en T1-05, con su propio modelo: cambiarlo después de migrar es muy costoso.
-INSTALLED_APPS = ["audit", "installation", "vault", "django.contrib.sessions"]
+INSTALLED_APPS = ["audit", "installation", "tenancy", "vault", "django.contrib.sessions"]
 ROOT_URLCONF = "config.urls"
 
 # Del plano de control. El gateway no pasa por aquí (ADR-04).

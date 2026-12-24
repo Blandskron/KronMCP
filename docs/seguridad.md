@@ -17,7 +17,7 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | # | Amenaza | Control | Estado |
 |---|---|---|---|
 | A-01 | Usar una herramienta sin permiso | Se listan y se ejecutan las mismas; Agnara repite la decisión. Lo no concedido y lo inexistente responden igual | Hecho: [motor](../tests/test_engine.py), [extremo a extremo](../tests/test_end_to_end.py) |
-| A-02 | Cruce entre organizaciones | Toda consulta acotada, con pruebas de cruce por cada ruta | T1-04 |
+| A-02 | Cruce entre organizaciones | Una consulta sin organización falla; lo ajeno y lo inexistente responden igual; pruebas de cruce por cada ruta | Hecho en las consultas: [organizaciones](../tests/test_tenancy.py). Por ruta, con cada una: T1-06, T1-08 y T1-10 |
 | A-03 | Reenviar el token del cliente a un servidor | La credencial del servidor es otra; la del cliente no sale del gateway | Hecho: [extremo a extremo](../tests/test_end_to_end.py) |
 | A-04 | Llegar a la red interna o a los metadatos de la nube (SSRF) | Una sola salida: resuelve, comprueba y fija la IP en cada conexión; desenvuelve IPv4 en IPv6; exige HTTPS fuera de la red propia; no sigue redirecciones. Los destinos privados los autoriza la instalación | Hecho: [red](../tests/test_net.py) |
 | A-05 | Herramienta envenenada desde el principio | Se rechazan caracteres invisibles; una persona lee la definición antes de publicar | Parcial: [filtro hecho](../tests/test_tools.py). La revisión, en T1-07 |

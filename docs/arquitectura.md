@@ -83,14 +83,14 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `runner` | Hablar con el proceso aislado que ejecuta STDIO y código (E3). Puro | `core`, `tools` |
 | `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
-| `tenancy` | Organización y proyecto (E1) | `core`, `audit` |
+| `tenancy` | Organización y proyecto: de quién es cada dato | `core`, `audit` |
 | `access` | Usuarios, sesiones, claves y la decisión de permiso (E1) | `core`, `audit`, `tenancy` |
 | `registry` | Servidores, credenciales, versiones, publicaciones y revisiones (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
 | `installation` | Migrar, crear y rotar la clave maestra, y comprobar que se puede arrancar. Primer administrador, copia y recuperación (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
 | `console` | Pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `audit`, `vault`, `installation` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `audit`, `vault`, `tenancy`, `installation` y `config`; los demás tienen ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -175,13 +175,24 @@ Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es 
 - **Solo se añade.** KronMCP no puede cambiar ni borrar un evento.
 - **Un olvido falla en la CI.** [Una prueba](../tests/test_audit.py) recorre el código y no deja pasar una función que escriba en la base o en la clave maestra y no llame al registro. No ve si lo llama en todos los casos: eso lo prueba cada servicio.
 
-Hoy se registran preparar y actualizar la instancia, y rotar, renovar y retirar la clave. Quien lo hace consta como `server`: alguien con acceso al servidor, o su arranque. Las personas llegan con T1-05. Todavía no hay pantalla para leerlo.
+Hoy se registran preparar y actualizar la instancia; rotar, renovar y retirar la clave; y crear una organización o un proyecto. Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. Las personas llegan con T1-05. La pantalla para leerlo llega con T1-10.
 
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
 
 ## Datos
 
-Django con SQLite para probar y PostgreSQL en producción. Hoy solo guarda la fila de la instancia y las sesiones; lo que sigue llega en E1. Toda fila de cliente lleva `organization`. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
+Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instancia, las sesiones, la auditoría, las organizaciones y sus proyectos; lo que sigue llega en E1. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
+
+### De quién es cada dato
+
+Una organización es un cliente y tiene proyectos. No hay ninguna por defecto: la registra quien instala. Hoy se crean desde código; la pantalla llega con T1-10.
+
+- **Toda tabla con datos de un cliente** hereda de [`OrganizationOwned`](../tenancy/models.py), con organización obligatoria.
+- **Consultarla sin decir cuál es un error**, también en producción: `Project.objects.all()` falla y `in_organization(...)` no. Lo que se salta la regla está en una lista con su motivo.
+- **Lo de otra organización y lo que no existe dan la misma respuesta**, un 404.
+- **Ninguna ruta nueva pasa la CI** hasta que se declare si enseña datos de una organización. Si los enseña, entra con su prueba de cruce.
+
+[Las pruebas](../tests/test_tenancy.py) lo comprueban en los dos motores.
 
 ## Tecnología
 

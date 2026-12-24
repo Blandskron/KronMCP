@@ -38,20 +38,20 @@ El [núcleo](docs/arquitectura.md) existe y está probado. Etapa cerrada.
 
 El recorrido de los [criterios de éxito](#criterios-de-éxito), con una organización por persona y claves locales. Los controles de seguridad esenciales entran aquí, no después.
 
-**Hechas:** T1-01 ([configuración](tests/test_settings.py), [arranque](tests/test_installation.py)), T1-02 ([cifrado](tests/test_core.py), [columnas y rotación](tests/test_vault.py); la tabla de credenciales llega con T1-07) y T1-03 ([auditoría](tests/test_audit.py)). Las demás, no.
+**Hechas:** T1-01 ([configuración](tests/test_settings.py), [arranque](tests/test_installation.py)), T1-02 ([cifrado](tests/test_core.py), [columnas y rotación](tests/test_vault.py); la tabla de credenciales llega con T1-07), T1-03 ([auditoría](tests/test_audit.py)) y T1-04 ([organizaciones](tests/test_tenancy.py)). Las demás, no. Recorrer las rutas con un usuario ajeno pasó de T1-04 a T1-10: antes no hay usuarios ni rutas con datos.
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
 | T1-01 | Django, configuración por entorno y papeles | P0 | T0-03 | Migra en SQLite y PostgreSQL; un valor inválido o un secreto ausente impide arrancar y dice cuál | 5 |
 | T1-02 | Cifrado de credenciales | P0 | T1-01 | Con la base robada no se lee ninguna; la clave maestra rota sin parada. Se reutiliza lo hecho en KronLLM | 5 |
 | T1-03 | Auditoría de administración | P0 | T1-01 | Todo cambio deja quién, qué y cuándo, sin secretos; una prueba falla si un servicio no lo registra | 3 |
-| T1-04 | Organizaciones y proyectos | P0 | T1-03 | Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404 | 5 |
+| T1-04 | Organizaciones y proyectos | P0 | T1-03 | Una consulta sin organización falla, también en producción; lo de otra responde como lo que no existe; ninguna ruta entra sin declarar si enseña datos de una | 5 |
 | T1-05 | Primer administrador y cuentas locales | P0 | T1-04 | Se crea con un código de un solo uso del registro; sin contraseña por defecto; bloqueo progresivo | 5 |
 | T1-06 | Claves de API | P0 | T1-04 | Se enseñan una vez, se guardan como resumen, caducan, y al revocarlas la petición siguiente recibe 401 | 5 |
 | T1-07 | Registrar y revisar servidores | P0 | T1-02, T1-04, T0-07 | Se descubre, se revisa cada definición, se clasifica y se acepta. Un cambio posterior se muestra como diferencia y no se publica | 8 |
 | T1-08 | Publicar y conceder | P0 | T1-06, T1-07 | Nada es accesible hasta publicarlo y concederlo a una clave | 5 |
 | T1-09 | Gateway sobre la base de datos | P0 | T1-08 | Publicar o revocar se nota en segundos sin reiniciar; límites de concurrencia y frecuencia por clave; una base caída no abre el acceso | 8 |
-| T1-10 | Consola y asistente inicial | P0 | T1-05, T1-07 | De cero a un extremo publicado con KronDesignSystem, claro y oscuro, teclado y móvil. Marca KronMCP by Blandskron y «Powered by Agnara» visible | 13 |
+| T1-10 | Consola y asistente inicial | P0 | T1-05, T1-07 | De cero a un extremo publicado con KronDesignSystem, claro y oscuro, teclado y móvil. Marca KronMCP by Blandskron y «Powered by Agnara» visible. Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404. La auditoría se consulta y se filtra: cada organización ve la suya; la de la instancia, quien la administra | 13 |
 | T1-11 | Probar una herramienta | P0 | T1-08, T1-10 | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
 | T1-12 | Imagen completa y Compose | P0 | T1-09, T1-10 | Un `docker compose up` arranca con volumen, sondas de vida y disponibilidad, sin root y con el sistema de archivos en solo lectura | 3 |
 | T1-13 | Compatibilidad y carga | P0 | T1-09 | Paginación y cancelación por HTTP; SDK de TypeScript y dos clientes de escritorio reales; carga publicada con su equipo y sus límites | 5 |
@@ -144,7 +144,7 @@ Un fallo se arregla o se escribe como límite; no se omite.
 |---|---|---|
 | G1 Código | Formato, análisis estático y tipos sin errores; dependencias en un solo sentido | En CI |
 | G2 Pruebas | Unidad, integración y extremo a extremo, en SQLite y en PostgreSQL. Cada criterio, con su prueba | En CI |
-| G3 Seguridad | Amenaza nueva con prueba; cruce entre organizaciones; fuga de secretos | Parcial: sin organizaciones |
+| G3 Seguridad | Amenaza nueva con prueba; cruce entre organizaciones; fuga de secretos | Parcial: el cruce se prueba en las consultas; aún no hay rutas con datos |
 | G4 Compatibilidad MCP | Las dos eras con el SDK oficial; otros clientes desde T1-13 | Parcial: SDK de Python |
 | G5 Contrato | Ningún cambio incompatible de la API sin declarar | Desde T2-11 |
 | G6 Imagen | `amd64` y `arm64`, sin root, SBOM, ninguna vulnerabilidad crítica sin excepción fechada | En CI, sin publicar |

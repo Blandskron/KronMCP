@@ -10,4 +10,6 @@ ACTIONS: dict[str, frozenset[str]] = {
     "key.rotated": frozenset(),
     "key.renewed": frozenset({"renewed", "broken"}),
     "key.retired": frozenset({"removed"}),
+    "organization.created": frozenset(),
+    "project.created": frozenset(),
 }

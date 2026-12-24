@@ -40,6 +40,7 @@ EXTERNAL: dict[str, set[str]] = {
     "upstream": {"httpx2", "mcp", "mcp_types"},
     "gateway": {"mcp", "mcp_types", "starlette"},
     "audit": {"django"},
+    "tenancy": {"django"},
     "vault": {"django"},
     "installation": {"django"},
     "config": {"anyio", "django", "starlette", "uvicorn"},
