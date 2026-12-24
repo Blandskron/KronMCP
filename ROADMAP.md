@@ -38,7 +38,7 @@ El [núcleo](docs/arquitectura.md) existe y está probado. Etapa cerrada.
 
 El recorrido de los [criterios de éxito](#criterios-de-éxito), con una organización por persona y claves locales. Los controles de seguridad esenciales entran aquí, no después.
 
-**Hechas:** T1-01 ([configuración](tests/test_settings.py), [arranque](tests/test_installation.py)) y T1-02 ([cifrado](tests/test_core.py), [columnas y rotación](tests/test_vault.py); la tabla de credenciales llega con T1-07). Las demás, no.
+**Hechas:** T1-01 ([configuración](tests/test_settings.py), [arranque](tests/test_installation.py)), T1-02 ([cifrado](tests/test_core.py), [columnas y rotación](tests/test_vault.py); la tabla de credenciales llega con T1-07) y T1-03 ([auditoría](tests/test_audit.py)). Las demás, no.
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|

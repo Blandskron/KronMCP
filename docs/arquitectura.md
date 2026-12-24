@@ -81,7 +81,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `gateway` | Servidor MCP que ven los clientes. Puro | `core`, `tools`, `engine` |
 | `connectors` | API, GraphQL y servicios como herramientas (E3). Puro | `core`, `tools` |
 | `runner` | Hablar con el proceso aislado que ejecuta STDIO y código (E3). Puro | `core`, `tools` |
-| `audit` | Eventos de administración (E1) | `core` |
+| `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
 | `tenancy` | Organización y proyecto (E1) | `core`, `audit` |
 | `access` | Usuarios, sesiones, claves y la decisión de permiso (E1) | `core`, `audit`, `tenancy` |
@@ -90,7 +90,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `console` | Pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `vault`, `installation` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `audit`, `vault`, `installation` y `config`; los demás tienen ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -166,6 +166,16 @@ Sin parar nada: cada proceso lee el archivo cuando lo necesita.
 Si una orden se corta, repítela: `retire` y `kronmcp key renew` terminan lo que quedó a medias. Si algún dato no se puede abrir, se dice cuál y la clave anterior no se quita.
 
 Con la clave **montada desde fuera**, KronMCP no la escribe: `kronmcp key new` da una línea nueva, se pone la primera en el archivo y `kronmcp key retire` renueva y avisa de cuándo quitar las demás.
+
+### Auditoría de administración
+
+Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es de una, en qué organización. Se escribe **en la transacción del cambio**: si uno falla, el otro tampoco queda.
+
+- **Sin secretos.** El [catálogo](../audit/catalog.py) dice qué detalles admite cada acción. Lo que no esté ahí, un `Secret` o un texto libre se rechaza en vez de taparse. Qué entra en el catálogo lo decide quien lo revisa.
+- **Solo se añade.** KronMCP no puede cambiar ni borrar un evento.
+- **Un olvido falla en la CI.** [Una prueba](../tests/test_audit.py) recorre el código y no deja pasar una función que escriba en la base o en la clave maestra y no llame al registro. No ve si lo llama en todos los casos: eso lo prueba cada servicio.
+
+Hoy se registran preparar y actualizar la instancia, y rotar, renovar y retirar la clave. Quien lo hace consta como `server`: alguien con acceso al servidor, o su arranque. Las personas llegan con T1-05. Todavía no hay pantalla para leerlo.
 
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
 

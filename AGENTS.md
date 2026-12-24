@@ -26,6 +26,7 @@
 - Los módulos puros no importan Django ([reglas](tests/architecture.py)). Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP.
 - Un origen nuevo de herramientas no cambia el motor.
 - Consola y API llaman a los mismos servicios; ninguna escribe modelos.
+- Quien cambia algo llama a `audit.record` en la misma transacción, con detalles del [catálogo](audit/catalog.py): identificadores y números, nunca texto libre.
 - Toda fila de cliente lleva `organization` y se consulta acotada.
 
 **Seguridad**
