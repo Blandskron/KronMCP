@@ -1,0 +1,15 @@
+# Lista de permitidos: lo que no aparece aquí no llega a la construcción.
+*
+!config
+!core
+!engine
+!gateway
+!installation
+!tools
+!upstream
+!vault
+!pyproject.toml
+!uv.lock
+!LICENSE
+!NOTICE
+**/__pycache__
