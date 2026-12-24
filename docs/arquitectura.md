@@ -4,7 +4,7 @@ Qué hay, qué habrá y cómo encaja. Lo que aún no existe lleva su etapa del [
 
 ## Estado
 
-**Hoy hay un núcleo probado y una instancia que arranca vacía, no un producto.** El núcleo descubre un servidor MCP, publica sus herramientas a través de Agnara y las sirve a un cliente estándar, pero solo desde código. `kronmcp serve` prepara la base de datos y escucha; como aún no hay claves ni publicaciones, el gateway responde 401 a todo y la consola no tiene páginas. Lo que falta es la etapa [E1](../ROADMAP.md#e1-mvp).
+**Hoy hay un núcleo probado y una instancia en la que se entra, no un producto.** El núcleo descubre un servidor MCP, publica sus herramientas a través de Agnara y las sirve a un cliente estándar, pero solo desde código. `kronmcp serve` prepara la base de datos y escucha: se crea el primer administrador, y un cliente MCP entra con su clave, pero aún no ve ninguna herramienta. Lo que falta es la etapa [E1](../ROADMAP.md#e1-mvp).
 
 ## Vista general
 
@@ -84,7 +84,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
 | `tenancy` | Organización y proyecto: de quién es cada dato | `core`, `audit` |
-| `access` | Cuentas, sesión y bloqueo de intentos. Claves y la decisión de permiso (E1) | `core`, `audit`, `tenancy` |
+| `access` | Cuentas, sesión, bloqueo de intentos y claves de API. La decisión de permiso (E1) | `core`, `audit`, `tenancy` |
 | `registry` | Servidores, credenciales, versiones, publicaciones y revisiones (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
 | `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar y crear el primer administrador. Copia y restauración (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
 | `console` | Páginas de alta y de entrada. Las demás pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
@@ -172,6 +172,16 @@ La contraseña se pide sin mostrarla o se lee con `--password-file`; nunca va en
 - **La sesión** dura 12 horas desde que se entra, se use o no.
 - **Cada persona pertenece a una organización**, salvo quien administra la instancia, que puede no tener ninguna. Dar de alta a otras personas se hace hoy desde código; la pantalla llega con T1-10.
 
+### Claves de API
+
+Con ellas entran los clientes MCP, en la cabecera `Authorization: Bearer kronmcp_…`. Hoy se crean y se revocan [desde código](../access/api_keys.py); la pantalla llega con T1-10. Una clave válida entra, pero no ve nada hasta que se pueda conceder (T1-08).
+
+- **Se enseña una vez.** Se guardan su resumen y sus cuatro primeros caracteres aleatorios, para reconocerla.
+- **Caduca siempre**, entre 1 y 365 días después.
+- **Revocar es inmediato y definitivo.** Cada petición consulta la base, sin caché. Una llamada que ya estaba en marcha termina.
+- **Es de un proyecto**, no de quien la creó. La gestiona quien administra la instancia o, hasta que haya roles (T2-02), cualquier persona de su organización.
+- **401 y 503 no son lo mismo.** Una clave desconocida, caducada o revocada recibe el mismo 401. Si la base no responde, nadie entra y se contesta 503: la clave puede ser buena.
+
 ### Rotar la clave maestra
 
 Sin parar nada: cada proceso lee el archivo cuando lo necesita.
@@ -192,13 +202,13 @@ Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es 
 - **Solo se añade.** KronMCP no puede cambiar ni borrar un evento.
 - **Un olvido falla en la CI.** [Una prueba](../tests/test_audit.py) recorre el código y no deja pasar una función que escriba en la base o en la clave maestra y no llame al registro. No ve si lo llama en todos los casos: eso lo prueba cada servicio.
 
-Hoy se registran preparar y actualizar la instancia; rotar, renovar y retirar la clave; crear una organización o un proyecto; crear, activar, desactivar y recuperar una cuenta; dar un código, y entrar. Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
+Hoy se registran preparar y actualizar la instancia; rotar, renovar y retirar la clave; crear una organización o un proyecto; crear, activar, desactivar y recuperar una cuenta; crear y revocar una clave de API; dar un código, y entrar en la consola. Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
 
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
 
 ## Datos
 
-Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instancia, las cuentas, las sesiones, la auditoría, las organizaciones y sus proyectos; lo que sigue llega en E1. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
+Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instancia, las cuentas, las sesiones, las claves de API, la auditoría, las organizaciones y sus proyectos; lo que sigue llega en E1. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
 
 ### De quién es cada dato
 

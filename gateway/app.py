@@ -28,8 +28,11 @@ from mcp_types import (
     ToolAnnotations,
 )
 from starlette.applications import Starlette
+from starlette.authentication import AuthenticationError
 from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
+from starlette.requests import HTTPConnection
+from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 
 from core.errors import UnknownTool
@@ -41,8 +44,19 @@ PAGE = 100
 _REQUEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,127}")
 
 
+class Unavailable(AuthenticationError):
+    """Ahora no se puede comprobar la clave. No entra nadie."""
+
+
+def _unavailable(conn: HTTPConnection, error: AuthenticationError) -> Response:
+    return PlainTextResponse("no disponible", status_code=503)
+
+
 class Authenticate(Protocol):
-    """De una clave a una identidad. ``None`` si no vale, sin decir por qué."""
+    """De una clave a una identidad. ``None`` si no vale, sin decir por qué.
+
+    Si no puede saberlo, lanza ``Unavailable``: el cliente no debe descartar una clave buena.
+    """
 
     async def __call__(self, key: str) -> Identity | None: ...
 
@@ -171,7 +185,9 @@ def build(
         routes=[Route(path, endpoint=RequireAuthMiddleware(StreamableHTTPASGIApp(manager), []))],
         middleware=[
             Middleware(
-                AuthenticationMiddleware, backend=BearerAuthBackend(_Verifier(authenticate))
+                AuthenticationMiddleware,
+                backend=BearerAuthBackend(_Verifier(authenticate)),
+                on_error=_unavailable,
             ),
             Middleware(AuthContextMiddleware),
         ],

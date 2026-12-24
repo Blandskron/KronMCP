@@ -177,3 +177,13 @@ El arranque escribe un código aleatorio de 140 bits que sirve una vez y caduca.
 - **Descartado:** limitar los intentos del código. Con 140 bits no se adivina, y un extraño podría agotarlos para impedir la instalación.
 - **Coste:** quien conozca un correo puede mantener esa cuenta en espera a base de fallos, hasta 15 minutos cada vez. Se prefiere a permitir pruebas sin fin.
 - **Revisar si** ese bloqueo se usa contra alguien de verdad.
+
+### ADR-21. Una clave de API se guarda como SHA-256 y se comprueba en cada petición
+
+Es aleatoria, de 256 bits, y siempre caduca.
+
+- **Porque** una función lenta como scrypt protege secretos que se pueden adivinar, y este no: solo haría lenta cada llamada.
+- **Sin límite de intentos**, por lo mismo. Contarlos daría a un extraño una forma de cerrar el paso a los demás.
+- **Descartado:** guardar en memoria las claves ya comprobadas. Una revocada seguiría entrando un rato.
+- **Coste:** una consulta a la base por petición, y sin base no entra nadie.
+- **Revisar si** esa consulta pesa en las mediciones de E6.
