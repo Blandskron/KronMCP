@@ -1,6 +1,7 @@
 """La orden ``kronmcp``: preparar la instancia, atender e inspeccionar servidores MCP."""
 
 import argparse
+import getpass
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from importlib.metadata import version
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import anyio
@@ -16,7 +18,7 @@ from core.errors import KronError
 from core.master_key import new_line
 from core.net import Guard
 from core.secret import Secret
-from core.settings import ConfigurationError, Role, load
+from core.settings import ConfigurationError, Role, Settings, load
 from tools.model import namespaced
 
 if TYPE_CHECKING:
@@ -136,6 +138,64 @@ def _ready() -> None:
 KEY_ORDERS = {"rotate": _rotate_key, "renew": _renew_key, "retire": _retire_key}
 
 
+def _password(file: Path | None) -> Secret[str]:
+    """Nunca como argumento: quedaría en el historial y en la lista de procesos."""
+    if file is not None:
+        try:
+            return Secret(file.read_text(encoding="utf-8").rstrip("\r\n"))
+        except OSError, UnicodeDecodeError:
+            raise ConfigurationError("no se puede leer el archivo de --password-file") from None
+    if not sys.stdin.isatty():
+        raise ConfigurationError("no hay terminal: usa --password-file, o «docker run -it»")
+    password = getpass.getpass("Contraseña: ")
+    if password != getpass.getpass("Repítela: "):
+        raise ConfigurationError("las contraseñas no coinciden")
+    return Secret(password)
+
+
+def _admin(args: argparse.Namespace) -> None:
+    from access.services import NewUser, admin_emails, recover_admin
+    from installation import setup
+
+    _ready()
+    match args.admin:
+        case "code":
+            code = setup.issue_code()
+            # Solo el código va a la salida estándar. No se puede volver a enseñar.
+            print(code)
+            print(f"Sirve una vez, {_lifetime()}, y anula el anterior.", file=sys.stderr)
+        case "create":
+            if setup.is_installed():
+                raise setup.AlreadyInstalled
+            password = _password(args.password_file)
+            user = setup.install_from_terminal(NewUser(args.email, password, args.name))
+            print(f"Administrador creado: {user.email}")
+        case "recover":
+            emails = [args.email] if args.email else admin_emails()
+            if not emails:
+                raise ConfigurationError("aún no hay administrador: usa «kronmcp admin create»")
+            if len(emails) > 1:
+                raise ConfigurationError(f"hay varios; elige con --email: {', '.join(emails)}")
+            user = recover_admin(emails[0], _password(args.password_file))
+            print(f"Contraseña cambiada y sesiones cerradas: {user.email}")
+
+
+def _lifetime() -> str:
+    from installation.setup import CODE_LIFETIME
+
+    return f"caduca en {int(CODE_LIFETIME.total_seconds() // 60)} minutos"
+
+
+def _offer_setup(settings: Settings) -> None:
+    """El único secreto que va al registro: sirve una vez, caduca y nadie más lo enseña."""
+    from installation import setup
+
+    if settings.role.has_console and not setup.is_installed():
+        url = settings.public_url or f"http://localhost:{settings.port}"
+        print(f"Falta el primer administrador. Créalo en {url}/setup/")
+        print(f"Código: {setup.issue_code()} ({_lifetime()})", flush=True)
+
+
 def _serve() -> None:
     import uvicorn
     from django.conf import settings
@@ -146,6 +206,7 @@ def _serve() -> None:
 
     kronmcp = settings.KRONMCP
     services.check(kronmcp)
+    _offer_setup(kronmcp)
     connection.close()
     print(f"KronMCP abre {kronmcp.host}:{kronmcp.port} ({kronmcp.role}).", flush=True)
     uvicorn.run(
@@ -172,6 +233,7 @@ def _with_django(order: Callable[[], None]) -> int:
 
         django.setup()
 
+        from django.core.exceptions import ValidationError
         from django.db import Error
 
         try:
@@ -179,7 +241,9 @@ def _with_django(order: Callable[[], None]) -> int:
         except Error:
             # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
             raise ConfigurationError("la base de datos no responde o rechaza el acceso") from None
-    except ConfigurationError as error:
+        except ValidationError as error:
+            raise ConfigurationError(" ".join(error.messages)) from None
+    except (ConfigurationError, KronError) as error:
         print(f"kronmcp: {error}", file=sys.stderr)
         return 1
     return 0
@@ -224,6 +288,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     orders.add_parser("rotate", help="Pone una clave nueva y pasa a ella lo cifrado.")
     orders.add_parser("renew", help="Pasa lo cifrado a la primera clave del archivo.")
     orders.add_parser("retire", help="Quita las claves que ya no cifran nada.")
+    admin = commands.add_parser("admin", help="Crea o recupera a quien administra la instancia.")
+    # Con abreviaturas, «--password X» valdría por «--password-file X».
+    acts = admin.add_subparsers(dest="admin", required=True)
+    acts.add_parser("code", help="Da otro código para crear el primero desde el navegador.")
+    create = acts.add_parser(
+        "create", help="Crea el primero sin navegador. Solo una vez.", allow_abbrev=False
+    )
+    create.add_argument("--email", required=True)
+    create.add_argument("--name", default="")
+    recover = acts.add_parser(
+        "recover", help="Le pone otra contraseña y cierra sus sesiones.", allow_abbrev=False
+    )
+    recover.add_argument("--email", help="Hace falta si hay varios.")
+    for act in (create, recover):
+        act.add_argument(
+            "--password-file", type=Path, metavar="ARCHIVO", help="Sin él, se pide sin mostrarla."
+        )
     look = commands.add_parser(
         "inspect", help="Conecta con un servidor MCP y enseña qué herramientas se podrían publicar."
     )
@@ -248,6 +329,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _with_django(_migrate)
         case "serve":
             return serve()
+        case "admin":
+            return _with_django(lambda: _admin(args))
         case "key" if args.key == "new":
             print(new_line())
             return 0

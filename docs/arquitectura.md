@@ -84,13 +84,13 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
 | `tenancy` | Organización y proyecto: de quién es cada dato | `core`, `audit` |
-| `access` | Usuarios, sesiones, claves y la decisión de permiso (E1) | `core`, `audit`, `tenancy` |
+| `access` | Cuentas, sesión y bloqueo de intentos. Claves y la decisión de permiso (E1) | `core`, `audit`, `tenancy` |
 | `registry` | Servidores, credenciales, versiones, publicaciones y revisiones (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
-| `installation` | Migrar, crear y rotar la clave maestra, y comprobar que se puede arrancar. Primer administrador, copia y recuperación (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
-| `console` | Pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
+| `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar y crear el primer administrador. Copia y restauración (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
+| `console` | Páginas de alta y de entrada. Las demás pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `audit`, `vault`, `tenancy`, `installation` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `installation`, `console` y `config`; los demás tienen ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -155,6 +155,23 @@ Todo por variables de entorno. Un valor inválido o un nombre desconocido impide
 2. Con los demás papeles no migra. Si la base no está al día, no arranca y lo dice: `kronmcp migrate` se ejecuta una vez por despliegue. Todos comparten la base y la clave maestra.
 3. La base recuerda con qué clave maestra nació. Si falta o es otra, no arranca ([ADR-18](decisiones.md#adr-18-la-clave-maestra-es-un-archivo-fuera-de-la-base)).
 
+### Primer administrador y cuentas
+
+No hay cuenta ni contraseña por defecto. Mientras falte quien administre, cada arranque de la consola escribe en el registro una dirección y un **código de un solo uso**, que caduca en 30 minutos y anula el anterior.
+
+| Quieres | Haz |
+|---|---|
+| Crear el primero desde el navegador | Abre `/setup/` y usa el código del registro |
+| Otro código, sin reiniciar | `kronmcp admin code` |
+| Crearlo sin navegador | `kronmcp admin create --email ana@example.com` |
+| Recuperar el acceso | `kronmcp admin recover`: cambia la contraseña y cierra las sesiones |
+
+La contraseña se pide sin mostrarla o se lee con `--password-file`; nunca va en la orden. Tiene 15 caracteres o más y no puede ser una habitual ni parecerse al correo.
+
+- **Bloqueo progresivo.** Tras 5 fallos seguidos en una cuenta, o 50 desde una dirección, hay que esperar un minuto; cada fallo más dobla la espera, hasta 15 minutos. Un día sin intentos lo olvida.
+- **La sesión** dura 12 horas desde que se entra, se use o no.
+- **Cada persona pertenece a una organización**, salvo quien administra la instancia, que puede no tener ninguna. Dar de alta a otras personas se hace hoy desde código; la pantalla llega con T1-10.
+
 ### Rotar la clave maestra
 
 Sin parar nada: cada proceso lee el archivo cuando lo necesita.
@@ -175,13 +192,13 @@ Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es 
 - **Solo se añade.** KronMCP no puede cambiar ni borrar un evento.
 - **Un olvido falla en la CI.** [Una prueba](../tests/test_audit.py) recorre el código y no deja pasar una función que escriba en la base o en la clave maestra y no llame al registro. No ve si lo llama en todos los casos: eso lo prueba cada servicio.
 
-Hoy se registran preparar y actualizar la instancia; rotar, renovar y retirar la clave; y crear una organización o un proyecto. Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. Las personas llegan con T1-05. La pantalla para leerlo llega con T1-10.
+Hoy se registran preparar y actualizar la instancia; rotar, renovar y retirar la clave; crear una organización o un proyecto; crear, activar, desactivar y recuperar una cuenta; dar un código, y entrar. Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
 
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
 
 ## Datos
 
-Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instancia, las sesiones, la auditoría, las organizaciones y sus proyectos; lo que sigue llega en E1. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
+Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instancia, las cuentas, las sesiones, la auditoría, las organizaciones y sus proyectos; lo que sigue llega en E1. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
 
 ### De quién es cada dato
 

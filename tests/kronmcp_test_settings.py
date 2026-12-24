@@ -23,3 +23,5 @@ if not _url:
     DATABASES["default"]["TEST"] = {"NAME": Path(_folder.name) / "test.sqlite3"}
 INSTALLED_APPS = [*INSTALLED_APPS, "vault_sample"]
 MIGRATION_MODULES = {"vault_sample": None}
+# El mismo algoritmo, sin el coste que lo hace seguro: solo para no esperar.
+PASSWORD_HASHERS = ["hashers.FastScrypt"]

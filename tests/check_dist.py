@@ -15,7 +15,7 @@ SDIST_METADATA = {"PKG-INFO", "pyproject.toml", ".gitignore", "README.md", "LICE
 
 
 def _is_product(name: str) -> bool:
-    return name.partition("/")[0] in packages(ROOT) and name.endswith(".py")
+    return name.partition("/")[0] in packages(ROOT) and name.endswith((".py", ".html"))
 
 
 def unexpected(archive: Path) -> list[str]:

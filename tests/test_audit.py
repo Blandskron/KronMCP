@@ -31,7 +31,7 @@ ROOT = Path(__file__).parent.parent
 # --- Ningún servicio cambia algo sin registrarlo
 
 WRITES = {
-    "save", "create", "get_or_create", "update_or_create", "delete",
+    "save", "create", "create_user", "get_or_create", "update_or_create", "delete",
     "bulk_create", "bulk_update", "execute", "executemany", "call_command",
 }  # fmt: skip
 WRITES |= {f"a{name}" for name in WRITES}
@@ -41,6 +41,11 @@ EXCEPTIONS = {
     "vault/services.py:_renew": "lo registra quien renueva: installation.keys.renew",
     "tenancy/scope.py:ScopedManager.create": "es el gestor: lo registra quien lo llama",
     "vault/services.py:_hold": "solo toma un cerrojo",
+    "access/limits.py:spend": "cuenta intentos, no administra nada",
+    "access/limits.py:forgive": "cuenta intentos, no administra nada",
+    "access/limits.py:reset": "cuenta intentos, no administra nada",
+    "access/limits.py:_purge": "cuenta intentos, no administra nada",
+    "installation/setup.py:_install": "lo registra access al crear la cuenta",
     "config/asgi.py:_database_answers": "solo pregunta si la base responde",
     "config/cli.py:_serve": "crea la aplicación web, no una fila",
 }

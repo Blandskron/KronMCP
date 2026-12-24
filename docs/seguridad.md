@@ -33,10 +33,11 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | A-15 | Una página web usa el gateway desde el navegador | `Host` y `Origin` con lista de admitidos, cerrada por defecto | Hecho: [extremo a extremo](../tests/test_end_to_end.py) |
 | A-16 | Repetir una operación con efectos | Un envío por llamada; el error dice si pudo ejecutarse | Hecho: [motor](../tests/test_engine.py), [extremo a extremo](../tests/test_end_to_end.py) |
 | A-17 | Token de otro servicio o de otro emisor | Audiencia y emisor obligatorios | T2-06 |
-| A-18 | Fuerza bruta contra cuentas o claves | Claves aleatorias largas; bloqueo progresivo | T1-05, T1-06 |
+| A-18 | Fuerza bruta contra cuentas o claves | Claves aleatorias largas; bloqueo progresivo por cuenta y por dirección; la misma respuesta exista o no la cuenta | Hecho en las cuentas: [acceso](../tests/test_access.py). Claves, en T1-06 |
 | A-19 | HTML ajeno en la consola | Todo texto de un servidor se escapa; política de contenido sin código en línea | T1-10 |
 | A-20 | Un nombre suplanta a otra herramienta | Prefijo del servidor sin ambigüedad; los nombres repetidos se rechazan | Hecho: [herramientas](../tests/test_tools.py) |
 | A-21 | Un administrador niega lo que hizo | Auditoría de cada cambio, que KronMCP no puede alterar; exportable y con integridad verificable | Hecho el registro: [auditoría](../tests/test_audit.py). Lo demás, en T5-06 |
+| A-22 | Un extraño se hace con una instancia recién instalada | Código de un solo uso que solo ve quien controla el servidor; nace un administrador aunque lo pidan muchos a la vez | Hecho: [primer administrador](../tests/test_setup.py) |
 
 ## Reglas
 
@@ -56,4 +57,6 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 - **Rotar la clave maestra no arregla una fuga.** Quien ya tenga una copia de la base y la clave vieja puede leer aquellas credenciales: hay que cambiarlas también en cada servicio.
 - **Quien escribe en la base puede alterar la auditoría** sin que se note, hasta T5-06. Y de quien usa la terminal solo consta que tenía acceso al servidor, no qué persona era.
 - **Un corte justo entre migrar y registrarlo** deja la actualización sin evento. En la clave maestra no pasa: la orden siguiente registra la clave nueva.
+- **Quien conozca un correo puede bloquear su entrada** a base de fallos, hasta 15 minutos cada vez. Detrás de un proxy, además, todas las personas comparten dirección y también su límite.
+- **Sin HTTPS, la contraseña y la sesión viajan legibles.** KronMCP no lo impide fuera de la propia máquina: hace falta un proxy con certificado y `KRONMCP_PUBLIC_URL` con `https`.
 - El registro de llamadas incluye quién usó qué herramienta y cuándo: también es un dato personal.

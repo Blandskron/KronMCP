@@ -166,3 +166,14 @@ El gestor de toda tabla de cliente rechaza cualquier consulta que no diga de qu�
 - **Descartado:** una base o un esquema por cliente, que complica migrar y no existe en SQLite. Row Level Security de PostgreSQL, que SQLite tampoco tiene: podrá sumarse, no sustituirlo.
 - **Coste:** el SQL directo y el gestor base se la saltan. Se listan en una prueba, y cada uno necesita su motivo. El gestor tampoco sabe si la organización indicada es la de quien pregunta, ni si una fila y su proyecto son de la misma: lo primero lo decide `access`; lo segundo, cada servicio.
 - **Revisar si** una consulta legítima obliga a cruzar organizaciones a menudo.
+
+### ADR-20. El primer administrador se crea con un código del registro
+
+El arranque escribe un código aleatorio de 140 bits que sirve una vez y caduca. Quien lee el registro ya controla el servidor. Igual que en KronIAM y KronLLM, que lo dan por terminal; aquí sale también al arrancar, para no necesitarla.
+
+- **Porque** una contraseña por defecto se queda puesta, y dejar que cree la cuenta el primero que llegue entrega la instancia a un extraño.
+- **Es el único secreto que va al registro**, y solo mientras no hay administrador. Usado o caducado, no vale nada.
+- **Contraseñas** con scrypt y 15 caracteres, lo que pide NIST SP 800-63B-4 sin segundo factor. El segundo factor lo dará KronIAM (ADR-14).
+- **Descartado:** limitar los intentos del código. Con 140 bits no se adivina, y un extraño podría agotarlos para impedir la instalación.
+- **Coste:** quien conozca un correo puede mantener esa cuenta en espera a base de fallos, hasta 15 minutos cada vez. Se prefiere a permitir pruebas sin fin.
+- **Revisar si** ese bloqueo se usa contra alguien de verdad.

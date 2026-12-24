@@ -4,6 +4,7 @@ SQLite, o el PostgreSQL de ``KRONMCP_TEST_DATABASE_URL``.
 """
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -49,9 +50,11 @@ class Instance:
     def serving(self, **extra: str) -> Iterator[str]:
         with socket.create_server(("127.0.0.1", 0)) as free:
             port = free.getsockname()[1]
+        log = (self.folder / "registro.txt").open("wb")
         process = subprocess.Popen(
             [sys.executable, "-m", "config.cli", "serve"],
             env={**self.environment, "KRONMCP_PORT": str(port), **extra},
+            stdout=log,
         )
         url = f"http://127.0.0.1:{port}"
         try:
@@ -68,6 +71,11 @@ class Instance:
         finally:
             process.terminate()
             process.wait(30)
+            log.close()
+
+    def log(self) -> str:
+        """Lo que escribió el último arranque."""
+        return (self.folder / "registro.txt").read_text("utf-8")
 
     def lose_database(self) -> None:
         if self.database:
@@ -179,12 +187,47 @@ def test_from_nothing_it_serves_both_planes(instance: Instance) -> None:
         # Sin claves todavía, el gateway no deja pasar a nadie.
         assert knock(url) == 401
         assert status(url, "/mcp", Authorization="Bearer x") == 401
-        # La consola no tiene páginas, y solo contesta a su nombre.
-        assert status(url, "/") == 404
+        # La consola pide entrar, y solo contesta a su nombre.
+        assert status(url, "/") == 302
         assert status(url, "/", Host="malo.example") == 400
 
         instance.lose_database()
         assert (status(url, "/livez"), status(url, "/readyz")) == (200, 503)
+
+
+def test_from_the_code_in_the_log_to_a_session(instance: Instance, tmp_path: Path) -> None:
+    password = "caballo-grapa-bateria"
+
+    def send(browser: httpx2.Client, path: str, **data: str) -> httpx2.Response:
+        page = browser.get(path)
+        token = re.search(r'name="csrfmiddlewaretoken" value="(\w+)"', page.text)
+        assert token is not None, page.text
+        return browser.post(path, data={"csrfmiddlewaretoken": token[1], **data})
+
+    def code() -> str:
+        found = re.search(r"Código: ([0-9A-Z-]{34}) ", instance.log())
+        assert found is not None, instance.log()
+        return found[1]
+
+    account = {"email": "ana@example.com", "password": password}
+    with instance.serving():
+        lost = code()
+    with instance.serving() as url, httpx2.Client(base_url=url, timeout=60) as browser:
+        # Cada arranque da otro y anula el anterior.
+        assert send(browser, "/setup/", code=lost, **account).status_code == 400
+        assert send(browser, "/setup/", code=code(), **account).status_code == 302
+        assert send(browser, "/login/", **account).headers["Location"] == "/"
+        assert "ana@example.com" in browser.get("/").text
+        assert password not in instance.log()
+    with instance.serving() as url:
+        assert "Código" not in instance.log()
+        assert status(url, "/setup/") == 404
+
+    # Y desde la terminal, si se pierde la contraseña.
+    file = tmp_path / "nueva"
+    file.write_text("otra-frase-bien-larga", "utf-8")
+    recovered = instance.run("admin", "recover", "--password-file", str(file))
+    assert recovered.returncode == 0, recovered.stderr
 
 
 def test_each_role_serves_only_its_plane(instance: Instance) -> None:
@@ -193,6 +236,8 @@ def test_each_role_serves_only_its_plane(instance: Instance) -> None:
     with instance.serving(KRONMCP_ROLE="gateway") as url:
         assert knock(url) == 401
         assert httpx2.get(f"{url}/", timeout=30).text == "Not Found"
+        # Sin consola, el código no serviría aquí y anularía el de la otra.
+        assert "Código" not in instance.log()
     with instance.serving(KRONMCP_ROLE="console") as url:
         assert knock(url) in {403, 404}
         assert status(url, "/readyz") == 200
