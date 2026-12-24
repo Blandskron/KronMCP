@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.db import transaction
 
+from audit.services import SERVER, record
 from core import master_key
 from core.settings import ConfigurationError
 from installation.models import Installation
@@ -34,20 +35,26 @@ def renew() -> Done:
     """Pasa lo cifrado a la primera clave del archivo. Es lo que hace falta si es externa."""
     renewed, broken = vault.renew()
     keyring = master_key.load(settings.KRONMCP)
-    Installation.objects.update(key_id=keyring.current.id)
+    key_id = keyring.current.id
+    with transaction.atomic():
+        # Cambia aquí y no al rotar: una clave nueva deja rastro aunque la orden se cortara.
+        changed = Installation.objects.exclude(key_id=key_id).update(key_id=key_id)
+        if changed or renewed:
+            record("key.renewed", SERVER, target=key_id, renewed=renewed, broken=len(broken))
     if broken:
         raise KeysError(
             f"{len(broken)} datos no se pueden abrir; recupera su clave o vuelve a escribirlos:\n"
             + "\n".join(broken)
         )
-    return Done(keyring.current.id, renewed, len(keyring.keys) - 1)
+    return Done(key_id, renewed, len(keyring.keys) - 1)
 
 
 def rotate() -> Done:
     with transaction.atomic():
         # Dos a la vez se pisarían el archivo, y una clave ya usada desaparecería.
         vault.hold_exclusively()
-        master_key.rotate(settings.KRONMCP)
+        keyring = master_key.rotate(settings.KRONMCP)
+        record("key.rotated", SERVER, target=keyring.current.id)
     return renew()
 
 
@@ -59,6 +66,8 @@ def retire() -> Done:
         current = Installation.objects.filter(key_id=keyring.current.id).exists()
         if not current or any(vault.outdated(keyring)):
             raise KeysError("alguien ha cambiado las claves mientras tanto: repite la orden")
-        if not settings.KRONMCP.master_key_is_external:
+        removed = len(keyring.keys) - 1
+        if removed and not settings.KRONMCP.master_key_is_external:
             keyring = master_key.retire(settings.KRONMCP)
+            record("key.retired", SERVER, target=keyring.current.id, removed=removed)
     return Done(done.key_id, done.renewed, len(keyring.keys) - 1)

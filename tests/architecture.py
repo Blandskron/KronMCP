@@ -39,6 +39,7 @@ EXTERNAL: dict[str, set[str]] = {
     "engine": {"agnara"},
     "upstream": {"httpx2", "mcp", "mcp_types"},
     "gateway": {"mcp", "mcp_types", "starlette"},
+    "audit": {"django"},
     "vault": {"django"},
     "installation": {"django"},
     "config": {"anyio", "django", "starlette", "uvicorn"},

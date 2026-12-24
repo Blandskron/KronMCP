@@ -1,0 +1,13 @@
+"""Las acciones que se registran y los únicos detalles que admite cada una.
+
+Un detalle es un identificador, un número o un sí o no: nunca un secreto, un correo ni un texto
+que escriba otro. Añadir uno aquí es decidir que se conserva.
+"""
+
+ACTIONS: dict[str, frozenset[str]] = {
+    "installation.prepared": frozenset({"key_id", "version"}),
+    "installation.updated": frozenset({"migrations", "version"}),
+    "key.rotated": frozenset(),
+    "key.renewed": frozenset({"renewed", "broken"}),
+    "key.retired": frozenset({"removed"}),
+}

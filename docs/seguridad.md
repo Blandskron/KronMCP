@@ -36,7 +36,7 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | A-18 | Fuerza bruta contra cuentas o claves | Claves aleatorias largas; bloqueo progresivo | T1-05, T1-06 |
 | A-19 | HTML ajeno en la consola | Todo texto de un servidor se escapa; política de contenido sin código en línea | T1-10 |
 | A-20 | Un nombre suplanta a otra herramienta | Prefijo del servidor sin ambigüedad; los nombres repetidos se rechazan | Hecho: [herramientas](../tests/test_tools.py) |
-| A-21 | Un administrador niega lo que hizo | Auditoría de cada cambio; exportable y con integridad verificable | T1-03, T5-06 |
+| A-21 | Un administrador niega lo que hizo | Auditoría de cada cambio, que KronMCP no puede alterar; exportable y con integridad verificable | Hecho el registro: [auditoría](../tests/test_audit.py). Lo demás, en T5-06 |
 
 ## Reglas
 
@@ -54,4 +54,6 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 - **Una descripción maliciosa escrita con caracteres normales** solo la detiene quien la revisa.
 - **Quien autoriza un destino privado** abre ese destino a quien pueda registrar servidores.
 - **Rotar la clave maestra no arregla una fuga.** Quien ya tenga una copia de la base y la clave vieja puede leer aquellas credenciales: hay que cambiarlas también en cada servicio.
+- **Quien escribe en la base puede alterar la auditoría** sin que se note, hasta T5-06. Y de quien usa la terminal solo consta que tenía acceso al servidor, no qué persona era.
+- **Un corte justo entre migrar y registrarlo** deja la actualización sin evento. En la clave maestra no pasa: la orden siguiente registra la clave nueva.
 - El registro de llamadas incluye quién usó qué herramienta y cuándo: también es un dato personal.
