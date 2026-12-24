@@ -6,7 +6,7 @@ from django.db import models
 from django.db.models.functions import Lower
 
 from core.secret import Secret
-from tenancy.models import Organization
+from tenancy.models import NAME_LENGTH, Organization, OrganizationOwned, Project
 
 
 def normal_email(value: str) -> str:
@@ -68,6 +68,24 @@ class User(AbstractBaseUser):
 
     def __str__(self) -> str:
         return self.email
+
+
+class ApiKey(OrganizationOwned):
+    """Lo que presenta un cliente MCP. Es de un proyecto, no de quien la creó."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Lo pone ``access.api_keys`` junto con la organización: nunca son de dos distintas.
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="api_keys")
+    name = models.CharField(max_length=NAME_LENGTH)
+    # Su principio, para reconocerla en una lista.
+    hint = models.CharField(max_length=20)
+    digest = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True)
+
+    def __str__(self) -> str:
+        return self.hint
 
 
 class AttemptCounter(models.Model):

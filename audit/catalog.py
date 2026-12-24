@@ -16,6 +16,8 @@ ACTIONS: dict[str, frozenset[str]] = {
     "account.disabled": frozenset(),
     "account.recovered": frozenset(),
     "session.started": frozenset(),
+    "api_key.created": frozenset({"days"}),
+    "api_key.revoked": frozenset(),
     "organization.created": frozenset(),
     "project.created": frozenset(),
 }

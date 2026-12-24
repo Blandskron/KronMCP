@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import timedelta
 from ipaddress import IPv6Address, IPv6Network, ip_address
+from uuid import UUID
 
 from django.contrib import auth
 from django.contrib.auth.password_validation import validate_password
@@ -36,7 +37,7 @@ class NotAllowed(KronError):
     code = "not_allowed"
 
     def __init__(self) -> None:
-        super().__init__("Solo puede hacerlo quien administra la instancia.")
+        super().__init__("No tienes permiso para hacerlo.")
 
 
 class EmailTaken(KronError):
@@ -89,6 +90,13 @@ def create_admin(new: NewUser) -> User:
 
 def _require_admin(user: User) -> Actor:
     if not (user.is_admin and user.is_active):
+        raise NotAllowed
+    return Actor.user(user.id)
+
+
+def manager_of(user: User, organization_id: UUID) -> Actor:
+    """Quien administra la instancia y, hasta que haya roles (T2-02), cualquiera de la suya."""
+    if not user.is_active or not (user.is_admin or user.organization_id == organization_id):
         raise NotAllowed
     return Actor.user(user.id)
 

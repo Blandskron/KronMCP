@@ -17,7 +17,7 @@ class NameTaken(KronError):
     code = "name_taken"
 
 
-def _name(value: str) -> str:
+def valid_name(value: str) -> str:
     value = value.strip()
     # Sin saltos, marcas de dirección ni caracteres invisibles: un nombre no imita a otro así.
     if not value or len(value) > NAME_LENGTH or not value.isprintable():
@@ -27,7 +27,7 @@ def _name(value: str) -> str:
 
 @transaction.atomic
 def create_organization(name: str, actor: Actor) -> Organization:
-    organization = Organization.objects.create(name=_name(name))
+    organization = Organization.objects.create(name=valid_name(name))
     record(
         "organization.created",
         actor,
@@ -39,7 +39,7 @@ def create_organization(name: str, actor: Actor) -> Organization:
 
 @transaction.atomic
 def create_project(organization: Organization, name: str, actor: Actor) -> Project:
-    name = _name(name)
+    name = valid_name(name)
     try:
         project = Project.objects.create(organization=organization, name=name)
     except IntegrityError:

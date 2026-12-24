@@ -49,6 +49,7 @@ PLATFORM: dict[type[models.Model], str] = {
 # Código que se salta el gestor. Cada archivo, con su motivo.
 ACROSS = {
     "tenancy/scope.py": "define la regla",
+    "access/api_keys.py": "la clave dice de qué organización es; antes no se sabe",
     "vault/services.py": "rotar la clave maestra renueva lo de todas",
     "config/asgi.py": "pregunta si la base responde",
 }
@@ -61,7 +62,7 @@ ROUTES = {
     "/setup/": "antes de que haya organizaciones",
     "/livez": "solo dice que el proceso responde",
     "/readyz": "solo dice si la base responde",
-    "/mcp": "aún no hay claves y responde 401 a todo; su cruce llega con T1-06 y T1-08",
+    "/mcp": "entra una clave, que es de una organización; aún no enseña nada (T1-08)",
 }
 
 

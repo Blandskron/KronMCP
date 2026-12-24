@@ -10,10 +10,11 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
+from access.api_keys import identify
 from core.errors import UnknownTool
 from core.settings import Settings
 from engine.engine import Engine, Identity
-from gateway.app import build
+from gateway.app import Unavailable, build
 from tools.model import Publication, Result
 
 
@@ -45,9 +46,20 @@ def _readiness() -> Any:
     return ready
 
 
-async def _nobody(key: str) -> Identity | None:
-    """Todavía no hay claves (T1-06): nadie entra."""
-    return None
+def _identify(key: str) -> Identity | None:
+    try:
+        found = identify(key)
+    except Error:
+        # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
+        raise Unavailable from None
+    finally:
+        connection.close()
+    # Todavía no se puede conceder nada (T1-08).
+    return Identity(str(found), frozenset()) if found else None
+
+
+async def _authenticate(key: str) -> Identity | None:
+    return await anyio.to_thread.run_sync(_identify, key)
 
 
 async def _nothing(publication: Publication, arguments: dict[str, Any]) -> Result:
@@ -55,11 +67,11 @@ async def _nothing(publication: Publication, arguments: dict[str, Any]) -> Resul
 
 
 def _gateway(settings: Settings) -> Starlette:
-    """Sin claves ni publicaciones, que llegan con T1-06 y T1-08, responde 401 a todo."""
+    """Con una clave se entra, pero aún no hay nada publicado (T1-08)."""
     empty = Engine([], _nothing)
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
-    return build(lambda: empty, _nobody, hosts=hosts)
+    return build(lambda: empty, _authenticate, hosts=hosts)
 
 
 def create(settings: Settings) -> Starlette:
