@@ -20,8 +20,8 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | A-02 | Cruce entre organizaciones | Una consulta sin organización falla; lo ajeno y lo inexistente responden igual; pruebas de cruce por cada ruta | Hecho en las consultas: [organizaciones](../tests/test_tenancy.py), y al gestionar [claves](../tests/test_api_keys.py). Por ruta, con cada una: T1-08 y T1-10 |
 | A-03 | Reenviar el token del cliente a un servidor | La credencial del servidor es otra; la del cliente no sale del gateway | Hecho: [extremo a extremo](../tests/test_end_to_end.py) |
 | A-04 | Llegar a la red interna o a los metadatos de la nube (SSRF) | Una sola salida: resuelve, comprueba y fija la IP en cada conexión; desenvuelve IPv4 en IPv6; exige HTTPS fuera de la red propia; no sigue redirecciones. Los destinos privados los autoriza la instalación | Hecho: [red](../tests/test_net.py) |
-| A-05 | Herramienta envenenada desde el principio | Se rechazan caracteres invisibles; una persona lee la definición antes de publicar | Parcial: [filtro hecho](../tests/test_tools.py). La revisión, en T1-07 |
-| A-06 | Herramienta que cambia después de aceptada | Huella: lo publicado no cambia solo, y la diferencia se detecta | Hecho en el núcleo: [extremo a extremo](../tests/test_end_to_end.py). Avisar, en T1-07 |
+| A-05 | Herramienta envenenada desde el principio | Se rechazan caracteres invisibles; una persona lee la definición antes de publicar | Hecho: [filtro](../tests/test_tools.py) y [revisión](../tests/test_registry.py). La pantalla para leerla, en T1-10 |
+| A-06 | Herramienta que cambia después de aceptada | Huella: lo publicado no cambia solo, y la diferencia se detecta | Hecho: [extremo a extremo](../tests/test_end_to_end.py) y [diferencias](../tests/test_registry.py), al comprobar el servidor. Nadie avisa por su cuenta |
 | A-07 | Un servidor se declara inofensivo | La clasificación es de quien administra; las anotaciones ajenas se descartan | Hecho: [herramientas](../tests/test_tools.py) |
 | A-08 | Acción peligrosa sin que nadie la autorice | Borrar, ejecutar, lo financiero, sensible o irreversible no se ejecuta sin aprobación. Hoy no hay quien la conceda: se bloquea | Hecho el bloqueo: [motor](../tests/test_engine.py). Conceder, en T5-02 |
 | A-09 | Inyección de instrucciones en un resultado | No se puede impedir del todo. Se limita el daño: permisos mínimos, aprobación y ningún permiso concedido por un texto | Parcial. Inspección, en T5-05 |
@@ -53,7 +53,8 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 - **Un servidor autorizado puede mentir** en su resultado o hacer más de lo que dice. Clasificarlo no lo vigila por dentro.
 - **Un resultado puede contener instrucciones** para el modelo. KronMCP limita qué se puede hacer después, no lo que el modelo cree.
 - **Una descripción maliciosa escrita con caracteres normales** solo la detiene quien la revisa.
-- **Quien autoriza un destino privado** abre ese destino a quien pueda registrar servidores.
+- **Quien autoriza un destino privado** abre ese destino a quien pueda registrar servidores, de cualquier organización.
+- **Una clave escrita en la ruta de una dirección** se guarda y se enseña en claro: KronMCP no puede distinguirla. Solo rechaza lo que va tras `?` o `#`.
 - **Rotar la clave maestra no arregla una fuga.** Quien ya tenga una copia de la base y la clave vieja puede leer aquellas credenciales: hay que cambiarlas también en cada servicio.
 - **Quien escribe en la base puede alterar la auditoría** sin que se note, hasta T5-06. Y de quien usa la terminal solo consta que tenía acceso al servidor, no qué persona era.
 - **Un corte justo entre migrar y registrarlo** deja la actualización sin evento. En la clave maestra no pasa: la orden siguiente registra la clave nueva.

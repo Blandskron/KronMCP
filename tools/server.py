@@ -1,0 +1,55 @@
+"""Un servidor MCP ajeno: cómo se llega a él y qué contestó al preguntarle."""
+
+import re
+from dataclasses import dataclass
+
+from core.errors import InvalidCredential
+from core.secret import Secret
+from tools.model import Definition
+
+_HEADER = re.compile(r"[A-Za-z0-9-]{1,64}")
+# Las pone el protocolo o el transporte. Una credencial no puede suplantarlas.
+_RESERVED = re.compile(r"(?i)host|content-.*|accept.*|connection|transfer-encoding|mcp-.*")
+
+
+@dataclass(frozen=True)
+class Credential:
+    header: str
+    value: Secret[str]
+
+    def __post_init__(self) -> None:
+        if not _HEADER.fullmatch(self.header) or _RESERVED.fullmatch(self.header):
+            raise InvalidCredential("Esa cabecera no se admite para una credencial.")
+        value = self.value.reveal()
+        if not value or not value.isascii() or not value.isprintable():
+            raise InvalidCredential("La credencial está vacía o tiene caracteres no admitidos.")
+
+    @classmethod
+    def bearer(cls, token: Secret[str]) -> Credential:
+        return cls("Authorization", Secret(f"Bearer {token.reveal()}"))
+
+
+@dataclass(frozen=True)
+class Server:
+    slug: str
+    url: str
+    credential: Credential | None = None
+    # La versión que se acordó al descubrirlo. Sin ella se pregunta en cada conexión.
+    protocol: str | None = None
+
+
+@dataclass(frozen=True)
+class Rejected:
+    """``name`` es texto ajeno sin comprobar: se enseña, pero no se guarda."""
+
+    name: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Discovery:
+    protocol: str
+    name: str | None
+    version: str | None
+    tools: tuple[Definition, ...]
+    rejected: tuple[Rejected, ...]

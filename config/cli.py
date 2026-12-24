@@ -4,7 +4,6 @@ import argparse
 import getpass
 import json
 import os
-import re
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -14,17 +13,15 @@ from typing import TYPE_CHECKING, Any
 
 import anyio
 
-from core.errors import KronError
+from core.errors import InvalidCredential, KronError
 from core.master_key import new_line
 from core.net import Guard
 from core.secret import Secret
-from core.settings import ConfigurationError, Role, Settings, load
+from core.settings import ConfigurationError, Role, Settings, load, private_server
 from tools.model import namespaced
 
 if TYPE_CHECKING:
-    from upstream.client import Discovery
-
-_PRIVATE = re.compile(r"[^\s:/@]+:\d{1,5}")
+    from tools.server import Discovery
 
 
 def _clean(text: str) -> str:
@@ -66,7 +63,8 @@ def _print(found: Discovery, slug: str) -> None:
 
 def inspect(args: argparse.Namespace) -> int:
     # Aquí y no arriba: cargar el SDK de MCP es lo que más tarda, y «migrate» no lo usa.
-    from upstream.client import Credential, Server, Upstream
+    from tools.server import Credential, Server
+    from upstream.client import Upstream
 
     credential = None
     if args.bearer_env:
@@ -74,7 +72,11 @@ def inspect(args: argparse.Namespace) -> int:
         if not token:
             print(f"La variable {args.bearer_env} está vacía o no existe.", file=sys.stderr)
             return 2
-        credential = Credential.bearer(Secret(token))
+        try:
+            credential = Credential.bearer(Secret(token))
+        except InvalidCredential as error:
+            print(f"{args.bearer_env}: {error}", file=sys.stderr)
+            return 2
     guard = Guard(private=frozenset(args.private))
     server = Server(args.slug, args.url, credential)
     try:
@@ -269,9 +271,10 @@ def serve() -> int:
 
 
 def _host_and_port(value: str) -> str:
-    if not _PRIVATE.fullmatch(value):
-        raise argparse.ArgumentTypeError("debe tener la forma servidor:puerto")
-    return value.lower()
+    try:
+        return private_server(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
 
 
 def main(argv: Sequence[str] | None = None) -> int:

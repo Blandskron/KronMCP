@@ -18,6 +18,11 @@ ACTIONS: dict[str, frozenset[str]] = {
     "session.started": frozenset(),
     "api_key.created": frozenset({"days"}),
     "api_key.revoked": frozenset(),
+    "server.created": frozenset({"credential"}),
+    "server.credential_replaced": frozenset({"credential"}),
+    "server.checked": frozenset({"added", "changed", "removed", "rejected"}),
+    "server.removed": frozenset(),
+    "tool.accepted": frozenset({"revision"}),
     "organization.created": frozenset(),
     "project.created": frozenset(),
 }

@@ -21,7 +21,17 @@ PUBLIC_URL = "KRONMCP_PUBLIC_URL"
 ROLE = "KRONMCP_ROLE"
 LISTEN_HOST = "KRONMCP_HOST"
 LISTEN_PORT = "KRONMCP_PORT"
-KNOWN = {DATA_DIR, MASTER_KEY_FILE, DATABASE_URL, PUBLIC_URL, ROLE, LISTEN_HOST, LISTEN_PORT}
+PRIVATE_SERVERS = "KRONMCP_PRIVATE_SERVERS"
+KNOWN = {
+    DATA_DIR,
+    MASTER_KEY_FILE,
+    DATABASE_URL,
+    PUBLIC_URL,
+    ROLE,
+    LISTEN_HOST,
+    LISTEN_PORT,
+    PRIVATE_SERVERS,
+}
 HOST = re.compile(r"[0-9a-z_-][0-9a-z._-]*|[0-9a-f:.]*:[0-9a-f:.]*")
 POSTGRES_OPTIONS = {"sslmode", "sslrootcert", "sslcert", "sslkey", "connect_timeout"}
 
@@ -70,6 +80,31 @@ class Settings:
     # Dónde escucha. Fuera del propio equipo, solo si se pide.
     host: str
     port: int
+    # Destinos de la red propia a los que se puede conectar, como ``servidor:puerto``.
+    private_servers: frozenset[str]
+
+
+def _is_port(value: str) -> bool:
+    return bool(re.fullmatch(r"[0-9]{1,5}", value)) and 0 < int(value) < 65536
+
+
+def private_server(value: str) -> str:
+    """Un solo destino. Sin comodines: cada uno se autoriza a propósito."""
+    name, _, port = value.strip().lower().rpartition(":")
+    if not re.fullmatch(r"[0-9a-z_-][0-9a-z._-]*", name) or not _is_port(port):
+        raise ValueError("debe tener la forma servidor:puerto")
+    return f"{name}:{int(port)}"
+
+
+def _private_servers(value: str | None) -> frozenset[str]:
+    if value is None:
+        return frozenset()
+    try:
+        return frozenset(map(private_server, value.split(",")))
+    except ValueError:
+        raise ConfigurationError(
+            f"{PRIVATE_SERVERS}: debe ser una lista como servidor:puerto,servidor:puerto"
+        ) from None
 
 
 def _path(name: str, value: str) -> Path:
@@ -134,7 +169,7 @@ def _host(value: str) -> str:
 
 
 def _port(value: str) -> int:
-    if not re.fullmatch(r"[0-9]{1,5}", value) or not 0 < int(value) < 65536:
+    if not _is_port(value):
         raise ConfigurationError(f"{LISTEN_PORT}: debe ser un número entre 1 y 65535")
     return int(value)
 
@@ -160,4 +195,5 @@ def load(environment: Mapping[str, str]) -> Settings:
         role=_role(environment.get(ROLE, Role.ALL)),
         host=_host(environment.get(LISTEN_HOST, "127.0.0.1")),
         port=_port(environment.get(LISTEN_PORT, "8090")),
+        private_servers=_private_servers(environment.get(PRIVATE_SERVERS)),
     )

@@ -45,6 +45,7 @@ EXTERNAL: dict[str, set[str]] = {
     "console": {"django"},
     "vault": {"django"},
     "installation": {"django"},
+    "registry": {"django"},
     "config": {"anyio", "django", "starlette", "uvicorn"},
 }
 FRAMEWORKS = {"django", "rest_framework", "drf_spectacular", "fastapi"}

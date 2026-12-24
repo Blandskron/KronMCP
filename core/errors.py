@@ -21,6 +21,12 @@ class UnsafeResponse(KronError):
     code = "unsafe_response"
 
 
+class InvalidCredential(KronError):
+    """No se puede enviar tal cual. El mensaje no la cita."""
+
+    code = "invalid_credential"
+
+
 class UnsafeDefinition(KronError):
     """Una definición de herramienta que no se puede publicar tal como llega."""
 

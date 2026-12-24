@@ -43,6 +43,24 @@ def _public(ip: IP) -> bool:
     return ip.is_global and (ip.version == 4 or ip in _GLOBAL_V6)
 
 
+def _well_formed(url: httpx2.URL) -> None:
+    if url.scheme not in ("http", "https") or not url.host:
+        raise BlockedAddress("La dirección debe empezar por http:// o https://.")
+    if url.userinfo:
+        raise BlockedAddress("La dirección no puede llevar usuario ni contraseña.")
+
+
+def address(text: str) -> str:
+    """La dirección en su forma normal, para guardarla. A dónde lleva se mira al conectar."""
+    try:
+        url = httpx2.URL(text.strip())
+    except httpx2.InvalidURL, ValueError:
+        raise BlockedAddress("La dirección no es válida.") from None
+    _well_formed(url)
+    # Los nombres quedan en «punycode»: una letra que imita a otra se ve.
+    return str(url)
+
+
 @dataclass(frozen=True)
 class Guard:
     """``private``: destinos ``servidor:puerto`` de la red propia que autoriza la instalación."""
@@ -69,10 +87,7 @@ class Guard:
         return str(min(found, key=lambda ip: ip.version))
 
     async def resolve(self, url: httpx2.URL) -> str:
-        if url.scheme not in ("http", "https") or not url.host:
-            raise BlockedAddress("La dirección debe empezar por http:// o https://.")
-        if url.userinfo:
-            raise BlockedAddress("La dirección no puede llevar usuario ni contraseña.")
+        _well_formed(url)
         host = url.host.lower().rstrip(".")
         port = url.port or (443 if url.scheme == "https" else 80)
         try:
