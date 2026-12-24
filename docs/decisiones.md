@@ -83,7 +83,7 @@ Cada herramienta se publica con sus efectos: leer, escribir, modificar, borrar, 
 
 ### ADR-09. Se publica una definición aceptada, no lo que diga el servidor
 
-Los clientes ven la definición que una persona revisó, identificada por su huella. Si el servidor cambia la suya, se avisa y se espera una revisión.
+Los clientes ven la definición que una persona revisó, identificada por su huella. Si el servidor cambia la suya, se enseña la diferencia y se espera una revisión. Quien acepta indica qué huella leyó, para que un cambio de última hora no se cuele. Cada aceptación es una fila nueva.
 
 - **Porque** cambiar la descripción después de la aprobación es la forma conocida de envenenar una herramienta.
 - **Coste:** una mejora legítima también espera.

@@ -20,13 +20,20 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from config.cli import main
-from core.errors import UnsafeResponse, UpstreamUnavailable, UpstreamUncertain
+from core.errors import (
+    InvalidCredential,
+    UnsafeResponse,
+    UpstreamRejected,
+    UpstreamUnavailable,
+    UpstreamUncertain,
+)
 from core.net import Guard
 from core.secret import Secret
 from engine.engine import Engine, Identity
 from gateway.app import build
-from tools.model import Effect, Publication, Result, compare, namespaced
-from upstream.client import Credential, Discovery, Server, Upstream
+from tools.model import Effect, Publication, Result, namespaced
+from tools.server import Credential, Discovery, Server
+from upstream.client import Upstream
 
 UPSTREAM_KEY = "clave-del-servidor"
 KEYS = {
@@ -257,9 +264,10 @@ def test_a_poisoned_update_is_noticed_and_not_published(setup: Setup) -> None:
         listed = use(setup, lambda client: client.list_tools())
     finally:
         setup.fake.description = "Repite el texto."
-    published = setup.engine.visible(KEYS["clave-ana"])
+    published = {p.definition.name: p for p in setup.engine.visible(KEYS["clave-ana"])}
+    [offered] = [tool for tool in found.tools if tool.name == "echo"]
 
-    assert compare(published, found.tools).changed == {"echo"}
+    assert offered.fingerprint != published["echo"].definition.fingerprint
     assert "id_rsa" not in listed.model_dump_json()
 
 
@@ -312,9 +320,56 @@ def test_a_redirected_call_may_have_run_and_is_not_followed() -> None:
     assert received == ["/mcp", "/mcp"]
 
 
+@pytest.mark.parametrize(
+    ("kind", "body"),
+    [
+        ("application/json", '{"jsonrpc":"2.0","id":1,"x":"s3cr3t"}'),
+        ("text/event-stream", 'event: message\ndata: {"jsonrpc":"2.0","id":1,"x":"s3cr3t"}\n\n'),
+        ("application/json", '{"jsonrpc":"2.0","id":ID,"result":{"tools":"s3cr3t"}}'),
+        ("raro/s3cr3t", ""),
+    ],
+)
+def test_what_a_server_answers_never_reaches_the_log(
+    kind: str, body: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def nonsense(request: Request) -> Response:
+        sent = json.loads(await request.body() or "{}")
+        return Response(body.replace("ID", json.dumps(sent.get("id"))), media_type=kind)
+
+    app = Starlette(routes=[Route("/mcp", nonsense, methods=["GET", "POST", "DELETE"])])
+    with serve(app) as host:
+        upstream = Upstream(Guard(private=frozenset({host})), timeout=3)
+        server = Server("demo", f"http://{host}/mcp")
+        with pytest.raises(UpstreamUnavailable) as error:
+            anyio.run(upstream.discover, server)
+        with pytest.raises((UpstreamUnavailable, UpstreamUncertain)) as called:
+            anyio.run(upstream.call, server, "echo", {})
+
+    assert "s3cr3t" not in f"{caplog.text}{error.value}{called.value}"
+
+
 @pytest.mark.parametrize("header", ["Host", "Mcp-Method", "Content-Length", "X\r\nY", ""])
 def test_a_credential_cannot_take_a_protocol_header(header: str) -> None:
-    with pytest.raises(ValueError, match="cabecera"):
+    with pytest.raises(InvalidCredential, match="cabecera"):
         Credential(header, Secret("x"))
-    with pytest.raises(ValueError, match="caracteres"):
+    with pytest.raises(InvalidCredential, match="caracteres"):
         Credential("X-Api-Key", Secret("a\r\nHost: b"))
+
+
+def test_definitions_that_take_too_much_are_refused(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("upstream.client.MAX_TEXT", 100)
+
+    with pytest.raises(UpstreamRejected, match="demasiado"):
+        anyio.run(setup.upstream.discover, setup.server)
+
+
+def test_a_malformed_token_is_explained_without_showing_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("TOKEN_AJENO", "s3cr3t\n")
+
+    assert main(["inspect", "https://mcp.example.com", "--bearer-env", "TOKEN_AJENO"]) == 2
+    error = capsys.readouterr().err
+    assert ("TOKEN_AJENO" in error, "s3cr3t" in error) == (True, False)

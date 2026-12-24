@@ -1,6 +1,6 @@
 # Reglas para agentes y colaboradores
 
-**Estado:** [E0](ROADMAP.md#e0-cimientos), cerrada. En marcha [E1](ROADMAP.md#e1-mvp): hay núcleo, organizaciones, cuentas y claves de API; ni servidores guardados, ni publicaciones, ni pantallas de administración. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+**Estado:** [E0](ROADMAP.md#e0-cimientos), cerrada. En marcha [E1](ROADMAP.md#e1-mvp): hay núcleo, organizaciones, cuentas, claves de API y servidores revisados; ni publicaciones, ni pantallas de administración. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
 
 ## Trabajo
 

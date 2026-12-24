@@ -4,10 +4,9 @@ Una conexión por operación: ninguna sesión se comparte entre personas. La cre
 servidor; la de quien llama a KronMCP **nunca** se reenvía, como exige la especificación.
 """
 
-import re
+import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from typing import Any
 
 import httpx2
@@ -34,58 +33,19 @@ from core.errors import (
     UpstreamUnavailable,
     UpstreamUncertain,
 )
-from core.secret import Secret
 from tools.model import Definition, Result
+from tools.server import Discovery, Rejected, Server
 
+# Ante una respuesta que no entiende, el SDK la cita en el registro: puede llevar datos personales
+# o texto hecho para engañar a quien lo lea. Lo que falla se cuenta con ``_translate``.
+for _name in ("mcp.client", "client"):
+    logging.getLogger(_name).setLevel(logging.CRITICAL + 1)
 MAX_TOOLS = 1000
 MAX_PAGES = 50
-_HEADER = re.compile(r"[A-Za-z0-9-]{1,64}")
-# Las pone el protocolo o el transporte. Una credencial no puede suplantarlas.
-_RESERVED = re.compile(r"(?i)host|content-.*|accept.*|connection|transfer-encoding|mcp-.*")
+MAX_TEXT = 8 * 1024 * 1024
 # Lo que un servidor responde sin haber ejecutado nada. Un error interno (-32603) no lo asegura.
 _REFUSALS = {PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS}
 _NOT_SENT = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout)
-
-
-@dataclass(frozen=True)
-class Credential:
-    header: str
-    value: Secret[str]
-
-    def __post_init__(self) -> None:
-        if not _HEADER.fullmatch(self.header) or _RESERVED.fullmatch(self.header):
-            raise ValueError("cabecera no admitida para una credencial")
-        value = self.value.reveal()
-        if not value.isascii() or not value.isprintable():
-            raise ValueError("la credencial tiene caracteres no admitidos")
-
-    @classmethod
-    def bearer(cls, token: Secret[str]) -> Credential:
-        return cls("Authorization", Secret(f"Bearer {token.reveal()}"))
-
-
-@dataclass(frozen=True)
-class Server:
-    slug: str
-    url: str
-    credential: Credential | None = None
-    # La versión que se acordó al descubrirlo. Sin ella se pregunta en cada conexión.
-    protocol: str | None = None
-
-
-@dataclass(frozen=True)
-class Rejected:
-    name: str
-    reason: str
-
-
-@dataclass(frozen=True)
-class Discovery:
-    protocol: str
-    name: str | None
-    version: str | None
-    tools: tuple[Definition, ...]
-    rejected: tuple[Rejected, ...]
 
 
 def _leaves(error: BaseException) -> Iterator[BaseException]:
@@ -177,6 +137,8 @@ class Upstream:
         judged = [_accept(tool) for tool in found]
         accepted = [item for item in judged if isinstance(item, Definition)]
         rejected = [item for item in judged if isinstance(item, Rejected)]
+        if sum(len(item.text) for item in accepted) > MAX_TEXT:
+            raise UpstreamRejected("Las definiciones del servidor ocupan demasiado.")
         names = [item.name for item in accepted]
         repeated = {name for name in names if names.count(name) > 1}
         return Discovery(

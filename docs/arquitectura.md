@@ -4,7 +4,7 @@ Qué hay, qué habrá y cómo encaja. Lo que aún no existe lleva su etapa del [
 
 ## Estado
 
-**Hoy hay un núcleo probado y una instancia en la que se entra, no un producto.** El núcleo descubre un servidor MCP, publica sus herramientas a través de Agnara y las sirve a un cliente estándar, pero solo desde código. `kronmcp serve` prepara la base de datos y escucha: se crea el primer administrador, y un cliente MCP entra con su clave, pero aún no ve ninguna herramienta. Lo que falta es la etapa [E1](../ROADMAP.md#e1-mvp).
+**Hoy hay un núcleo probado y una instancia en la que se entra, no un producto.** El núcleo descubre un servidor MCP, publica sus herramientas a través de Agnara y las sirve a un cliente estándar, pero solo desde código. `kronmcp serve` prepara la base de datos y escucha: se crea el primer administrador, se registran servidores y se aceptan sus herramientas, y un cliente MCP entra con su clave, pero aún no ve ninguna. Lo que falta es la etapa [E1](../ROADMAP.md#e1-mvp).
 
 ## Vista general
 
@@ -85,12 +85,12 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
 | `tenancy` | Organización y proyecto: de quién es cada dato | `core`, `audit` |
 | `access` | Cuentas, sesión, bloqueo de intentos y claves de API. La decisión de permiso (E1) | `core`, `audit`, `tenancy` |
-| `registry` | Servidores, credenciales, versiones, publicaciones y revisiones (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
+| `registry` | Servidores, credenciales, herramientas y revisiones. Publicaciones (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
 | `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar y crear el primer administrador. Copia y restauración (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
 | `console` | Páginas de alta y de entrada. Las demás pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `installation`, `console` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `registry`, `installation`, `console` y `config`; los demás tienen ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -101,7 +101,8 @@ Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` i
 | `Invoke`: publicación y argumentos → resultado | [engine](../engine/engine.py) | `upstream` hoy; `connectors` y `runner` en E3; agentes en E4 |
 | `Authenticate`: clave → identidad con sus herramientas | [gateway](../gateway/app.py) | `access` en E1; KronIAM en E2 |
 | `Guard`: destino → IP permitida | [core.net](../core/net.py) | Toda salida, sin excepción |
-| `Publication`: lo que una persona aceptó | [tools](../tools/model.py) | `registry` la guardará en E1 |
+| `Publication`: lo que una persona aceptó | [tools](../tools/model.py) | `registry` guarda ya lo aceptado; publicarlo, en T1-08 |
+| `Discover`: servidor → lo que ofrece | [registry](../registry/services.py) | [config](../config/discovery.py), con `upstream` |
 
 Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el contrato está mal.
 
@@ -148,6 +149,7 @@ Todo por variables de entorno. Un valor inválido o un nombre desconocido impide
 | `KRONMCP_ROLE` | `all`, `console` o `gateway` | `all` |
 | `KRONMCP_HOST` | IP en la que escucha | `127.0.0.1` |
 | `KRONMCP_PORT` | Puerto | `8090` |
+| `KRONMCP_PRIVATE_SERVERS` | Destinos de la red propia que se autorizan, como `mcp.lan:8000,10.0.0.5:80`. Sin comodines | Ninguno |
 
 ### Arranque
 
@@ -182,6 +184,21 @@ Con ellas entran los clientes MCP, en la cabecera `Authorization: Bearer kronmcp
 - **Es de un proyecto**, no de quien la creó. La gestiona quien administra la instancia o, hasta que haya roles (T2-02), cualquier persona de su organización.
 - **401 y 503 no son lo mismo.** Una clave desconocida, caducada o revocada recibe el mismo 401. Si la base no responde, nadie entra y se contesta 503: la clave puede ser buena.
 
+### Servidores y herramientas
+
+Un servidor ajeno es de una organización. Hoy se gestiona [desde código](../registry/services.py); la pantalla llega con T1-10.
+
+1. **Registrar.** Se guardan su identificador, su dirección y su credencial. No se conecta todavía.
+2. **Comprobar.** Se le pregunta qué ofrece. Lo que no se puede publicar se devuelve con el motivo y no se guarda. Si no contesta en 60 segundos, no cambia nada.
+3. **Revisar y aceptar.** Una persona lee cada definición y la clasifica. Acepta la huella de lo que leyó: si mientras tanto cambió, se le pide que la revise otra vez.
+4. **Vigilar.** Al comprobar de nuevo, cada herramienta queda como nueva, aceptada, cambiada o desaparecida. Lo aceptado no se toca, y se enseña cada diferencia, también dentro de los esquemas.
+
+- **Se comprueba cuando alguien lo pide.** Nada lo hace solo todavía.
+- **La credencial va cifrada junto con la dirección.** Cambiar la dirección en la base no la envía a otro sitio. Por eso un servidor no cambia de dirección: se registra otro.
+- **La dirección no admite `?` ni `#`**, donde suelen ir claves. Un servidor que solo acepte la clave ahí no se puede registrar.
+- **Aceptar no publica.** Eso es T1-08.
+- **Borrar un servidor** se lleva su credencial, sus herramientas y sus revisiones. En la auditoría queda qué se hizo, no el texto aceptado.
+
 ### Rotar la clave maestra
 
 Sin parar nada: cada proceso lee el archivo cuando lo necesita.
@@ -202,13 +219,13 @@ Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es 
 - **Solo se añade.** KronMCP no puede cambiar ni borrar un evento.
 - **Un olvido falla en la CI.** [Una prueba](../tests/test_audit.py) recorre el código y no deja pasar una función que escriba en la base o en la clave maestra y no llame al registro. No ve si lo llama en todos los casos: eso lo prueba cada servicio.
 
-Hoy se registran preparar y actualizar la instancia; rotar, renovar y retirar la clave; crear una organización o un proyecto; crear, activar, desactivar y recuperar una cuenta; crear y revocar una clave de API; dar un código, y entrar en la consola. Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
+Hoy se registran preparar y actualizar la instancia; rotar, renovar y retirar la clave; crear una organización o un proyecto; crear, activar, desactivar y recuperar una cuenta; crear y revocar una clave de API; registrar, comprobar y borrar un servidor, y cambiar su credencial; aceptar una herramienta; dar un código, y entrar en la consola. Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
 
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
 
 ## Datos
 
-Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instancia, las cuentas, las sesiones, las claves de API, la auditoría, las organizaciones y sus proyectos; lo que sigue llega en E1. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
+Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instancia, las cuentas, las sesiones, las claves de API, los servidores con sus herramientas, la auditoría, las organizaciones y sus proyectos; lo que sigue llega en E1. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
 
 ### De quién es cada dato
 
