@@ -9,8 +9,6 @@ Nadie más puede tomarlas. Ninguna bloquea el desarrollo local.
 | # | Decisión | Propuesta | Bloquea |
 |---|---|---|---|
 | P-01 | Licencia | Apache-2.0 con la marca fuera, como KronLLM. Ya está en el repositorio; falta confirmarla | Publicar |
-| P-02 | Proteger `main` y `develop` en GitHub. `develop` ya existe | Las reglas de KronIAM | T0-10 |
-| P-03 | Activar los avisos privados de seguridad en GitHub | Activarlos | Publicar la 0.1 |
 | P-04 | Añadir la marca KronMCP a KronDesignSystem, que es otro repositorio | Un cambio allí. Mientras, el nombre en texto | Logotipo en T1-10 |
 | P-05 | Crear `blandskron/kronmcp` en Docker Hub y autorizar la primera publicación | Con la 0.1.0, firmada desde CI | T1-15 |
 | P-06 | Proponer a Agnara lo que [le falta](investigacion.md#lo-que-falta-en-agnara) | Abrir incidencias por los puntos 1, 3, 4 y 7 | Nada |
