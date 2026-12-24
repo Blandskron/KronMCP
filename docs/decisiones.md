@@ -157,3 +157,12 @@ Nace en la carpeta de datos la primera vez, o se monta como secreto. De ella se 
 - **Rotación:** dos pasos, para que nada se quede sin su clave. Quien cifra retiene un cerrojo hasta confirmar y quien cambia las claves espera a tenerlo. El archivo se lee en cada operación, así que vale para todos los procesos sin avisarlos.
 - **Coste:** hay que copiarla aparte. Sin ella, las credenciales guardadas no se recuperan. Todos los procesos deben ver el mismo archivo.
 - **Revisar si** hace falta un gestor de claves externo, en E6.
+
+### ADR-19. Consultar sin organización es un error
+
+El gestor de toda tabla de cliente rechaza cualquier consulta que no diga de qué organización es. Igual que en KronIAM y KronLLM.
+
+- **Porque** un filtro olvidado es la causa habitual de un cruce entre clientes, y así falla en la primera prueba en vez de enseñar datos.
+- **Descartado:** una base o un esquema por cliente, que complica migrar y no existe en SQLite. Row Level Security de PostgreSQL, que SQLite tampoco tiene: podrá sumarse, no sustituirlo.
+- **Coste:** el SQL directo y el gestor base se la saltan. Se listan en una prueba, y cada uno necesita su motivo. El gestor tampoco sabe si la organización indicada es la de quien pregunta, ni si una fila y su proyecto son de la misma: lo primero lo decide `access`; lo segundo, cada servicio.
+- **Revisar si** una consulta legítima obliga a cruzar organizaciones a menudo.

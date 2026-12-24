@@ -39,6 +39,7 @@ WRITES |= {f"a{name}" for name in WRITES}
 EXCEPTIONS = {
     "audit/services.py:record": "es el registro",
     "vault/services.py:_renew": "lo registra quien renueva: installation.keys.renew",
+    "tenancy/scope.py:ScopedManager.create": "es el gestor: lo registra quien lo llama",
     "vault/services.py:_hold": "solo toma un cerrojo",
     "config/asgi.py:_database_answers": "solo pregunta si la base responde",
     "config/cli.py:_serve": "crea la aplicación web, no una fila",
