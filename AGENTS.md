@@ -1,0 +1,68 @@
+# Reglas para agentes y colaboradores
+
+**Estado:** [E0](ROADMAP.md#e0-cimientos), sin cerrar: hay núcleo, pruebas e imagen de muestra; ni base de datos, ni usuarios, ni consola. Sigue [E1](ROADMAP.md#e1-mvp). Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+
+## Trabajo
+
+1. Una tarea del [roadmap](ROADMAP.md) por vez, con sus dependencias hechas. Termina cuando cumple su criterio y los [quality gates](ROADMAP.md#quality-gates), no cuando compila.
+2. Para apartarte de una decisión, cámbiala en [decisiones](docs/decisiones.md) con el motivo, en el mismo cambio.
+3. No llames implementado, validado o seguro a algo sin código o prueba enlazados. Un servidor simulado no es una integración real: dilo.
+4. **No supongas que Agnara hace algo.** Compruébalo en la versión instalada. Si falta, apúntalo en [investigación](docs/investigacion.md#lo-que-falta-en-agnara); no copies su código ni toques su repositorio.
+5. Ramas y commits, según [CONTRIBUTING](CONTRIBUTING.md). Nadie sube directamente a `main` ni a `develop`.
+6. No publiques imágenes ni versiones, ni cambies otros repositorios, sin autorización del propietario.
+7. MCP cambia: comprueba cada detalle en la especificación oficial, no de memoria, y anota su versión.
+8. No añadas un documento si cabe en uno existente. Al terminar una tarea, actualiza su documento y `CHANGELOG.md` si algo se nota.
+
+## Reglas que no se rompen
+
+**Alcance**
+
+- Agnara ejecuta; KronMCP administra, guarda, protege y publica. KronMCP no define agentes.
+- Lo opcional nace apagado. El núcleo funciona sin KronIAM, KronLLM, KronRAG ni Redis.
+- Sin extensiones propias del protocolo: un cliente MCP estándar basta.
+
+**Código**
+
+- Los módulos puros no importan Django ([reglas](tests/architecture.py)). Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP.
+- Un origen nuevo de herramientas no cambia el motor.
+- Consola y API llaman a los mismos servicios; ninguna escribe modelos.
+- Toda fila de cliente lleva `organization` y se consulta acotada.
+
+**Seguridad**
+
+- Todo lo que venga de un servidor ajeno es un dato hostil: nombre, descripción, anotaciones, esquema, error y resultado.
+- La clasificación y el permiso los decide una persona. Ni un modelo ni un servidor los conceden.
+- El permiso se comprueba al listar **y** al llamar.
+- Toda salida de red pasa por `core.net`. La credencial de un cliente nunca se reenvía.
+- Nada se reintenta si pudo ejecutarse.
+- El código ajeno no corre en el proceso de KronMCP, tampoco como subproceso.
+- Ningún secreto, argumento ni resultado aparece en registros, trazas, errores o pruebas.
+- Ninguna regla de seguridad usa `assert`. Sin usuarios, claves ni secretos por defecto.
+
+**Dependencias y CI**
+
+- Versiones fijadas con hash; imágenes por digest; acciones por SHA.
+- Una dependencia nueva se justifica en el pull request: qué evita escribir y qué arrastra.
+
+## Comandos
+
+Requieren [uv](https://docs.astral.sh/uv/), que instala Python 3.14 si falta.
+
+```bash
+uv sync                        # entorno con las versiones bloqueadas
+uv run pytest                  # con -n4, en paralelo
+uv run ruff format && uv run ruff check && uv run mypy
+
+# Imagen, con Docker en marcha. No publica nada.
+uv run python deploy/build_image.py
+KRONMCP_TEST_IMAGE=kronmcp:0.0.0 uv run pytest tests/test_image.py
+uv run python deploy/check_image.py kronmcp:0.0.0    # vulnerabilidades, secretos y SBOM
+```
+
+- **Un módulo nuevo** se añade en `pyproject.toml` y en `.dockerignore`; sus reglas ya están en [tests/architecture.py](tests/architecture.py) y en la tabla de la [arquitectura](docs/arquitectura.md#módulos), que deben coincidir. **Un paquete externo**, en `EXTERNAL`, solo para el módulo que lo usa.
+- **Los servidores de prueba** son de verdad, con uvicorn en un puerto libre ([tests/samples.py](tests/samples.py)). El servidor ajeno simulado es `Fake`, en [tests/test_end_to_end.py](tests/test_end_to_end.py).
+- **Los documentos se prueban:** enlaces, tareas citadas y suma de puntos del roadmap.
+
+## Estilo
+
+Documentación en español, directa y sin promesas. Código, API e identificadores en inglés; comentarios y mensajes en español.

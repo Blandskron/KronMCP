@@ -1,0 +1,56 @@
+# Modelo de amenazas
+
+Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo demás, su tarea. Ninguna persona ajena al proyecto lo ha revisado.
+
+## En qué se confía
+
+| Quién | Confianza |
+|---|---|
+| Quien instala | Total: tiene la clave maestra y la base de datos |
+| Quien administra una organización | Dentro de su organización. No elige la red de la instalación |
+| Cliente con clave | Solo lo que tenga concedido |
+| **Servidor MCP registrado** | **Ninguna.** Descripciones, anotaciones, esquemas, errores y resultados son datos hostiles |
+| Modelo | Ninguna. Que pida algo no lo autoriza |
+
+## Amenazas
+
+| # | Amenaza | Control | Estado |
+|---|---|---|---|
+| A-01 | Usar una herramienta sin permiso | Se listan y se ejecutan las mismas; Agnara repite la decisión. Lo no concedido y lo inexistente responden igual | Hecho: [motor](../tests/test_engine.py), [extremo a extremo](../tests/test_end_to_end.py) |
+| A-02 | Cruce entre organizaciones | Toda consulta acotada, con pruebas de cruce por cada ruta | T1-04 |
+| A-03 | Reenviar el token del cliente a un servidor | La credencial del servidor es otra; la del cliente no sale del gateway | Hecho: [extremo a extremo](../tests/test_end_to_end.py) |
+| A-04 | Llegar a la red interna o a los metadatos de la nube (SSRF) | Una sola salida: resuelve, comprueba y fija la IP en cada conexión; desenvuelve IPv4 en IPv6; exige HTTPS fuera de la red propia; no sigue redirecciones. Los destinos privados los autoriza la instalación | Hecho: [red](../tests/test_net.py) |
+| A-05 | Herramienta envenenada desde el principio | Se rechazan caracteres invisibles; una persona lee la definición antes de publicar | Parcial: [filtro hecho](../tests/test_tools.py). La revisión, en T1-07 |
+| A-06 | Herramienta que cambia después de aceptada | Huella: lo publicado no cambia solo, y la diferencia se detecta | Hecho en el núcleo: [extremo a extremo](../tests/test_end_to_end.py). Avisar, en T1-07 |
+| A-07 | Un servidor se declara inofensivo | La clasificación es de quien administra; las anotaciones ajenas se descartan | Hecho: [herramientas](../tests/test_tools.py) |
+| A-08 | Acción peligrosa sin que nadie la autorice | Borrar, ejecutar, lo financiero, sensible o irreversible no se ejecuta sin aprobación. Hoy no hay quien la conceda: se bloquea | Hecho el bloqueo: [motor](../tests/test_engine.py). Conceder, en T5-02 |
+| A-09 | Inyección de instrucciones en un resultado | No se puede impedir del todo. Se limita el daño: permisos mínimos, aprobación y ningún permiso concedido por un texto | Parcial. Inspección, en T5-05 |
+| A-10 | Un esquema o una respuesta que agota el proceso | Expresiones de tiempo lineal; topes de tamaño, profundidad, páginas y herramientas; plazo; sin compresión | Hecho: [herramientas](../tests/test_tools.py), [red](../tests/test_net.py). Concurrencia y frecuencia, en T1-09 |
+| A-11 | Secretos en registros o errores | Tipo `Secret`; el registro no lleva argumentos ni resultados; los errores ajenos no se repiten | Hecho: [motor](../tests/test_engine.py), [extremo a extremo](../tests/test_end_to_end.py) |
+| A-12 | Robo de la base de datos | Credenciales cifradas con clave externa; claves de API como resumen | T1-02, T1-06 |
+| A-13 | Código ajeno en el proceso | No se ejecuta: STDIO y funciones no se admiten hasta el runner aislado | Hecho por ausencia. Runner, en T3-01 |
+| A-14 | Dependencias o CI comprometidas | Versiones con hash, imágenes por digest, acciones por SHA, SBOM y escáner; la CI no tiene secretos | Hecho: [suministro](../tests/test_supply_chain.py). Firma, en T1-15 |
+| A-15 | Una página web usa el gateway desde el navegador | `Host` y `Origin` con lista de admitidos, cerrada por defecto | Hecho: [extremo a extremo](../tests/test_end_to_end.py) |
+| A-16 | Repetir una operación con efectos | Un envío por llamada; el error dice si pudo ejecutarse | Hecho: [motor](../tests/test_engine.py), [extremo a extremo](../tests/test_end_to_end.py) |
+| A-17 | Token de otro servicio o de otro emisor | Audiencia y emisor obligatorios | T2-06 |
+| A-18 | Fuerza bruta contra cuentas o claves | Claves aleatorias largas; bloqueo progresivo | T1-05, T1-06 |
+| A-19 | HTML ajeno en la consola | Todo texto de un servidor se escapa; política de contenido sin código en línea | T1-10 |
+| A-20 | Un nombre suplanta a otra herramienta | Prefijo del servidor sin ambigüedad; los nombres repetidos se rechazan | Hecho: [herramientas](../tests/test_tools.py) |
+| A-21 | Un administrador niega lo que hizo | Auditoría de cada cambio; exportable y con integridad verificable | T1-03, T5-06 |
+
+## Reglas
+
+1. Toda salida de red pasa por `core.net`.
+2. Denegar por defecto. Una duda es un no.
+3. Ningún secreto por defecto: si falta uno, no arranca.
+4. Ninguna regla de seguridad usa `assert`.
+5. Criptografía y protocolos, con bibliotecas establecidas.
+6. Un filtro de texto es una capa más, nunca el permiso.
+
+## Lo que no se resuelve
+
+- **Un servidor autorizado puede mentir** en su resultado o hacer más de lo que dice. Clasificarlo no lo vigila por dentro.
+- **Un resultado puede contener instrucciones** para el modelo. KronMCP limita qué se puede hacer después, no lo que el modelo cree.
+- **Una descripción maliciosa escrita con caracteres normales** solo la detiene quien la revisa.
+- **Quien autoriza un destino privado** abre ese destino a quien pueda registrar servidores.
+- El registro de llamadas incluye quién usó qué herramienta y cuándo: también es un dato personal.

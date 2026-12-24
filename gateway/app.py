@@ -1,0 +1,179 @@
+"""El extremo MCP, por Streamable HTTP. Sin sesiones: cada petición se autentica y se decide sola.
+
+Lo lista y lo ejecuta el motor; aquí solo se habla el protocolo. Atiende la versión 2026-07-28 y,
+por el SDK oficial, a los clientes anteriores que abren con ``initialize``.
+"""
+
+import re
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from typing import Any, Protocol
+
+from mcp import MCPError
+from mcp.server import Server, ServerRequestContext
+from mcp.server.auth.middleware.auth_context import AuthContextMiddleware, get_access_token
+from mcp.server.auth.middleware.bearer_auth import BearerAuthBackend, RequireAuthMiddleware
+from mcp.server.auth.provider import AccessToken
+from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, StreamableHTTPSessionManager
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp_types import (
+    INTERNAL_ERROR,
+    INVALID_PARAMS,
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    PaginatedRequestParams,
+    TextContent,
+    Tool,
+    ToolAnnotations,
+)
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.authentication import AuthenticationMiddleware
+from starlette.routing import Route
+
+from core.errors import UnknownTool
+from engine.engine import Engine, Identity, Outcome
+from tools.model import Effect, Publication
+
+MAX_BODY = 1024 * 1024
+PAGE = 100
+_REQUEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,127}")
+
+
+class Authenticate(Protocol):
+    """De una clave a una identidad. ``None`` si no vale, sin decir por qué."""
+
+    async def __call__(self, key: str) -> Identity | None: ...
+
+
+class _Verifier:
+    """El puente con el SDK. La clave no sale de aquí: viaja el identificador de su dueño."""
+
+    def __init__(self, authenticate: Authenticate) -> None:
+        self._authenticate = authenticate
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        identity = await self._authenticate(token)
+        if identity is None:
+            return None
+        return AccessToken(token="", client_id=identity.id, scopes=sorted(identity.tools))
+
+
+def _identity() -> Identity:
+    token = get_access_token()
+    if token is None:
+        # Sin el control de acceso delante no se atiende nada.
+        raise MCPError(code=INTERNAL_ERROR, message="Sin identidad")
+    return Identity(token.client_id, frozenset(token.scopes))
+
+
+def _without_headers(node: Any) -> Any:
+    """Quita ``x-mcp-header``: haría que el cliente copiara argumentos en cabeceras HTTP."""
+    if isinstance(node, dict):
+        return {k: _without_headers(v) for k, v in node.items() if k != "x-mcp-header"}
+    return [_without_headers(item) for item in node] if isinstance(node, list) else node
+
+
+def _describe(item: Publication) -> Tool:
+    """Las anotaciones salen de la clasificación de quien administra, no del servidor."""
+    output = item.definition.output
+    return Tool(
+        name=item.name,
+        title=item.definition.title,
+        description=item.definition.description,
+        input_schema=_without_headers(item.definition.input.document),
+        output_schema=_without_headers(output.document) if output else None,
+        annotations=ToolAnnotations(
+            read_only_hint=item.read_only,
+            destructive_hint=not item.read_only and item.effects != {Effect.WRITE},
+        ),
+    )
+
+
+def _answer(outcome: Outcome) -> CallToolResult:
+    if outcome.result is None:
+        # Como resultado y no como error del protocolo: así el modelo lo lee y puede corregirse.
+        text = f"{outcome.code}: {outcome.message}"
+        return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
+    return CallToolResult.model_validate(
+        {
+            "content": list(outcome.result.content),
+            "structuredContent": outcome.result.structured,
+            "isError": outcome.result.is_error,
+        }
+    )
+
+
+def build(
+    current: Callable[[], Engine],
+    authenticate: Authenticate,
+    *,
+    hosts: list[str],
+    origins: list[str] | None = None,
+    path: str = "/mcp",
+) -> Starlette:
+    """``current`` se consulta en cada petición: revocar o despublicar surte efecto al momento.
+
+    ``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
+    navegador no puede usar el extremo desde otra página.
+    """
+
+    async def list_tools(
+        ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
+    ) -> ListToolsResult:
+        visible = current().visible(_identity())
+        cursor = params.cursor if params else None
+        # El cursor es el último nombre visto: sigue valiendo aunque lo publicado cambie.
+        rest = [item for item in visible if cursor is None or item.name > cursor]
+        page = rest[:PAGE]
+        return ListToolsResult(
+            tools=[_describe(item) for item in page],
+            next_cursor=page[-1].name if len(rest) > PAGE else None,
+            # Depende de quién pregunta: ningún intermediario puede guardarla.
+            ttl_ms=0,
+            cache_scope="private",
+        )
+
+    async def call_tool(
+        ctx: ServerRequestContext[Any], params: CallToolRequestParams
+    ) -> CallToolResult:
+        if params.task or params.input_responses is not None or params.request_state is not None:
+            raise MCPError(code=INVALID_PARAMS, message="Ni tareas ni reanudaciones se admiten")
+        request = str(ctx.request_id)
+        try:
+            outcome = await current().call(
+                _identity(),
+                params.name,
+                params.arguments or {},
+                request=request if _REQUEST.fullmatch(request) else None,
+            )
+        except UnknownTool:
+            raise MCPError(code=INVALID_PARAMS, message="Unknown tool") from None
+        return _answer(outcome)
+
+    server: Server[Any] = Server("kronmcp", on_list_tools=list_tools, on_call_tool=call_tool)
+    manager = StreamableHTTPSessionManager(
+        server,
+        stateless=True,
+        max_request_body_size=MAX_BODY,
+        security_settings=TransportSecuritySettings(
+            allowed_hosts=hosts, allowed_origins=origins or []
+        ),
+    )
+
+    @asynccontextmanager
+    async def lifespan(app: Starlette) -> Any:
+        async with manager.run():
+            yield
+
+    return Starlette(
+        routes=[Route(path, endpoint=RequireAuthMiddleware(StreamableHTTPASGIApp(manager), []))],
+        middleware=[
+            Middleware(
+                AuthenticationMiddleware, backend=BearerAuthBackend(_Verifier(authenticate))
+            ),
+            Middleware(AuthContextMiddleware),
+        ],
+        lifespan=lifespan,
+    )

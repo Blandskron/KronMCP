@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+# Ningún trabajo de este flujo recibe secretos ni publica: aquí corren las dependencias y el
+# escáner. Publicar será otro flujo, con su propia identidad (docs/seguridad.md, A-14).
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_LOCKED: "1"
+
+jobs:
+  quality:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.8"
+      - run: uv sync
+      - run: uv run ruff format --check
+      - run: uv run ruff check
+      - run: uv run mypy
+      - run: uv run pytest -n auto
+      - run: uv build
+      - run: uv run python tests/check_dist.py dist
+
+  # Toda la historia, no solo el último commit: borrar un secreto no lo retira.
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: >-
+          docker run --rm --network=none --volume "$PWD:/repo:ro"
+          zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact=100 --no-banner --log-opts=--all /repo
+
+  # Construye y prueba la imagen en cada arquitectura. No la publica.
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *uv
+      - name: Construir
+        run: |
+          uv run python deploy/build_image.py
+          echo "KRONMCP_TEST_IMAGE=kronmcp:$(uv version --short)" >> "$GITHUB_ENV"
+      - run: uv run pytest tests/test_image.py
+      - run: uv run python deploy/check_image.py "$KRONMCP_TEST_IMAGE" --sbom sbom.cdx.json

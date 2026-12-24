@@ -1,0 +1,30 @@
+# De dónde viene un pull request, cómo se llama su rama y su título. Reglas: CONTRIBUTING.md.
+name: Pull request
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: reglas del PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Por el entorno, nunca dentro de la orden: los escribe quien abre el PR.
+      - env:
+          PR_BASE: ${{ github.base_ref }}
+          PR_HEAD: ${{ github.head_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: python3 deploy/check_pr.py
