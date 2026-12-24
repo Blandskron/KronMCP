@@ -1,6 +1,7 @@
 """Configuración de Django. Los valores vienen de ``core.settings``; aquí solo se traducen."""
 
 import os
+from datetime import timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -45,9 +46,25 @@ def _signing_keys(settings: Settings) -> list[str]:
 
 SECRET_KEY, *SECRET_KEY_FALLBACKS = _signing_keys(KRONMCP)
 DATABASES = {"default": _database(KRONMCP)}
-# Los usuarios llegan en T1-05, con su propio modelo: cambiarlo después de migrar es muy costoso.
-INSTALLED_APPS = ["audit", "installation", "tenancy", "vault", "django.contrib.sessions"]
+INSTALLED_APPS = [
+    "access",
+    "audit",
+    "console",
+    "installation",
+    "tenancy",
+    "vault",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+]
 ROOT_URLCONF = "config.urls"
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+        "OPTIONS": {"context_processors": ["django.contrib.auth.context_processors.auth"]},
+    }
+]
 
 # Del plano de control. El gateway no pasa por aquí (ADR-04).
 MIDDLEWARE = [
@@ -55,7 +72,25 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Toda página exige sesión salvo que diga lo contrario.
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+LOGIN_URL = "login"
+AUTH_USER_MODEL = "access.User"
+# Es una de las opciones de OWASP (N=2^14, r=8, p=5) y no añade ninguna dependencia.
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.ScryptPasswordHasher"]
+_VALIDATION = "django.contrib.auth.password_validation"
+AUTH_PASSWORD_VALIDATORS: list[dict[str, Any]] = [
+    # Lo que pide NIST SP 800-63B-4 cuando no hay segundo factor (ADR-20).
+    {"NAME": f"{_VALIDATION}.MinimumLengthValidator", "OPTIONS": {"min_length": 15}},
+    {
+        "NAME": f"{_VALIDATION}.UserAttributeSimilarityValidator",
+        "OPTIONS": {"user_attributes": ("email", "name")},
+    },
+    {"NAME": f"{_VALIDATION}.CommonPasswordValidator"},
 ]
 
 # HTTPS lo dice la configuración, no la petición. Con «__Host-», otro subdominio no puede poner
@@ -71,6 +106,8 @@ SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = _https
 SESSION_COOKIE_NAME = f"{_prefix}kronmcp_session"
 CSRF_COOKIE_NAME = f"{_prefix}kronmcp_csrf"
 CSRF_COOKIE_HTTPONLY = True
+# Desde que se entra, se use o no: una sesión robada también caduca.
+SESSION_COOKIE_AGE = int(timedelta(hours=12).total_seconds())
 X_FRAME_OPTIONS = "DENY"
 
 # Django, sin DEBUG, manda sus errores a un correo que aquí no existe.

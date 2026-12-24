@@ -41,6 +41,8 @@ EXTERNAL: dict[str, set[str]] = {
     "gateway": {"mcp", "mcp_types", "starlette"},
     "audit": {"django"},
     "tenancy": {"django"},
+    "access": {"django"},
+    "console": {"django"},
     "vault": {"django"},
     "installation": {"django"},
     "config": {"anyio", "django", "starlette", "uvicorn"},

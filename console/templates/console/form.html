@@ -1,0 +1,11 @@
+{% extends "console/base.html" %}
+{% block content %}
+{% if not installed %}
+<p>El código está en el registro de arranque de KronMCP. Si ha caducado, pide otro en el servidor con <code>kronmcp admin code</code>.</p>
+{% endif %}
+<form method="post">
+{% csrf_token %}
+{{ form.as_div }}
+<button>Continuar</button>
+</form>
+{% endblock %}

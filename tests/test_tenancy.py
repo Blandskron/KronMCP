@@ -10,6 +10,8 @@ from uuid import uuid4
 import pytest
 from architecture import packages
 from django.apps import apps
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
 from django.db import IntegrityError, connection, models, transaction
 from django.db.models import ProtectedError
@@ -21,6 +23,7 @@ from pytest_django import Settings as DjangoSettings
 from starlette.routing import Mount, Route
 from vault_sample.models import Sample
 
+from access.models import AttemptCounter, User
 from audit.models import Event
 from audit.services import SERVER, Actor
 from config import asgi
@@ -37,6 +40,9 @@ PLATFORM: dict[type[models.Model], str] = {
     Organization: "es el cliente",
     Installation: "de la instancia",
     Session: "de una persona",
+    User: "quien administra la instancia no es de ninguna; los demás, de la que dice su cuenta",
+    AttemptCounter: "cuenta antes de saber quién es",
+    **dict.fromkeys((Group, Permission, ContentType), "vienen con Django y no se usan"),
     Event: "de la instancia o de una organización; quien la enseñe la acota (T1-10)",
     Sample: "solo existe en las pruebas de vault",
 }
@@ -49,6 +55,10 @@ ACROSS = {
 # Rutas que no enseñan datos de una organización, y por qué. Una con datos se pide desde otra
 # organización y debe dar 404: esa prueba entra en el mismo cambio que la ruta.
 ROUTES = {
+    "/": "solo el correo de quien ha entrado",
+    "/login/": "antes de saber quién es",
+    "/logout/": "cierra la sesión propia",
+    "/setup/": "antes de que haya organizaciones",
     "/livez": "solo dice que el proceso responde",
     "/readyz": "solo dice si la base responde",
     "/mcp": "aún no hay claves y responde 401 a todo; su cruce llega con T1-06 y T1-08",
@@ -178,10 +188,10 @@ def test_a_new_route_is_detected(settings: DjangoSettings) -> None:
 
     sample: Any = ModuleType("sample")
     inside = [path("<uuid:project>/", view)]
-    sample.urlpatterns = [path("projects/", include(inside)), path("login/", view)]
+    sample.urlpatterns = [path("projects/", include(inside)), path("nueva/", view)]
     settings.ROOT_URLCONF = sample
 
-    assert routes(settings) - set(ROUTES) == {"/projects/<uuid:project>/", "/login/"}
+    assert routes(settings) - set(ROUTES) == {"/projects/<uuid:project>/", "/nueva/"}
 
 
 # --- Altas

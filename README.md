@@ -2,7 +2,7 @@
 
 Gateway y plataforma de administración de servidores y herramientas [MCP](https://modelcontextprotocol.io), autohospedable. **Powered by [Agnara](https://github.com/Blandskron/Agnara).**
 
-> **En construcción: aún no es un producto.** No hay consola, usuarios ni ninguna versión publicada. Existe el núcleo, probado de extremo a extremo, una orden para inspeccionar servidores y una instancia que arranca vacía: todavía no deja entrar a nadie. Lo que falta está en el [roadmap](ROADMAP.md).
+> **En construcción: aún no es un producto.** No hay pantallas de administración ni ninguna versión publicada. Existe el núcleo, probado de extremo a extremo, una orden para inspeccionar servidores y una instancia donde se crea el primer administrador y se entra, pero aún no se administra nada. Lo que falta está en el [roadmap](ROADMAP.md).
 
 ## Qué será
 

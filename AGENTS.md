@@ -1,6 +1,6 @@
 # Reglas para agentes y colaboradores
 
-**Estado:** [E0](ROADMAP.md#e0-cimientos), cerrada. En marcha [E1](ROADMAP.md#e1-mvp): hay núcleo y una instancia que arranca vacía; ni usuarios, ni claves, ni consola. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+**Estado:** [E0](ROADMAP.md#e0-cimientos), cerrada. En marcha [E1](ROADMAP.md#e1-mvp): hay núcleo, organizaciones y cuentas; ni claves, ni servidores guardados, ni pantallas de administración. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
 
 ## Trabajo
 
@@ -38,7 +38,7 @@
 - Nada se reintenta si pudo ejecutarse.
 - Un secreto se guarda solo en un `SealedField`, y nunca se enseña después de guardarlo.
 - El código ajeno no corre en el proceso de KronMCP, tampoco como subproceso.
-- Ningún secreto, argumento ni resultado aparece en registros, trazas, errores o pruebas.
+- Ningún secreto, argumento ni resultado aparece en registros, trazas, errores o pruebas. Única excepción: el código de instalación ([ADR-20](docs/decisiones.md#adr-20-el-primer-administrador-se-crea-con-un-código-del-registro)).
 - Ninguna regla de seguridad usa `assert`. Sin usuarios, claves ni secretos por defecto.
 
 **Dependencias y CI**
