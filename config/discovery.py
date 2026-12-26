@@ -3,6 +3,7 @@
 import anyio
 from django.conf import settings
 
+from connectors.api import Api
 from core.errors import UpstreamUnavailable
 from core.net import Guard
 from tools.server import Discovery, Server
@@ -16,7 +17,8 @@ def discover(server: Server) -> Discovery:
     async def ask() -> Discovery:
         guard = Guard(private=settings.KRONMCP.private_servers)
         with anyio.fail_after(MAX_SECONDS):
-            return await Upstream(guard).discover(server)
+            source = Api(guard) if server.openapi else Upstream(guard)
+            return await source.discover(server)
 
     try:
         return anyio.run(ask)

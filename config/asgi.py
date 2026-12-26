@@ -11,6 +11,7 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
 from access.api_keys import identify
+from connectors.api import Api
 from core.net import Guard
 from core.settings import Settings
 from engine.engine import Engine, Identity, Invoke
@@ -50,16 +51,19 @@ def _readiness() -> Any:
     return ready
 
 
-def _invoke(servers: dict[str, McpServer], upstream: Upstream) -> Invoke:
+def _invoke(servers: dict[str, McpServer], upstream: Upstream, api: Api) -> Invoke:
     async def call(publication: Publication, arguments: dict[str, Any]) -> Result:
         # La credencial se abre aquí, y no al listar: solo si se va a usar.
         server = await anyio.to_thread.run_sync(reach, servers[publication.server])
-        return await upstream.call(server, publication.definition.name, arguments)
+        definition = publication.definition
+        if definition.operation:
+            return await api.call(server, definition.operation, arguments)
+        return await upstream.call(server, definition.name, arguments)
 
     return call
 
 
-def _authenticate(upstream: Upstream) -> Authenticate:
+def _authenticate(upstream: Upstream, api: Api) -> Authenticate:
     def read(key: str) -> Access | None:
         try:
             found = identify(key)
@@ -74,7 +78,7 @@ def _authenticate(upstream: Upstream) -> Authenticate:
         publications = [item.publication for item in granted]
         servers = {item.server.slug: item.server for item in granted}
         identity = Identity(str(found), frozenset(item.name for item in publications))
-        return Access(identity, Engine(publications, _invoke(servers, upstream)))
+        return Access(identity, Engine(publications, _invoke(servers, upstream, api)))
 
     async def authenticate(key: str) -> Access | None:
         return await anyio.to_thread.run_sync(read, key)
@@ -85,8 +89,8 @@ def _authenticate(upstream: Upstream) -> Authenticate:
 def _gateway(settings: Settings) -> Starlette:
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
-    upstream = Upstream(Guard(private=settings.private_servers))
-    return build(_authenticate(upstream), hosts=hosts)
+    guard = Guard(private=settings.private_servers)
+    return build(_authenticate(Upstream(guard), Api(guard)), hosts=hosts)
 
 
 def create(settings: Settings) -> Starlette:

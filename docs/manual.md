@@ -1,8 +1,8 @@
 # Manual de KronMCP
 
-Para quien integra KronMCP en un proyecto, sea una persona o un agente. Los pasos 2 a 6 se ejecutaron el 26 de diciembre de 2026 con la imagen `0.0.0`, en Docker Desktop.
+Para quien integra KronMCP en un proyecto, sea una persona o un agente. Los pasos 2 a 6 se ejecutaron el 26 de diciembre de 2026 con la imagen `0.0.0`, en Docker Desktop, con un servidor MCP y con una API.
 
-> **Hoy funciona** con proyectos que tienen, o a los que se les escribe, un servidor MCP por HTTP. **Todavía no:** leer una API con OpenAPI, STDIO, credenciales por persona ni aprobar acciones peligrosas. No hay versión publicada: es para probar, no para producción. Lo que falta, en el [roadmap](../ROADMAP.md).
+> **Hoy funciona** con proyectos que tienen un servidor MCP por HTTP o una API con OpenAPI, o a los que se les escribe un servidor. **Todavía no:** STDIO, credenciales por persona ni aprobar acciones peligrosas. No hay versión publicada: es para probar, no para producción. Lo que falta, en el [roadmap](../ROADMAP.md).
 
 ## Integrarlo en un proyecto
 
@@ -11,7 +11,7 @@ Para quien integra KronMCP en un proyecto, sea una persona o un agente. Los paso
 | Encuentras | Qué hacer | Hoy |
 |---|---|---|
 | Un servidor MCP por HTTP (una ruta `/mcp`, `tools/list` en el código) | Ir al paso 2 | Sí |
-| Una API con OpenAPI (FastAPI, DRF, NestJS…) | Esperar a T3-02, o escribir el servidor del [paso 3](#3-si-el-proyecto-no-tiene-mcp) | No |
+| Una API con OpenAPI (FastAPI, DRF, NestJS…) | Pasos 2 y [4](#si-es-una-api). Si solo hacen falta dos o tres tareas, un servidor del [paso 3](#3-si-el-proyecto-no-tiene-mcp) suele dar mejores herramientas | Sí |
 | Un servidor MCP que se arranca por STDIO | Servirlo por HTTP, si su SDK lo permite. STDIO llega en T3-01 | No |
 | Nada de lo anterior | Escribir el servidor del [paso 3](#3-si-el-proyecto-no-tiene-mcp) | Sí |
 
@@ -117,6 +117,27 @@ Si el servidor pide una clave, di **de dónde se lee**, nunca cuál es. Va en el
 | `Authorization: Bearer …` | `credential = { env = "PEDIDOS_TOKEN" }` |
 | Otra cabecera | `credential = { header = "X-Api-Key", file = "/run/secrets/pedidos" }` |
 
+#### Si es una API
+
+```toml
+[servers.pedidos]
+api = "http://mi-api:8000"
+openapi = "http://mi-api:8000/openapi.json"
+```
+
+- **`api`** es a donde se llama; cada ruta del documento se añade detrás. Los servidores que diga el documento **no se usan**: si su ruta base es `/v1`, escríbela aquí.
+- **`openapi`** es una dirección o un archivo junto a `kronmcp.toml`, para quien no lo publica en producción. Tiene que ser OpenAPI 3.0 o 3.1 **en JSON**. FastAPI lo da en `/openapi.json`; con drf-spectacular, `manage.py spectacular --format openapi-json`.
+- **La credencial** se escribe igual, y solo se envía a `api`.
+- **Cada operación es una herramienta**, y no se publica ninguna que no declares. `plan --json` dice su método y su ruta en `operation`. Si `public_name` sale vacío, el nombre no cabe y necesita `alias`: con FastAPI es lo normal.
+
+| `rejected` dice | Por qué |
+|---|---|
+| «Exige un dato en «header»» o «cookie» | Podría ser la identidad de quien llama: un modelo no la escribe. Si es la de tu clave, ponla en `credential` |
+| «Su cuerpo no es JSON» | Todavía no se suben archivos ni formularios |
+| «Se atiende en otro servidor» | Declara ese servidor aparte |
+
+Un dato que va en la ruta no admite `/ \ % ; ? #`, ni un valor que lleve a otra ruta de la API: con `/pedidos/{id}`, `id` no puede ser `resumen` si existe `/pedidos/resumen`. KronMCP solo conoce las rutas que salen en el documento.
+
 ### 5. Declara qué se acepta y quién lo usa
 
 ```toml
@@ -175,6 +196,7 @@ En la configuración de servidores MCP por HTTP de tu cliente:
 | 401 | La clave falta, caducó o se revocó |
 | `approval_required` | La herramienta está clasificada como peligrosa. No se ha ejecutado |
 | `invalid_input` | Los argumentos no cumplen el esquema. No se ha ejecutado |
+| «La API contestó 4…» | La API lo rechazó. Con 401 o 403, mira la credencial y sus permisos |
 | `upstream_unavailable` | No se llegó al servidor. No se ha ejecutado |
 | `upstream_uncertain`, `timeout` | **Pudo ejecutarse.** Compruébalo antes de repetir |
 
@@ -193,7 +215,7 @@ En la configuración de servidores MCP por HTTP de tu cliente:
 |---|---|---|---|
 | KronFlow | `/api/v1/mcp`, en Operational | Cabecera `X-KronFlow-Key`, con los alcances `mcp:read` y `mcp:invoke` | Probado el 26 de diciembre de 2026 con su código de MCP y sus herramientas, no con un KronFlow entero |
 | KronDocs | `/api/v1/mcp`, en Knowledge Studio, con `STUDIO_ENABLED=true` | Token de cada persona, de KronIAM | Con un token fijo todos verían lo mismo. Espera a T2-17 |
-| KronLearn | No tiene. OpenAPI por servicio, que varios desactivan en producción | Sesión de cada persona | Espera a T3-02 y T2-16 |
+| KronLearn | No tiene. OpenAPI por servicio, que varios desactivan en producción: usa un archivo | `X-API-KEY`, solo en las rutas `internal`. Las demás, con la sesión de cada persona | Las internas funcionan: probado con el servicio de evaluación el 26 de diciembre de 2026. Las de una persona esperan a T2-16 |
 
 ## Configuración
 

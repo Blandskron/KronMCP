@@ -23,7 +23,7 @@ from tools.model import namespaced
 if TYPE_CHECKING:
     from manifest.model import Manifest
     from manifest.services import Report
-    from tools.server import Credential, Discovery
+    from tools.server import Discovery, Server
 
 
 def _clean(text: str) -> str:
@@ -43,11 +43,11 @@ def _report(found: Discovery) -> dict[str, Any]:
     }
 
 
-def _public(slug: str, tool: str) -> str:
+def _public_name(slug: str, name: str) -> str | None:
     try:
-        return namespaced(slug, tool)
+        return namespaced(slug, name)
     except ValueError:
-        return "necesita un alias"
+        return None
 
 
 def _print(found: Discovery, slug: str) -> None:
@@ -56,7 +56,8 @@ def _print(found: Discovery, slug: str) -> None:
     print(f"\n{len(found.tools)} herramientas que se pueden publicar")
     for tool in found.tools:
         summary = (tool.description or "sin descripción").partition("\n")[0]
-        print(f"  {tool.name}  →  {_public(slug, tool.name)}\n      {_clean(summary)}")
+        public = _public_name(slug, tool.name) or "necesita un alias"
+        print(f"  {tool.name}  →  {public}\n      {_clean(summary)}")
     if found.rejected:
         print(f"\n{len(found.rejected)} rechazadas")
         for item in found.rejected:
@@ -197,13 +198,13 @@ def _manifest(file: str) -> tuple[Manifest, Path]:
         raise ConfigurationError("no se puede leer el archivo, o no es UTF-8") from None
 
 
-def _credentials(manifest: Manifest, folder: Path) -> dict[str, Credential | None]:
-    from manifest.model import InvalidManifest, read_credential
+def _servers(manifest: Manifest, folder: Path) -> dict[str, Server]:
+    from manifest.model import InvalidManifest, read_server
 
     found, problems = {}, []
     for server in manifest.servers:
         try:
-            found[server.slug] = read_credential(server, folder, os.environ)
+            found[server.slug] = read_server(server, folder, os.environ)
         except InvalidManifest as error:
             problems += error.problems
     if problems:
@@ -220,7 +221,7 @@ def _apply(args: argparse.Namespace) -> None:
     try:
         manifest, folder = _manifest(args.file)
         _ready()
-        report = apply(manifest, _credentials(manifest, folder), discover, dry_run=dry_run)
+        report = apply(manifest, _servers(manifest, folder), discover, dry_run=dry_run)
     except InvalidManifest as error:
         if args.json:
             print(json.dumps({"error": error.code, "problems": error.problems}, indent=2))
@@ -238,7 +239,16 @@ def _changes(report: Report, *, applied: bool) -> dict[str, Any]:
         "notices": report.notices,
         "undeclared": {
             slug: [
-                {"name": t.name, "description": t.description, "fingerprint": t.fingerprint}
+                {
+                    "name": t.name,
+                    # El método y la ruta, si es de una API: hacen falta para clasificarla.
+                    **({"operation": str(t.operation)} if t.operation else {}),
+                    # Nulo si no cabe: entonces hace falta un «alias».
+                    "public_name": _public_name(slug, t.name),
+                    "title": t.title,
+                    "description": t.description,
+                    "fingerprint": t.fingerprint,
+                }
                 for t in tools
             ]
             for slug, tools in report.undeclared.items()

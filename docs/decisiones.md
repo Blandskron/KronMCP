@@ -219,6 +219,20 @@ tools = ["kronflow__crm_contact_lookup"]
 - **TOML**, porque Python lo lee sin dependencias.
 - **Descartado:** aceptar solo lo que el servidor declare de lectura. Sus anotaciones no son fiables.
 
+### ADR-23. Una API se describe con OpenAPI, pero el documento no decide
+
+Cada operación es una herramienta y pasa por la misma revisión que las de un servidor MCP ([ADR-09](#adr-09-se-publica-una-definición-aceptada-no-lo-que-diga-el-servidor)). El código, en [connectors](../connectors/document.py).
+
+- **El método y la ruta forman parte de lo aceptado**, y de su huella. Si una API cambia un `GET` por un `DELETE` con el mismo nombre, es otra herramienta.
+- **El destino lo escribe quien instala.** Los `servers` del documento se ignoran: si contaran, un documento alterado se llevaría la credencial a otro sitio.
+- **Un argumento no elige ruta.** Los caracteres que podrían cambiarla se rechazan, aunque vayan codificados: hay servidores que decodifican `%2F` antes de elegir. También los valores que llevan a otra ruta del documento, como `me` en `/certificates/{code}` de KronLearn.
+- **El modelo no escribe cabeceras ni cookies.** En muchos servicios internos, una cabecera es la identidad.
+- **No se declara esquema de salida.** Muchas API no cumplen el suyo, y rechazar un resultado ya ejecutado sería peor.
+- **Un error 4xx se enseña** con su texto, que suele decir qué dato está mal. Uno 5xx, no: suele llevar datos internos, y la operación pudo ejecutarse.
+- **Solo JSON.** YAML exige una dependencia, y las herramientas que generan OpenAPI dan los dos.
+- **Coste:** una herramienta por operación no siempre es lo que un modelo usa mejor. El manual lo dice.
+- **Descartado:** publicar por defecto las de lectura. Un `GET` puede exponer datos personales.
+
 ## Lo que falta en Agnara
 
 Con la versión 1.0.4. **No se ha abierto nada en su repositorio**: requiere autorización (P-06). El reparto: Agnara ejecuta; KronMCP administra, guarda, protege y publica.

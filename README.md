@@ -2,7 +2,7 @@
 
 Un gateway [MCP](https://modelcontextprotocol.io) que corre en tu equipo o tu servidor: conecta tu proyecto con cualquier cliente MCP y tú decides qué herramientas se pueden usar. **Powered by [Agnara](https://github.com/Blandskron/Agnara).**
 
-> **En construcción.** Ya funciona con servidores MCP por HTTP, pero hay que construir la imagen: no hay versión para descargar ni para producción. Lo que falta está en el [roadmap](ROADMAP.md).
+> **En construcción.** Ya funciona con servidores MCP por HTTP y con API que tengan OpenAPI, pero hay que construir la imagen: no hay versión para descargar ni para producción. Lo que falta está en el [roadmap](ROADMAP.md).
 
 ## La idea
 
