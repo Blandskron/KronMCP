@@ -21,7 +21,9 @@ from core.settings import ConfigurationError, Role, Settings, load, private_serv
 from tools.model import namespaced
 
 if TYPE_CHECKING:
-    from tools.server import Discovery
+    from manifest.model import Manifest
+    from manifest.services import Report
+    from tools.server import Credential, Discovery
 
 
 def _clean(text: str) -> str:
@@ -182,6 +184,103 @@ def _admin(args: argparse.Namespace) -> None:
             print(f"Contraseña cambiada y sesiones cerradas: {user.email}")
 
 
+def _manifest(file: str) -> tuple[Manifest, Path]:
+    """El archivo y la carpeta desde la que se buscan sus secretos. «-» lo lee de la entrada."""
+    from manifest.model import parse
+
+    try:
+        if file == "-":
+            return parse(sys.stdin.buffer.read().decode("utf-8-sig")), Path.cwd()
+        path = Path(file)
+        return parse(path.read_text(encoding="utf-8-sig")), path.resolve().parent
+    except OSError, UnicodeDecodeError:
+        raise ConfigurationError("no se puede leer el archivo, o no es UTF-8") from None
+
+
+def _credentials(manifest: Manifest, folder: Path) -> dict[str, Credential | None]:
+    from manifest.model import InvalidManifest, read_credential
+
+    found, problems = {}, []
+    for server in manifest.servers:
+        try:
+            found[server.slug] = read_credential(server, folder, os.environ)
+        except InvalidManifest as error:
+            problems += error.problems
+    if problems:
+        raise InvalidManifest(problems)
+    return found
+
+
+def _apply(args: argparse.Namespace) -> None:
+    from config.discovery import discover
+    from manifest.model import InvalidManifest
+    from manifest.services import apply
+
+    dry_run = args.command == "plan"
+    try:
+        manifest, folder = _manifest(args.file)
+        _ready()
+        report = apply(manifest, _credentials(manifest, folder), discover, dry_run=dry_run)
+    except InvalidManifest as error:
+        if args.json:
+            print(json.dumps({"error": error.code, "problems": error.problems}, indent=2))
+        raise
+    if args.json:
+        print(json.dumps(_changes(report, applied=not dry_run), indent=2))
+    else:
+        _print_changes(report, dry_run=dry_run)
+
+
+def _changes(report: Report, *, applied: bool) -> dict[str, Any]:
+    return {
+        "applied": applied,
+        "changes": [vars(change) for change in report.changes],
+        "notices": report.notices,
+        "undeclared": {
+            slug: [
+                {"name": t.name, "description": t.description, "fingerprint": t.fingerprint}
+                for t in tools
+            ]
+            for slug, tools in report.undeclared.items()
+        },
+        "rejected": {
+            slug: [{"name": r.name, "reason": r.reason} for r in rejected]
+            for slug, rejected in report.rejected.items()
+        },
+    }
+
+
+def _print_changes(report: Report, *, dry_run: bool) -> None:
+    title = "Cambiaría" if dry_run else "Ha cambiado"
+    print(f"{title}:" if report.changes else "Nada que cambiar.")
+    for change in report.changes:
+        print(f"  {change.action:<18} {change.target}  {change.detail}".rstrip())
+    for notice in report.notices:
+        print(f"Aviso: {_clean(notice)}")
+    for slug, tools in report.undeclared.items():
+        if tools:
+            print(f"Sin declarar en {slug}: {len(tools)}. Su descripción y su huella, con --json.")
+
+
+def _client_key(args: argparse.Namespace) -> None:
+    from manifest.services import issue_key
+
+    manifest, _ = _manifest(args.file)
+    _ready()
+    value = issue_key(manifest, args.client, args.days, replace=args.replace)
+    # Solo la clave va a la salida estándar. No se puede volver a enseñar.
+    print(value.reveal())
+    print(
+        f"Clave de {args.client}, para {args.days} días. No se vuelve a enseñar.", file=sys.stderr
+    )
+
+
+def _schema() -> None:
+    from manifest.model import SCHEMA
+
+    print(json.dumps(SCHEMA, indent=2, ensure_ascii=False))
+
+
 def _lifetime() -> str:
     from installation.setup import CODE_LIFETIME
 
@@ -277,6 +376,13 @@ def _host_and_port(value: str) -> str:
         raise argparse.ArgumentTypeError(str(error)) from None
 
 
+def _add_file(order: argparse.ArgumentParser) -> None:
+    order.add_argument(
+        "file", nargs="?", default="kronmcp.toml", metavar="ARCHIVO",
+        help="kronmcp.toml de esta carpeta si falta; «-» lo lee de la entrada estándar.",
+    )  # fmt: skip
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kronmcp", description="KronMCP by BLANDSKRON")
     parser.add_argument("--version", action="version", version=f"kronmcp {version('kronmcp')}")
@@ -308,6 +414,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         act.add_argument(
             "--password-file", type=Path, metavar="ARCHIVO", help="Sin él, se pide sin mostrarla."
         )
+    for name, text in (
+        ("plan", "Enseña qué cambiaría kronmcp.toml, sin cambiar nada."),
+        ("apply", "Lleva la instancia a lo que dice kronmcp.toml."),
+    ):
+        order = commands.add_parser(name, help=text)
+        order.add_argument("--json", action="store_true")
+        _add_file(order)
+    client = commands.add_parser(
+        "client-key", help="Da una clave a un cliente de kronmcp.toml, ya aplicado."
+    )
+    client.add_argument("client", metavar="CLIENTE")
+    client.add_argument(
+        "--days", type=int, default=90, help="Cuánto dura, de 1 a 365. 90 si falta."
+    )
+    client.add_argument("--replace", action="store_true", help="Revoca las que ya tuviera.")
+    _add_file(client)
+    commands.add_parser("schema", help="Escribe el esquema JSON de kronmcp.toml.")
     look = commands.add_parser(
         "inspect", help="Conecta con un servidor MCP y enseña qué herramientas se podrían publicar."
     )
@@ -334,6 +457,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return serve()
         case "admin":
             return _with_django(lambda: _admin(args))
+        case "plan" | "apply":
+            return _with_django(lambda: _apply(args))
+        case "client-key":
+            return _with_django(lambda: _client_key(args))
+        case "schema":
+            _schema()
+            return 0
         case "key" if args.key == "new":
             print(new_line())
             return 0

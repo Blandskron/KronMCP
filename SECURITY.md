@@ -12,9 +12,4 @@ Cuenta la versión, cómo reproducirlo y qué permitiría hacer. No incluyas cla
 
 Cuando exista una versión estable, la última recibirá correcciones; las anteriores tendrán que actualizarse. `latest` será para probar.
 
-## Límites
-
-- Ninguna persona ajena al proyecto ha revisado el diseño.
-- Un servidor MCP autorizado puede mentir en sus resultados. KronMCP limita qué se puede hacer, no lo que un modelo cree.
-
 Las amenazas, los controles previstos y lo que no se resuelve están en el [modelo de amenazas](docs/seguridad.md).

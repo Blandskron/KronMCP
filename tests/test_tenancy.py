@@ -50,6 +50,8 @@ PLATFORM: dict[type[models.Model], str] = {
 ACROSS = {
     "tenancy/scope.py": "define la regla",
     "access/api_keys.py": "la clave dice de qué organización es; antes no se sabe",
+    "manifest/services.py": "quien instala dice qué proyecto es; antes no hay organización",
+    "registry/publishing.py": "lo mismo: lee lo concedido a una clave ya comprobada",
     "vault/services.py": "rotar la clave maestra renueva lo de todas",
     "config/asgi.py": "pregunta si la base responde",
 }
@@ -62,7 +64,7 @@ ROUTES = {
     "/setup/": "antes de que haya organizaciones",
     "/livez": "solo dice que el proceso responde",
     "/readyz": "solo dice si la base responde",
-    "/mcp": "entra una clave, que es de una organización; aún no enseña nada (T1-08)",
+    "/mcp": "entra una clave y ve solo lo concedido a ella; el cruce, en test_publishing.py",
 }
 
 

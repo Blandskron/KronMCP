@@ -4,15 +4,15 @@ Cada una dice por qué, qué se descartó, qué cuesta y cuándo revisarla. Para
 
 ## Pendientes del propietario
 
-Nadie más puede tomarlas. Ninguna bloquea el desarrollo local.
+Nadie más puede tomarlas.
 
 | # | Decisión | Propuesta | Bloquea |
 |---|---|---|---|
 | P-01 | Licencia | Apache-2.0 con la marca fuera, como KronLLM. Ya está en el repositorio; falta confirmarla | Publicar |
 | P-04 | Añadir la marca KronMCP a KronDesignSystem, que es otro repositorio | Un cambio allí. Mientras, el nombre en texto | Logotipo en T1-10 |
 | P-05 | Crear `blandskron/kronmcp` en Docker Hub y autorizar la primera publicación | Con la 0.1.0, firmada desde CI | T1-15 |
-| P-06 | Proponer a Agnara lo que [le falta](investigacion.md#lo-que-falta-en-agnara) | Abrir incidencias por los puntos 1, 3, 4 y 7 | Nada |
-| P-07 | Activar GitHub Pages | Con la 0.1.0, cuando haya algo que usar | T1-14 |
+| P-06 | Proponer a Agnara lo que [le falta](#lo-que-falta-en-agnara) | Abrir incidencias por los puntos 1, 3, 4 y 7 | Nada |
+| P-07 | Activar GitHub Pages | Con la 0.1.0, cuando haya algo que usar | Nada |
 
 ## Tomadas
 
@@ -39,7 +39,7 @@ Agnara deduce el esquema de una función con tipos; una herramienta remota llega
 - **Porque** `agnara-mcp` 1.0.4 fija `mcp==2.2.0`, solo sirve herramientas de una lista congelada y no tiene cliente. Se comprobó que no se puede instalar con `mcp` 2.4.1.
 - **Descartado:** escribir el protocolo, que ya mantiene otro. FastMCP, que añade otra capa con su propio modelo de permisos.
 - **Coste:** la parte MCP no pasa por Agnara; la ejecución, sí.
-- **Revisar si** se resuelven los puntos 1, 3 y 5 de [lo que falta](investigacion.md#lo-que-falta-en-agnara).
+- **Revisar si** se resuelven los puntos 1, 3 y 5 de [lo que falta](#lo-que-falta-en-agnara).
 
 ### ADR-04. Django administra y una aplicación ASGI ejecuta
 
@@ -69,7 +69,7 @@ La cola de trabajos irá en la base de datos. Redis o Valkey, solo con varias r�
 
 Con expresiones regulares de tiempo lineal, sin red, con tope de tamaño y profundidad.
 
-- **Porque** `jsonschema` de Python se bloquea con un patrón hostil ([medida](investigacion.md#medidas-propias)). Por lo mismo se desactiva la validación del cliente del SDK.
+- **Porque** `jsonschema` de Python se bloquea con un patrón hostil: con `^(a+)+$` y 24 caracteres tardó 4,5 segundos, y crece de forma exponencial; `jsonschema-rs`, menos de 1 ms ([prueba](../tests/test_tools.py)). Por lo mismo se desactiva la validación del cliente del SDK.
 - **Coste:** una dependencia compilada, y se rechazan los esquemas cuyos patrones miran hacia delante o hacia atrás.
 - **Revisar si** ese rechazo deja fuera servidores que la gente usa.
 
@@ -123,9 +123,9 @@ Una versión fijada, copiada en la imagen. Sin Node en ejecución.
 
 ### ADR-14. Primero claves propias; KronIAM, opcional
 
-E1 trae cuentas locales y claves con alcance. OAuth y KronIAM llegan en E2 por el mismo contrato `Authenticate`. La clave de quien llama nunca se reenvía.
+Hay cuentas locales y claves con alcance. OAuth y KronIAM llegan en E3 por el mismo contrato `Authenticate`. La clave de quien llama nunca se reenvía.
 
-- **Coste:** los clientes que exigen OAuth esperan a la 0.2.
+- **Coste:** los clientes que exigen OAuth esperan a la 0.3.
 - **Revisar si** la mayoría de clientes deja de admitir una clave en la cabecera.
 
 ### ADR-15. Descubrir no es confiar
@@ -136,7 +136,7 @@ KronMCP podrá importar del registro oficial. Lo importado entra apagado y sigue
 
 ### ADR-16. A2A complementa, no sustituye
 
-Las herramientas van por MCP. A2A se evalúa en E4 para agentes que conversan y tardan. KronMCP no define agentes: los publica.
+Las herramientas van por MCP. A2A se evaluará para agentes que conversan y tardan, cuando haya uno con el que probar (T4-09). KronMCP no define agentes: los publica.
 
 - **Porque** `agnara-a2a` se declara experimental.
 - **Revisar si** se estabiliza.
@@ -185,5 +185,53 @@ Es aleatoria, de 256 bits, y siempre caduca.
 - **Porque** una función lenta como scrypt protege secretos que se pueden adivinar, y este no: solo haría lenta cada llamada.
 - **Sin límite de intentos**, por lo mismo. Contarlos daría a un extraño una forma de cerrar el paso a los demás.
 - **Descartado:** guardar en memoria las claves ya comprobadas. Una revocada seguiría entrando un rato.
-- **Coste:** una consulta a la base por petición, y sin base no entra nadie.
-- **Revisar si** esa consulta pesa en las mediciones de E6.
+- **Lo mismo vale para sus permisos:** se leen a la vez que ella y tampoco se guardan.
+- **Coste:** dos consultas a la base por petición, y sin base no entra nadie. Además se compilan las herramientas de esa clave.
+- **Revisar si** pesa en las mediciones de T1-09.
+
+### ADR-22. La integración se describe en un archivo
+
+Aprobada por el propietario el 26 de diciembre de 2026. Un `kronmcp.toml` en el repositorio del proyecto dice qué servidores hay, qué herramientas se aceptan y qué cliente usa cada una. Cómo se usa, en el [manual](manual.md#4-describe-el-servidor-y-mira-qué-ofrece); su formato, en el [esquema](../manifest/schema.json).
+
+```toml
+version = 1
+project = "ventas"
+
+[servers.kronflow]
+mcp = "http://operational:8001/api/v1/mcp"
+credential = { header = "X-KronFlow-Key", file = "/run/secrets/kronflow" }
+
+[servers.kronflow.tools."crm.contact.lookup"]
+effects = ["read"]
+fingerprint = "1027a3…"   # De lo que se revisó. Un cambio posterior no se publica.
+
+[clients.editor]
+tools = ["kronflow__crm_contact_lookup"]
+```
+
+- **Porque** un agente escribe y corrige archivos con facilidad, una persona los lee en un diff, y el mismo archivo vale en el equipo, en la CI y en producción. Un panel exige a alguien haciendo clic.
+- **Qué cambia:** desde código, y en la consola, cada definición la acepta una persona, una a una ([ADR-08](#adr-08-la-clasificación-la-decide-quien-administra), [ADR-09](#adr-09-se-publica-una-definición-aceptada-no-lo-que-diga-el-servidor)). Con el archivo, quien instala KronMCP con ese archivo da por bueno lo que dice, aunque lo haya redactado un agente. Es la misma confianza que ya tiene su `compose.yaml`.
+- **Límites que no se mueven:** el archivo se monta en solo lectura y nada que llegue por MCP puede cambiarlo; `init`, cuando exista (T1-17), lo escribirá sin conceder nada; una definición que cambia deja de coincidir con su huella; borrar, ejecutar, lo financiero, sensible o irreversible sigue pidiendo aprobación; los secretos se citan, no se escriben.
+- **Coste:** si nadie lee el diff, un agente habrá decidido los permisos. KronMCP no puede impedirlo, solo hacer que el archivo se lea en un minuto.
+- **El archivo describe todo su proyecto**, que tiene una organización para él solo. Quitar una línea retira lo que daba: si solo añadiera, revocar exigiría otra herramienta.
+- **Ver los cambios es aplicarlos y deshacerlos** en la misma transacción. Un cálculo aparte acabaría diciendo otra cosa.
+- **La clave de un cliente no está en el archivo:** la da una orden, una vez.
+- **TOML**, porque Python lo lee sin dependencias.
+- **Descartado:** aceptar solo lo que el servidor declare de lectura. Sus anotaciones no son fiables.
+
+## Lo que falta en Agnara
+
+Con la versión 1.0.4. **No se ha abierto nada en su repositorio**: requiere autorización (P-06). El reparto: Agnara ejecuta; KronMCP administra, guarda, protege y publica.
+
+| # | Falta | Qué hacemos mientras |
+|---|---|---|
+| 1 | `agnara-mcp` fija `mcp==2.2.0`: no se puede instalar junto a una versión posterior | SDK oficial directamente |
+| 2 | Cliente MCP | `upstream`, sobre el SDK oficial |
+| 3 | Herramientas dinámicas: el servidor de `agnara-mcp` congela su lista al arrancar | Se construye otro motor y se sustituye |
+| 4 | Declarar una capacidad con un JSON Schema ya escrito | Un `SchemaAdapter` propio: es una extensión pública y basta |
+| 5 | Recursos, plantillas, prompts, `outputSchema`, paginación y progreso en MCP | `outputSchema` y paginación ya están; lo demás, en E3 |
+| 6 | Clientes MCP anteriores a 2026-07-28 | Los atiende el SDK oficial |
+| 7 | Aprobaciones que sobrevivan a un reinicio, y reanudar lo que quedó en espera | KronMCP las guardará en E5; Agnara decide si la prueba vale |
+| 8 | Almacén de idempotencia duradero, colas y ejecución durable | Trabajos en base de datos, en E4 |
+| 9 | Un `Failure` devuelto por la capacidad cuenta como éxito en la telemetría | El registro de llamadas propio distingue los casos |
+| 10 | Tareas y streaming en A2A | Se espera a que sea estable |

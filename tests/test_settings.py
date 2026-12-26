@@ -94,7 +94,7 @@ def test_the_database_address_is_taken_apart(tmp_path: Path) -> None:
 
 
 def test_every_variable_is_documented() -> None:
-    text = (ROOT / "docs/arquitectura.md").read_text(encoding="utf-8")
+    text = (ROOT / "docs/manual.md").read_text(encoding="utf-8")
 
     assert [name for name in sorted(KNOWN) if f"| `{name}` |" not in text] == []
 

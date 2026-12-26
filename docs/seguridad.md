@@ -16,8 +16,8 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 
 | # | Amenaza | Control | Estado |
 |---|---|---|---|
-| A-01 | Usar una herramienta sin permiso | Se listan y se ejecutan las mismas; Agnara repite la decisión. Lo no concedido y lo inexistente responden igual | Hecho: [motor](../tests/test_engine.py), [extremo a extremo](../tests/test_end_to_end.py) |
-| A-02 | Cruce entre organizaciones | Una consulta sin organización falla; lo ajeno y lo inexistente responden igual; pruebas de cruce por cada ruta | Hecho en las consultas: [organizaciones](../tests/test_tenancy.py), y al gestionar [claves](../tests/test_api_keys.py). Por ruta, con cada una: T1-08 y T1-10 |
+| A-01 | Usar una herramienta sin permiso | Se listan y se ejecutan las mismas; Agnara repite la decisión. Lo no concedido y lo inexistente responden igual | Hecho: [motor](../tests/test_engine.py), [extremo a extremo](../tests/test_end_to_end.py), [publicaciones](../tests/test_publishing.py) |
+| A-02 | Cruce entre organizaciones | Una consulta sin organización falla; lo ajeno y lo inexistente responden igual; pruebas de cruce por cada ruta | Hecho en las consultas: [organizaciones](../tests/test_tenancy.py), y al gestionar [claves](../tests/test_api_keys.py), y en el [gateway](../tests/test_publishing.py). En las pantallas, con cada una: T1-10 |
 | A-03 | Reenviar el token del cliente a un servidor | La credencial del servidor es otra; la del cliente no sale del gateway | Hecho: [extremo a extremo](../tests/test_end_to_end.py) |
 | A-04 | Llegar a la red interna o a los metadatos de la nube (SSRF) | Una sola salida: resuelve, comprueba y fija la IP en cada conexión; desenvuelve IPv4 en IPv6; exige HTTPS fuera de la red propia; no sigue redirecciones. Los destinos privados los autoriza la instalación | Hecho: [red](../tests/test_net.py) |
 | A-05 | Herramienta envenenada desde el principio | Se rechazan caracteres invisibles; una persona lee la definición antes de publicar | Hecho: [filtro](../tests/test_tools.py) y [revisión](../tests/test_registry.py). La pantalla para leerla, en T1-10 |
@@ -39,14 +39,9 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | A-21 | Un administrador niega lo que hizo | Auditoría de cada cambio, que KronMCP no puede alterar; exportable y con integridad verificable | Hecho el registro: [auditoría](../tests/test_audit.py). Lo demás, en T5-06 |
 | A-22 | Un extraño se hace con una instancia recién instalada | Código de un solo uso que solo ve quien controla el servidor; nace un administrador aunque lo pidan muchos a la vez | Hecho: [primer administrador](../tests/test_setup.py) |
 
-## Reglas
+### Fallos ajenos que las justifican
 
-1. Toda salida de red pasa por `core.net`.
-2. Denegar por defecto. Una duda es un no.
-3. Ningún secreto por defecto: si falta uno, no arranca.
-4. Ninguna regla de seguridad usa `assert`.
-5. Criptografía y protocolos, con bibliotecas establecidas.
-6. Un filtro de texto es una capa más, nunca el permiso.
+Avisos publicados de otros gateways y bibliotecas MCP: red interna por DNS cambiante, redirecciones o IPv4 escrita como IPv6 (A-04: [CVE-2026-53708](https://osv.dev/vulnerability/CVE-2026-53708), [CVE-2026-49857](https://osv.dev/vulnerability/CVE-2026-49857)); permiso al listar y no al llamar (A-01: [GHSA-7xgj-8392-5q4r](https://osv.dev/vulnerability/GHSA-7xgj-8392-5q4r)); cruce entre equipos (A-02: [GHSA-55gx-p285-xw7f](https://osv.dev/vulnerability/GHSA-55gx-p285-xw7f)); secretos por defecto (A-12: [CVE-2026-53709](https://osv.dev/vulnerability/CVE-2026-53709)); escape de un Python «restringido» (A-13: [CVE-2026-53710](https://osv.dev/vulnerability/CVE-2026-53710)); un token que servía en otro servidor (A-17: [CVE-2025-69196](https://osv.dev/vulnerability/CVE-2025-69196)). Y uno para T3-02: rutas de OpenAPI alteradas desde los argumentos ([CVE-2026-32871](https://osv.dev/vulnerability/CVE-2026-32871)).
 
 ## Lo que no se resuelve
 
@@ -61,4 +56,5 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 - **Quien conozca un correo puede bloquear su entrada** a base de fallos, hasta 15 minutos cada vez. Detrás de un proxy, además, todas las personas comparten dirección y también su límite.
 - **Quien tenga una clave de API entra con ella** hasta que caduque o se revoque. Desactivar a quien la creó no la revoca: es del proyecto.
 - **Sin HTTPS, la contraseña, la sesión y las claves viajan legibles.** KronMCP no lo impide fuera de la propia máquina: hace falta un proxy con certificado y `KRONMCP_PUBLIC_URL` con `https`.
+- **Un `kronmcp.toml` que nadie lee** concede lo que escribiera quien lo redactó, también si fue un agente. KronMCP solo asegura que lo peligroso siga bloqueado y que un cambio del servidor no se cuele.
 - El registro de llamadas incluye quién usó qué herramienta y cuándo: también es un dato personal.

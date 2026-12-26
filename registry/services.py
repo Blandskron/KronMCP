@@ -9,14 +9,21 @@ from collections.abc import Callable, Iterable
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from access.models import User
-from access.services import manager_of
+from access.services import Author, manager_of
 from audit.services import record
 from core.cipher import CannotOpen
 from core.errors import KronError
 from core.net import address
 from core.secret import Secret
-from registry.models import SLUG_LENGTH, URL_LENGTH, McpServer, Revision, ServerTool, State
+from registry.models import (
+    SLUG_LENGTH,
+    URL_LENGTH,
+    Grant,
+    McpServer,
+    Revision,
+    ServerTool,
+    State,
+)
 from tenancy.models import Organization
 from tools.model import SLUG, Definition, Difference, Effect, differences
 from tools.server import Credential, Discovery, Server
@@ -56,6 +63,11 @@ def _seal(server: McpServer, credential: Credential | None) -> None:
     seal(server, "credential", Secret(json.dumps(parts)))
 
 
+def reach(server: McpServer) -> Server:
+    """Cómo llegar a él, con su credencial abierta."""
+    return Server(server.slug, server.url, _open(server), server.protocol or None)
+
+
 def _open(server: McpServer) -> Credential | None:
     if not server.credential:
         return None
@@ -69,7 +81,7 @@ def _open(server: McpServer) -> Credential | None:
 
 
 def create_server(
-    organization: Organization, slug: str, url: str, credential: Credential | None, by: User
+    organization: Organization, slug: str, url: str, credential: Credential | None, by: Author
 ) -> McpServer:
     """No se conecta: entra sin herramientas, y ninguna se usa hasta aceptarla."""
     actor = manager_of(by, organization.id)
@@ -111,7 +123,7 @@ def _locked(server: McpServer) -> McpServer:
 
 
 @transaction.atomic
-def replace_credential(server: McpServer, credential: Credential | None, by: User) -> None:
+def replace_credential(server: McpServer, credential: Credential | None, by: Author) -> None:
     actor = manager_of(by, server.organization_id)
     current = _locked(server)
     _seal(current, credential)
@@ -127,11 +139,12 @@ def replace_credential(server: McpServer, credential: Credential | None, by: Use
 
 
 @transaction.atomic
-def remove_server(server: McpServer, by: User) -> None:
-    """Con su credencial, sus herramientas y sus revisiones. En la auditoría queda su rastro."""
+def remove_server(server: McpServer, by: Author) -> None:
+    """Con su credencial, sus herramientas, sus revisiones y sus permisos. Queda la auditoría."""
     actor = manager_of(by, server.organization_id)
     current = _locked(server)
     tools = ServerTool.objects.in_organization(server.organization).filter(server=current)
+    Grant.objects.in_organization(server.organization).filter(tool__server=current).delete()
     tools.update(accepted=None)
     Revision.objects.in_organization(server.organization).filter(tool__server=current).delete()
     tools.delete()
@@ -139,7 +152,7 @@ def remove_server(server: McpServer, by: User) -> None:
     record("server.removed", actor, target=str(server.pk), organization=server.organization_id)
 
 
-def check_server(server: McpServer, by: User, discover: Discover) -> Discovery:
+def check_server(server: McpServer, by: Author, discover: Discover) -> Discovery:
     """Apunta lo que ofrece hoy. Lo aceptado no cambia, ofrezca lo que ofrezca.
 
     Si no contesta, no se toca nada. Lo que se rechaza se devuelve, pero no se guarda.
@@ -183,7 +196,7 @@ def check_server(server: McpServer, by: User, discover: Discover) -> Discovery:
 
 
 @transaction.atomic
-def accept_tool(tool: ServerTool, seen: str, effects: Iterable[Effect], by: User) -> Revision:
+def accept_tool(tool: ServerTool, seen: str, effects: Iterable[Effect], by: Author) -> Revision:
     """``seen`` es la huella de lo que la persona leyó: si ya no es lo que hay, no vale."""
     actor = manager_of(by, tool.organization_id)
     classified = sorted({Effect(effect).value for effect in effects})

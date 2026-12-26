@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "audit",
     "console",
     "installation",
+    "manifest",
     "registry",
     "tenancy",
     "vault",
