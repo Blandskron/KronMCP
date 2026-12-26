@@ -89,7 +89,7 @@ def test_a_full_file_is_read() -> None:
         ('version = 1\nproject = "A b"', "project: no es válido"),
         ('version = 1\nproject = "a"\nservidores = 1', "Admite: version, project, servers"),
         ('version = 1\nproject = "a"\n[servers.A_b]\nmcp = "x"', "servers: no es válido"),
-        ('version = 1\nproject = "a"\n[servers.x]', "servers.x: falta mcp"),
+        ('version = 1\nproject = "a"\n[servers.x]', "«mcp» o «api»"),
         (file(url="ftp://x"), "servers.demo.mcp: "),
         (file(tool(ECHO, "leer")), "Admite: read, write"),
         (file(tool(ECHO).replace("effects", "efectos")), "tools.echo: "),
@@ -172,8 +172,8 @@ def run(
     credential: Credential | None = None,
 ) -> Report:
     manifest = parse(text)
-    credentials = {server.slug: credential for server in manifest.servers}
-    return apply(manifest, credentials, remote, dry_run=dry_run)
+    servers = {s.slug: Server(s.slug, s.url, credential) for s in manifest.servers}
+    return apply(manifest, servers, remote, dry_run=dry_run)
 
 
 def did(report: Report) -> list[tuple[str, str]]:

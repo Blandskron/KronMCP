@@ -39,6 +39,7 @@ EXTERNAL: dict[str, set[str]] = {
     "tools": {"jsonschema_rs"},
     "engine": {"agnara"},
     "upstream": {"httpx2", "mcp", "mcp_types"},
+    "connectors": {"httpx2"},
     "gateway": {"mcp", "mcp_types", "starlette"},
     "audit": {"django"},
     "tenancy": {"django"},

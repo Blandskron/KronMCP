@@ -4,7 +4,7 @@ Para quien cambia KronMCP: qué hay y cómo encaja. Lo que aún no existe lleva 
 
 ## Estado
 
-**Hoy se integra un servidor MCP por HTTP de principio a fin.** Un `kronmcp.toml` dice qué servidor, qué herramientas y qué cliente; `kronmcp apply` lo deja en la base, y el gateway lo sirve. No hay consola para verlo ni otros orígenes. Lo que falta está en el [roadmap](../ROADMAP.md).
+**Hoy se integra un servidor MCP por HTTP, o una API con OpenAPI, de principio a fin.** Un `kronmcp.toml` dice qué servidor, qué herramientas y qué cliente; `kronmcp apply` lo deja en la base, y el gateway lo sirve. No hay consola para verlo. Lo que falta está en el [roadmap](../ROADMAP.md).
 
 ## Vista general
 
@@ -18,6 +18,7 @@ flowchart LR
             engine["engine<br/>permiso · aprobación · validación · plazo"]
             agnara["Agnara"]
             upstream["upstream<br/>cliente MCP"]
+            connectors["connectors<br/>API con OpenAPI"]
             net["core.net<br/>salida protegida"]
         end
         subgraph control["Plano de control"]
@@ -27,8 +28,9 @@ flowchart LR
         db[("SQLite o<br/>PostgreSQL")]
     end
     runner["runner aislado · E4<br/>STDIO y código"]
-    remote["Servidores MCP remotos"]
+    remote["Servidores MCP remotos y API"]
     client -->|"HTTPS + clave"| gateway --> engine --> agnara --> upstream --> net --> remote
+    agnara --> connectors --> net
     engine -.-> runner
     admin --> console --> registry --> db
     registry -->|"lo concedido a la clave"| engine
@@ -79,7 +81,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |
 | `gateway` | Servidor MCP que ven los clientes. Puro | `core`, `tools`, `engine` |
-| `connectors` | API y servicios como herramientas: OpenAPI (E1) y el resto (E4). Puro | `core`, `tools` |
+| `connectors` | API y servicios como herramientas: OpenAPI hoy; el resto, en E4. Puro | `core`, `tools` |
 | `runner` | Hablar con el proceso aislado que ejecuta STDIO y código (E4). Puro | `core`, `tools` |
 | `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
@@ -91,7 +93,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `console` | Páginas de alta y de entrada. Las demás pantallas (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `registry`, `manifest`, `installation`, `console` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `connectors`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `registry`, `manifest`, `installation`, `console` y `config`; los demás tienen ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -99,11 +101,11 @@ Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` i
 
 | Contrato | Dónde | Quién lo cumple |
 |---|---|---|
-| `Invoke`: publicación y argumentos → resultado | [engine](../engine/engine.py) | `upstream` hoy; `connectors` en E1; `runner` en E4 |
+| `Invoke`: publicación y argumentos → resultado | [engine](../engine/engine.py) | `upstream` y `connectors`; `runner` en E4 |
 | `Authenticate`: clave → identidad con sus herramientas | [gateway](../gateway/app.py) | `access`; KronIAM en E3 |
 | `Guard`: destino → IP permitida | [core.net](../core/net.py) | Toda salida, sin excepción |
 | `Publication`: lo que una persona aceptó | [tools](../tools/model.py) | `registry` guarda ya lo aceptado; [publicarlo y concederlo](../registry/publishing.py), también |
-| `Discover`: servidor → lo que ofrece | [registry](../registry/services.py) | [config](../config/discovery.py), con `upstream` |
+| `Discover`: servidor → lo que ofrece | [registry](../registry/services.py) | [config](../config/discovery.py), con `upstream` o `connectors` |
 
 Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el contrato está mal.
 

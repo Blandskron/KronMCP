@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import Any
 
 from core.errors import UnsafeDefinition
+from tools.operation import Operation
 from tools.schema import Schema, canonical, nodes
 
 MAX_TEXT = 8 * 1024
@@ -61,6 +62,8 @@ class Definition:
     description: str | None
     input: Schema
     output: Schema | None
+    # La petición, si es de una API. Un servidor MCP recibe el nombre y los argumentos.
+    operation: Operation | None = None
 
     @classmethod
     def accept(
@@ -71,6 +74,7 @@ class Definition:
         title: str | None = None,
         description: str | None = None,
         output_schema: object = None,
+        operation: Operation | None = None,
     ) -> Definition:
         if not UPSTREAM_NAME.fullmatch(name):
             raise UnsafeDefinition("El nombre tiene caracteres que MCP no recomienda.")
@@ -83,6 +87,7 @@ class Definition:
             description=description,
             input=Schema.accept(input_schema),
             output=None if output_schema is None else Schema.accept(output_schema),
+            operation=operation,
         )
         if found.input.document.get("type") != "object":
             raise UnsafeDefinition("El esquema de entrada debe ser de tipo «object».")
@@ -94,26 +99,29 @@ class Definition:
 
     @property
     def fingerprint(self) -> str:
-        """Cambia si cambia cualquier cosa que vea un modelo."""
+        """Cambia si cambia cualquier cosa que vea un modelo, o la petición que se hará."""
         return fingerprint(self.text)
 
     @property
     def text(self) -> str:
         """Lo que se guarda. Dos definiciones son la misma si su texto lo es."""
-        parts = [self.name, self.title, self.description, self.input.text]
+        parts: list[Any] = [self.name, self.title, self.description, self.input.text]
         parts.append(self.output.text if self.output else None)
+        if self.operation:
+            parts.append(self.operation.parts)
         return canonical(parts)
 
     @classmethod
     def load(cls, text: str) -> Definition:
         """Al revés que ``text``. Se comprueba otra vez: la base también se puede alterar."""
-        name, title, description, input_text, output_text = json.loads(text)
+        name, title, description, input_text, output_text, *rest = json.loads(text)
         return cls.accept(
             name,
             json.loads(input_text),
             title=title,
             description=description,
             output_schema=None if output_text is None else json.loads(output_text),
+            operation=Operation.load(rest[0]) if rest else None,
         )
 
 
@@ -193,6 +201,7 @@ def _flat(item: Definition) -> dict[str, str]:
         "description": item.description,
         "input": item.input.document,
         "output": item.output.document if item.output else None,
+        "operation": item.operation.parts if item.operation else None,
     }
     return dict(_leaves("", {name: part for name, part in parts.items() if part is not None}))
 

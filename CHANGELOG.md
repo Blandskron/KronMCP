@@ -4,6 +4,7 @@ Versiones `MAYOR.MENOR.PARCHE`. Hasta la 1.0, una versión menor puede romper el
 
 ## Sin publicar
 
+- Una API con OpenAPI 3.0 o 3.1 en JSON se declara en `kronmcp.toml` con `api` y `openapi`: cada operación que elijas es una herramienta. `plan --json` dice también su método, su ruta y si el nombre cabe.
 - Cada petición a un servidor lleva un identificador que no se repite. Antes todas las llamadas llevaban el mismo, y un servidor que lo use para no repetir operaciones, como KronFlow, devolvía el resultado de otra.
 - `kronmcp.toml`: describe servidores, herramientas aceptadas y clientes de un proyecto. `kronmcp plan` enseña qué cambiaría, `apply` lo hace, `client-key` da la clave de un cliente y `schema` escribe su formato.
 - Publicar una herramienta aceptada y concederla a una clave: el gateway ya la sirve, y retirar el permiso se nota en la petición siguiente.

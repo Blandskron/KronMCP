@@ -1,4 +1,4 @@
-"""Un servidor MCP ajeno: cómo se llega a él y qué contestó al preguntarle."""
+"""Un servidor ajeno, MCP o una API: cómo se llega a él y qué contestó al preguntarle."""
 
 import re
 from dataclasses import dataclass
@@ -30,12 +30,22 @@ class Credential:
 
 
 @dataclass(frozen=True)
+class Document:
+    """El OpenAPI de una API: su texto, si vino de un archivo, o de dónde leerlo."""
+
+    url: str = ""
+    text: str = ""
+
+
+@dataclass(frozen=True)
 class Server:
     slug: str
     url: str
     credential: Credential | None = None
     # La versión que se acordó al descubrirlo. Sin ella se pregunta en cada conexión.
     protocol: str | None = None
+    # Solo en una API, y solo para preguntarle qué ofrece.
+    openapi: Document | None = None
 
 
 @dataclass(frozen=True)

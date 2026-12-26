@@ -9,7 +9,7 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | Quien instala | Total: tiene la clave maestra y la base de datos |
 | Quien administra una organización | Dentro de su organización. No elige la red de la instalación |
 | Cliente con clave | Solo lo que tenga concedido |
-| **Servidor MCP registrado** | **Ninguna.** Descripciones, anotaciones, esquemas, errores y resultados son datos hostiles |
+| **Servidor MCP o API registrados** | **Ninguna.** Descripciones, anotaciones, esquemas, errores y resultados son datos hostiles |
 | Modelo | Ninguna. Que pida algo no lo autoriza |
 
 ## Amenazas
@@ -38,6 +38,7 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | A-20 | Un nombre suplanta a otra herramienta | Prefijo del servidor sin ambigüedad; los nombres repetidos se rechazan | Hecho: [herramientas](../tests/test_tools.py) |
 | A-21 | Un administrador niega lo que hizo | Auditoría de cada cambio, que KronMCP no puede alterar; exportable y con integridad verificable | Hecho el registro: [auditoría](../tests/test_audit.py). Lo demás, en T5-06 |
 | A-22 | Un extraño se hace con una instancia recién instalada | Código de un solo uso que solo ve quien controla el servidor; nace un administrador aunque lo pidan muchos a la vez | Hecho: [primer administrador](../tests/test_setup.py) |
+| A-23 | Un argumento o un documento OpenAPI lleva la llamada a otro sitio | El destino lo escribe quien instala; método y ruta se aceptan con la herramienta; un dato no puede cambiar de ruta ni escribir cabeceras; la credencial solo va a la dirección declarada | Hecho: [API](../tests/test_openapi.py). Una ruta que la API no documenta no se conoce |
 
 ### Fallos ajenos que las justifican
 

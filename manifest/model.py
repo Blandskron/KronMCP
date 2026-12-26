@@ -17,11 +17,12 @@ from core.net import address
 from core.secret import Secret
 from tools.model import Effect, namespaced
 from tools.schema import Checker, InvalidValue, Schema, canonical
-from tools.server import Credential
+from tools.server import Credential, Document, Server
 
 SCHEMA: dict[str, Any] = json.loads(files("manifest").joinpath("schema.json").read_text("utf-8"))
 _CHECKER = Checker(Schema.accept(SCHEMA))
 MAX_SECRET = 8 * 1024
+MAX_DOCUMENT = 8 * 1024 * 1024
 
 
 class InvalidManifest(KronError):
@@ -54,6 +55,8 @@ class ToolEntry:
 class ServerEntry:
     slug: str
     url: str
+    # Solo en una API: dirección o archivo.
+    openapi: str | None
     credential: SecretSource | None
     tools: tuple[ToolEntry, ...]
 
@@ -100,15 +103,33 @@ def _credential(where: str, data: Mapping[str, str], problems: list[str]) -> Sec
     return SecretSource(data.get("header"), data.get("file"), data.get("env"))
 
 
+def _is_address(text: str) -> bool:
+    return text.lower().startswith(("http://", "https://"))
+
+
+def _address(where: str, text: str, problems: list[str]) -> str:
+    try:
+        url = address(text)
+    except KronError as error:
+        problems.append(f"{where}: {error}")
+        return ""
+    if "?" in url or "#" in url:
+        problems.append(f"{where}: no admite «?» ni «#». Una clave va en credential.")
+    return url
+
+
 def _server(slug: str, data: Mapping[str, Any], problems: list[str]) -> ServerEntry:
     where = f"servers.{slug}"
-    url = ""
-    try:
-        url = address(data["mcp"])
-    except KronError as error:
-        problems.append(f"{where}.mcp: {error}")
-    if "?" in url or "#" in url:
-        problems.append(f"{where}.mcp: no admite «?» ni «#». Una clave va en credential.")
+    url, openapi = "", data.get("openapi")
+    if ("mcp" in data) == ("api" in data):
+        problems.append(f"{where}: hace falta «mcp» o «api», uno de los dos.")
+    elif ("api" in data) != (openapi is not None):
+        problems.append(f"{where}: «api» y «openapi» van juntos.")
+    else:
+        kind = "mcp" if "mcp" in data else "api"
+        url = _address(f"{where}.{kind}", data[kind], problems)
+    if openapi is not None and _is_address(openapi):
+        openapi = _address(f"{where}.openapi", openapi, problems)
     credential = data.get("credential")
     tools = []
     for name, entry in data.get("tools", {}).items():
@@ -123,6 +144,7 @@ def _server(slug: str, data: Mapping[str, Any], problems: list[str]) -> ServerEn
     return ServerEntry(
         slug,
         url,
+        openapi,
         None if credential is None else _credential(f"{where}.credential", credential, problems),
         tuple(tools),
     )
@@ -186,3 +208,22 @@ def read_credential(
         return Credential(source.header, secret) if source.header else Credential.bearer(secret)
     except InvalidCredential as error:
         raise InvalidManifest([f"{where}: {error}"]) from None
+
+
+def read_server(server: ServerEntry, folder: Path, environment: Mapping[str, str]) -> Server:
+    """Con lo que el archivo solo cita: su secreto y su OpenAPI."""
+    credential = read_credential(server, folder, environment)
+    document = None
+    if server.openapi is not None and _is_address(server.openapi):
+        document = Document(url=server.openapi)
+    elif server.openapi is not None:
+        where = f"servers.{server.slug}.openapi"
+        try:
+            with (folder / server.openapi).open(encoding="utf-8-sig") as file:
+                text = file.read(MAX_DOCUMENT + 1)
+        except OSError, UnicodeDecodeError, ValueError:
+            raise InvalidManifest([f"{where}: no se puede leer ese archivo."]) from None
+        if not text or len(text) > MAX_DOCUMENT:
+            raise InvalidManifest([f"{where}: ese archivo está vacío o es enorme."])
+        document = Document(text=text)
+    return Server(server.slug, server.url, credential, openapi=document)

@@ -18,14 +18,24 @@
       "type": "object",
       "propertyNames": { "maxLength": 30, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
       "additionalProperties": {
-        "description": "Un servidor MCP por HTTP.",
+        "description": "Un servidor MCP por HTTP, con «mcp», o una API, con «api» y «openapi».",
         "type": "object",
-        "required": ["mcp"],
         "additionalProperties": false,
         "properties": {
           "mcp": {
             "description": "Dirección de Streamable HTTP, sin claves: «http://servidor:puerto/mcp».",
             "type": "string",
+            "maxLength": 2000
+          },
+          "api": {
+            "description": "Dirección de la API, sin claves, a la que se añade cada ruta: «http://servidor:puerto». Los servidores que diga su OpenAPI no cuentan.",
+            "type": "string",
+            "maxLength": 2000
+          },
+          "openapi": {
+            "description": "Su OpenAPI 3.0 o 3.1 en JSON: una dirección, o un archivo relativo a la carpeta de kronmcp.toml.",
+            "type": "string",
+            "minLength": 1,
             "maxLength": 2000
           },
           "credential": {
@@ -52,7 +62,7 @@
             }
           },
           "tools": {
-            "description": "Herramientas aceptadas, con el nombre que les da su servidor. Lo que no está aquí no se publica.",
+            "description": "Herramientas u operaciones aceptadas, con el nombre que les da su servidor. Lo que no está aquí no se publica.",
             "type": "object",
             "propertyNames": { "pattern": "^[A-Za-z0-9_.-]{1,128}$" },
             "additionalProperties": {

@@ -2,11 +2,11 @@
 
 **La meta:** alguien necesita un MCP para su proyecto. Descarga la imagen, le dice a su agente «intégralo» y el agente lo deja funcionando con solo el [manual](docs/manual.md). La persona revisa un archivo y decide qué se puede usar.
 
-**Hoy se puede** si el proyecto tiene, o se le escribe, un servidor MCP por HTTP, y construyendo la imagen. Falta leer API, ayudar a diagnosticar, probarlo con agentes y publicarla: la [E1](#e1-un-archivo-un-mcp).
+**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen. Falta escribir el archivo por ti, ayudar a diagnosticar, probarlo con agentes y publicarla: la [E1](#e1-un-archivo-un-mcp).
 
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
-| [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 56 |
+| [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 48 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 61 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
@@ -25,10 +25,10 @@ Salen de mirar el código de tres proyectos reales el 26 de diciembre de 2026. S
 | Proyecto | Qué tiene | Qué falta aquí |
 |---|---|---|
 | **KronFlow** | Un servidor MCP en `/api/v1/mcp`, con una clave propia (`X-KronFlow-Key`) | Probarlo con un KronFlow en marcha (T2-15). Es el piloto de la 0.1 |
-| **KronLearn** | Ningún MCP. Diez servicios con OpenAPI, que varios desactivan en producción, y una sesión por persona | Leer OpenAPI, también desde un archivo (T3-02), y credenciales por persona (T2-07) |
+| **KronLearn** | Ningún MCP. Diez servicios con OpenAPI, que varios desactivan en producción, y una sesión por persona | Credenciales por persona (T2-07). Lo que se llama con su clave interna ya funciona |
 | **KronDocs** | Un servidor MCP de solo lectura que exige el token de cada persona, emitido por KronIAM | Credenciales por persona (T2-06 y T2-07) |
 
-El cliente de KronMCP ya descubre y llama a los servidores de KronFlow y KronDocs. Se probó con su código de protocolo real y la entrada simulada; en KronFlow, también con sus herramientas sobre PostgreSQL: **todavía no es una integración.**
+El cliente de KronMCP ya descubre y llama a los servidores de KronFlow y KronDocs. Se probó con su código de protocolo real y la entrada simulada; en KronFlow, también con sus herramientas sobre PostgreSQL: **todavía no es una integración.** De KronLearn se leyó el OpenAPI de diez servicios, y se llamó al de evaluación en marcha, con una base vacía.
 
 ## Hecho
 
@@ -46,6 +46,7 @@ El núcleo, probado de extremo a extremo: salida de red protegida, modelo de her
 | T1-08 | Publicar y conceder, desde código, y servirlo en el gateway | [publicaciones](tests/test_publishing.py) |
 | T1-16 | Archivo `kronmcp.toml`, con `plan`, `apply`, `client-key` y su [esquema](manifest/schema.json) | [archivo](tests/test_manifest.py) |
 | T1-21 | Identificador propio por petición: ningún servidor confunde una llamada con otra | [extremo a extremo](tests/test_end_to_end.py) |
+| T3-02 | API con OpenAPI 3.0 o 3.1 como herramientas, desde una dirección o un archivo | [API](tests/test_openapi.py) |
 
 ## E1. Un archivo, un MCP
 
@@ -54,7 +55,6 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
 | T1-09 | Límites y rendimiento del gateway | P0 | T1-08 | Límites de concurrencia y frecuencia por clave. Hoy cada petición lee sus permisos y compila sus herramientas, unos 60 ms si tiene 100: se mide con carga y, si pesa, se guarda sin que una revocación tarde más en notarse | 8 |
-| T3-02 | API a MCP desde OpenAPI | P0 | T1-16 | Desde una dirección o un archivo. Se eligen operaciones una a una, ninguna por defecto; los argumentos no alteran servidor ni ruta | 8 |
 | T1-17 | `kronmcp init` | P0 | T3-02 | Con la dirección de un MCP o un OpenAPI escribe un `kronmcp.toml` con todo sin conceder y dice qué debe decidir una persona. No ejecuta ninguna herramienta | 5 |
 | T1-18 | `kronmcp doctor` | P0 | T1-16 | Recorre la integración como un cliente real y, por cada fallo, da un código estable, la causa y la orden siguiente. También en JSON, para agentes | 5 |
 | T1-12 | Imagen completa y Compose | P0 | T1-09, T1-16 | Un servicio que se pega en el `compose.yaml` de cualquier proyecto, sin root, en solo lectura y con sonda. Con la imagen descargada, del archivo a listar herramientas en menos de un minuto, medido en CI | 3 |

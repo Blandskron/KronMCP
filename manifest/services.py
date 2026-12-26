@@ -31,7 +31,7 @@ from registry.services import (
     replace_credential,
 )
 from tenancy.services import create_organization, create_project
-from tools.model import Definition, fingerprint
+from tools.model import Definition, Effect, fingerprint
 from tools.server import Credential, Discovery, Rejected, Server
 
 _AT_ONCE = 8
@@ -68,14 +68,12 @@ class Report:
 type Asked = Discovery | KronError
 
 
-def _ask(
-    manifest: Manifest, credentials: Mapping[str, Credential | None], discover: Discover
-) -> dict[str, Asked]:
+def _ask(manifest: Manifest, servers: Mapping[str, Server], discover: Discover) -> dict[str, Asked]:
     """Fuera de la transacción: un servidor lento no puede retener la base."""
 
     def ask(server: ServerEntry) -> Asked:
         try:
-            return discover(Server(server.slug, server.url, credentials[server.slug]))
+            return discover(servers[server.slug])
         except KronError as error:
             return error
 
@@ -116,14 +114,14 @@ class _Work:
 
     # --- Servidores
 
-    def servers(self, wanted: Manifest, credentials: Mapping[str, Credential | None]) -> None:
+    def servers(self, wanted: Manifest, servers: Mapping[str, Server]) -> None:
         rows = McpServer.objects.in_organization(self.organization).order_by("slug")
         existing = {row.slug: row for row in rows}
         for slug in existing.keys() - {entry.slug for entry in wanted.servers}:
             remove_server(existing[slug], SERVER)
             self.change("server.remove", slug)
         for entry in wanted.servers:
-            self._server(entry, existing.get(entry.slug), credentials[entry.slug])
+            self._server(entry, existing.get(entry.slug), servers[entry.slug].credential)
 
     def _server(
         self, entry: ServerEntry, row: McpServer | None, credential: Credential | None
@@ -185,7 +183,13 @@ class _Work:
             )
         else:
             accept_tool(tool, entry.fingerprint, entry.effects, SERVER)
-            self.change("tool.accept", where, ", ".join(sorted(entry.effects)))
+            effects = ", ".join(sorted(entry.effects))
+            operation = Definition.load(tool.offered).operation
+            self.change("tool.accept", where, f"{effects}  {operation or ''}".rstrip())
+            if operation and operation.method != "GET" and entry.effects == {Effect.READ}:
+                self.report.notices.append(
+                    f"{where}: usa {operation.method} y se acepta como solo lectura. Compruébalo."
+                )
 
     def publish(self, wanted: Manifest) -> None:
         names = {(s.slug, t.name): t for s in wanted.servers for t in s.tools}
@@ -270,13 +274,13 @@ def _is_accepted(tool: ServerTool, entry: ToolEntry) -> bool:
 
 def apply(
     manifest: Manifest,
-    credentials: Mapping[str, Credential | None],
+    servers: Mapping[str, Server],
     discover: Discover,
     *,
     dry_run: bool = False,
 ) -> Report:
     """Todo o nada. Que un servidor no conteste solo impide aceptar algo suyo, no retirarlo."""
-    asked = _ask(manifest, credentials, discover)
+    asked = _ask(manifest, servers, discover)
     report = Report()
     try:
         with transaction.atomic():
@@ -285,7 +289,7 @@ def apply(
                 managed = _create(manifest.project)
                 report.changes.append(Change("project.create", manifest.project))
             work = _Work(managed, asked, report)
-            work.servers(manifest, credentials)
+            work.servers(manifest, servers)
             work.accept(manifest)
             work.publish(manifest)
             work.clients(manifest)
