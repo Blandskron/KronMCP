@@ -1,13 +1,15 @@
 # Reglas para agentes y colaboradores
 
-**Estado:** [E0](ROADMAP.md#e0-cimientos), cerrada. En marcha [E1](ROADMAP.md#e1-mvp): hay núcleo, organizaciones, cuentas, claves de API y servidores revisados; ni publicaciones, ni pantallas de administración. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+**¿Vienes a integrar KronMCP en otro proyecto?** Lee el [manual](docs/manual.md); esto es para cambiar KronMCP.
+
+**Estado:** en marcha la [E1](ROADMAP.md#e1-un-archivo-un-mcp). Hay núcleo, organizaciones, cuentas, claves de API, servidores revisados, herramientas publicadas y concedidas, y `kronmcp.toml` para prepararlo todo; ni OpenAPI, ni consola. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
 
 ## Trabajo
 
 1. Una tarea del [roadmap](ROADMAP.md) por vez, con sus dependencias hechas. Termina cuando cumple su criterio y los [quality gates](ROADMAP.md#quality-gates), no cuando compila.
 2. Para apartarte de una decisión, cámbiala en [decisiones](docs/decisiones.md) con el motivo, en el mismo cambio.
 3. No llames implementado, validado o seguro a algo sin código o prueba enlazados. Un servidor simulado no es una integración real: dilo.
-4. **No supongas que Agnara hace algo.** Compruébalo en la versión instalada. Si falta, apúntalo en [investigación](docs/investigacion.md#lo-que-falta-en-agnara); no copies su código ni toques su repositorio.
+4. **No supongas que Agnara hace algo.** Compruébalo en la versión instalada. Si falta, apúntalo en [decisiones](docs/decisiones.md#lo-que-falta-en-agnara); no copies su código ni toques su repositorio.
 5. Ramas y commits, según [CONTRIBUTING](CONTRIBUTING.md). Nadie sube directamente a `main` ni a `develop`.
 6. No publiques imágenes ni versiones, ni cambies otros repositorios, sin autorización del propietario.
 7. MCP cambia: comprueba cada detalle en la especificación oficial, no de memoria, y anota su versión.
@@ -32,7 +34,7 @@
 **Seguridad**
 
 - Todo lo que venga de un servidor ajeno es un dato hostil: nombre, descripción, anotaciones, esquema, error y resultado.
-- La clasificación y el permiso los decide una persona. Ni un modelo ni un servidor los conceden.
+- La clasificación y el permiso los decide una persona. Ni un modelo ni un servidor los conceden. El archivo con el que alguien instala KronMCP cuenta como su decisión, con los límites de [ADR-22](docs/decisiones.md#adr-22-la-integración-se-describe-en-un-archivo).
 - El permiso se comprueba al listar **y** al llamar.
 - Toda salida de red pasa por `core.net`. La credencial de un cliente nunca se reenvía.
 - Nada se reintenta si pudo ejecutarse.
@@ -40,6 +42,8 @@
 - El código ajeno no corre en el proceso de KronMCP, tampoco como subproceso.
 - Ningún secreto, argumento ni resultado aparece en registros, trazas, errores o pruebas. Única excepción: el código de instalación ([ADR-20](docs/decisiones.md#adr-20-el-primer-administrador-se-crea-con-un-código-del-registro)).
 - Ninguna regla de seguridad usa `assert`. Sin usuarios, claves ni secretos por defecto.
+- Ante la duda, se deniega. Un filtro de texto es una capa más, nunca el permiso.
+- Criptografía y protocolos, con bibliotecas establecidas.
 
 **Dependencias y CI**
 
@@ -65,7 +69,7 @@ uv run python deploy/check_image.py kronmcp:0.0.0    # vulnerabilidades, secreto
 - **Un módulo nuevo** se añade en `pyproject.toml` y en `.dockerignore`; sus reglas ya están en [tests/architecture.py](tests/architecture.py) y en la tabla de la [arquitectura](docs/arquitectura.md#módulos), que deben coincidir. **Un paquete externo**, en `EXTERNAL`, solo para el módulo que lo usa.
 - **Una migración:** `python -m django makemigrations`, con `DJANGO_SETTINGS_MODULE=kronmcp_test_settings` y `tests` en `PYTHONPATH`.
 - **Los servidores de prueba** son de verdad, con uvicorn en un puerto libre ([tests/samples.py](tests/samples.py)). El servidor ajeno simulado es `Fake`, en [tests/test_end_to_end.py](tests/test_end_to_end.py).
-- **Los documentos se prueban:** enlaces, tareas citadas y suma de puntos del roadmap.
+- **Los documentos se prueban:** enlaces, tareas citadas, variables de configuración y suma de puntos del roadmap. Las órdenes del [manual](docs/manual.md), a mano: si cambias una, ejecútala.
 
 ## Estilo
 

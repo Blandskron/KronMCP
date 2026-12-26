@@ -21,6 +21,7 @@ ALLOWED: dict[str, set[str]] = {
     "tenancy": {"core", "audit"},
     "access": {"core", "audit", "tenancy"},
     "registry": {"core", "tools", "audit", "vault", "tenancy", "access"},
+    "manifest": set(DOMAIN),
     "installation": {*DOMAIN, "vault"},
     "console": {*DOMAIN, "installation"},
     "api": {*DOMAIN, "installation"},
@@ -45,6 +46,7 @@ EXTERNAL: dict[str, set[str]] = {
     "console": {"django"},
     "vault": {"django"},
     "installation": {"django"},
+    "manifest": {"django"},
     "registry": {"django"},
     "config": {"anyio", "django", "starlette", "uvicorn"},
 }

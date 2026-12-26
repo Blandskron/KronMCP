@@ -1,7 +1,8 @@
 """Cliente oficial → KronMCP → servidor MCP, con HTTP de verdad y en las dos eras del protocolo."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -12,7 +13,16 @@ from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server as SdkServer
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp_types import CallToolResult, ListToolsResult, TextContent, Tool
+from mcp.shared.message import SessionMessage
+from mcp_types import (
+    CallToolResult,
+    JSONRPCNotification,
+    JSONRPCRequest,
+    JSONRPCResponse,
+    ListToolsResult,
+    TextContent,
+    Tool,
+)
 from samples import TEXT, serve
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -30,10 +40,11 @@ from core.errors import (
 from core.net import Guard
 from core.secret import Secret
 from engine.engine import Engine, Identity
-from gateway.app import build
+from gateway.app import Access, build
 from tools.model import Effect, Publication, Result, namespaced
 from tools.server import Credential, Discovery, Server
 from upstream.client import Upstream
+from upstream.ids import unique_ids
 
 UPSTREAM_KEY = "clave-del-servidor"
 KEYS = {
@@ -117,10 +128,10 @@ def running() -> Iterator[Setup]:
         ]
         state = Setup(fake, server, upstream, found, "", Engine(published, invoke))
 
-        async def authenticate(key: str) -> Identity | None:
-            return KEYS.get(key)
+        async def authenticate(key: str) -> Access | None:
+            return Access(KEYS[key], state.engine) if key in KEYS else None
 
-        gateway = build(lambda: state.engine, authenticate, hosts=["127.0.0.1:*"])
+        gateway = build(authenticate, hosts=["127.0.0.1:*"])
         with serve(gateway) as address:
             state.url = f"http://{address}/mcp"
             yield state
@@ -318,6 +329,99 @@ def test_a_redirected_call_may_have_run_and_is_not_followed() -> None:
             anyio.run(upstream.discover, server)
 
     assert received == ["/mcp", "/mcp"]
+
+
+@pytest.mark.parametrize("protocol", [None, "2025-11-25", "2026-07-28"])
+def test_no_request_repeats_the_id_of_another(protocol: str | None) -> None:
+    """Un servidor puede usarlo para no repetir operaciones, como KronFlow."""
+    fake, ids, done = Fake(), [], {}
+
+    async def deduplicate(request: Request) -> Response:
+        # Como KronFlow: con un ``id`` ya visto, da la respuesta de entonces.
+        sent = json.loads(await request.body() or "{}")
+        if "id" in sent:
+            ids.append(sent["id"])
+        if sent.get("method") != "tools/call":
+            return await forward(request)
+        if sent["id"] not in done:
+            done[sent["id"]] = await forward(request)
+        return done[sent["id"]]
+
+    async def forward(request: Request) -> Response:
+        async with httpx2.AsyncClient() as http:
+            answer = await http.request(
+                request.method,
+                f"http://{fake.host}/mcp",
+                content=await request.body(),
+                headers={k: v for k, v in request.headers.items() if k != "host"},
+            )
+        return Response(
+            answer.content, answer.status_code, media_type=answer.headers.get("content-type")
+        )
+
+    app = Starlette(routes=[Route("/mcp", deduplicate, methods=["GET", "POST", "DELETE"])])
+    with serve(fake.app()) as fake.host, serve(app) as host:
+        upstream = Upstream(Guard(private=frozenset({host})), timeout=5)
+        server = Server("demo", f"http://{host}/mcp", protocol=protocol)
+
+        async def together() -> list[Any]:
+            texts: dict[int, Any] = {}
+
+            async def one(number: int) -> None:
+                result = await upstream.call(server, "echo", {"text": str(number)})
+                texts[number] = result.content[0]["text"]
+
+            async with anyio.create_task_group() as group:
+                for number in range(5):
+                    group.start_soon(one, number)
+            return [texts[number] for number in range(5)]
+
+        assert anyio.run(together) == [f"eco: {number}" for number in range(5)]
+        anyio.run(upstream.discover, server)
+
+    assert len(done) == 5
+    assert len(ids) == len(set(ids)) > 5
+
+
+def test_only_our_ids_change_on_the_way() -> None:
+    """Una cancelación nombra el que salió. Los que pone el servidor se quedan como están."""
+    ours = JSONRPCRequest(jsonrpc="2.0", id=3, method="tools/call")
+    cancel = JSONRPCNotification(
+        jsonrpc="2.0", method="notifications/cancelled", params={"requestId": 3, "reason": "x"}
+    )
+    theirs = JSONRPCRequest(jsonrpc="2.0", id=3, method="ping")
+    answer = JSONRPCResponse(jsonrpc="2.0", id=3, result={})
+
+    async def go() -> None:
+        to_us, incoming = anyio.create_memory_object_stream[SessionMessage | Exception](9)
+        outgoing, sent = anyio.create_memory_object_stream[SessionMessage](9)
+
+        @asynccontextmanager
+        async def transport() -> AsyncIterator[Any]:
+            yield incoming, outgoing
+
+        async with unique_ids(transport()) as (read, write), read, write, to_us, sent:
+            for message in (ours, cancel, answer):
+                await write.send(SessionMessage(message))
+            request, notice, reply = [(await sent.receive()).message for _ in range(3)]
+            assert isinstance(request, JSONRPCRequest)
+            assert isinstance(notice, JSONRPCNotification)
+            assert request.id != 3
+            assert notice.params == {"requestId": request.id, "reason": "x"}
+            assert reply == answer
+
+            failure = ValueError()
+            await to_us.send(SessionMessage(answer.model_copy(update={"id": request.id})))
+            await to_us.send(SessionMessage(theirs))
+            await to_us.send(failure)
+            back = await read.receive()
+            assert isinstance(back, SessionMessage)
+            # El SDK admite como suyo «3» o 3.
+            assert back.message == answer.model_copy(update={"id": "3"})
+            assert await read.receive() == SessionMessage(theirs)
+            assert await read.receive() is failure
+
+    anyio.run(go)
 
 
 @pytest.mark.parametrize(

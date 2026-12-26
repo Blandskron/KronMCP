@@ -4,12 +4,14 @@ from typing import Any
 
 from django.db import models
 
+from access.models import ApiKey
 from core.cipher import Purpose
 from tenancy.models import OrganizationOwned
 from tools.model import Definition, fingerprint
 from vault.fields import SealedField
 
 SLUG_LENGTH = 30
+PUBLIC_LENGTH = 64
 URL_LENGTH = 2000
 
 
@@ -52,9 +54,16 @@ class ServerTool(OrganizationOwned):
     # ``Definition.text``. Vacía si ya no la ofrece o ya no es admisible.
     offered = models.TextField(blank=True)
     accepted = models.ForeignKey("Revision", null=True, on_delete=models.PROTECT, related_name="+")
+    # Con el que la ven los clientes. Nulo si no está publicada.
+    public_name = models.CharField(max_length=PUBLIC_LENGTH, null=True)  # noqa: DJ001
 
     class Meta:
-        constraints = (models.UniqueConstraint(fields=("server", "name"), name="tool_unique_name"),)
+        constraints = (
+            models.UniqueConstraint(fields=("server", "name"), name="tool_unique_name"),
+            models.UniqueConstraint(
+                fields=("organization", "public_name"), name="tool_unique_public_name"
+            ),
+        )
 
     def __str__(self) -> str:
         return self.name
@@ -95,3 +104,18 @@ class Revision(OrganizationOwned):
     @property
     def content(self) -> Definition:
         return Definition.load(self.definition)
+
+
+class Grant(OrganizationOwned):
+    """Una clave puede usar una herramienta. Sin esta fila, para ella no existe."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tool = models.ForeignKey(ServerTool, on_delete=models.PROTECT, related_name="grants")
+    key = models.ForeignKey(ApiKey, on_delete=models.PROTECT, related_name="grants")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (models.UniqueConstraint(fields=("tool", "key"), name="grant_unique"),)
+
+    def __str__(self) -> str:
+        return str(self.id)

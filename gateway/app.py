@@ -5,8 +5,8 @@ por el SDK oficial, a los clientes anteriores que abren con ``initialize``.
 """
 
 import re
-from collections.abc import Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from mcp import MCPError
@@ -52,13 +52,23 @@ def _unavailable(conn: HTTPConnection, error: AuthenticationError) -> Response:
     return PlainTextResponse("no disponible", status_code=503)
 
 
+@dataclass(frozen=True)
+class Access:
+    """Quién llama y el motor con lo suyo. Se leen a la vez: no pueden contradecirse."""
+
+    identity: Identity
+    engine: Engine
+
+
 class Authenticate(Protocol):
-    """De una clave a una identidad. ``None`` si no vale, sin decir por qué.
+    """De una clave a lo que puede usar ahora. ``None`` si no vale, sin decir por qué.
+
+    Se consulta en cada petición: revocar o despublicar surte efecto en la siguiente.
 
     Si no puede saberlo, lanza ``Unavailable``: el cliente no debe descartar una clave buena.
     """
 
-    async def __call__(self, key: str) -> Identity | None: ...
+    async def __call__(self, key: str) -> Access | None: ...
 
 
 class _Verifier:
@@ -68,18 +78,21 @@ class _Verifier:
         self._authenticate = authenticate
 
     async def verify_token(self, token: str) -> AccessToken | None:
-        identity = await self._authenticate(token)
-        if identity is None:
+        access = await self._authenticate(token)
+        if access is None:
             return None
-        return AccessToken(token="", client_id=identity.id, scopes=sorted(identity.tools))
+        return AccessToken(
+            token="", client_id=access.identity.id, scopes=[], claims={"access": access}
+        )
 
 
-def _identity() -> Identity:
+def _access() -> Access:
     token = get_access_token()
-    if token is None:
+    access = (token.claims or {}).get("access") if token else None
+    if not isinstance(access, Access):
         # Sin el control de acceso delante no se atiende nada.
         raise MCPError(code=INTERNAL_ERROR, message="Sin identidad")
-    return Identity(token.client_id, frozenset(token.scopes))
+    return access
 
 
 def _without_headers(node: Any) -> Any:
@@ -120,23 +133,21 @@ def _answer(outcome: Outcome) -> CallToolResult:
 
 
 def build(
-    current: Callable[[], Engine],
     authenticate: Authenticate,
     *,
     hosts: list[str],
     origins: list[str] | None = None,
     path: str = "/mcp",
 ) -> Starlette:
-    """``current`` se consulta en cada petición: revocar o despublicar surte efecto al momento.
-
-    ``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
+    """``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
     navegador no puede usar el extremo desde otra página.
     """
 
     async def list_tools(
         ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
     ) -> ListToolsResult:
-        visible = current().visible(_identity())
+        access = _access()
+        visible = access.engine.visible(access.identity)
         cursor = params.cursor if params else None
         # El cursor es el último nombre visto: sigue valiendo aunque lo publicado cambie.
         rest = [item for item in visible if cursor is None or item.name > cursor]
@@ -154,10 +165,11 @@ def build(
     ) -> CallToolResult:
         if params.task or params.input_responses is not None or params.request_state is not None:
             raise MCPError(code=INVALID_PARAMS, message="Ni tareas ni reanudaciones se admiten")
+        access = _access()
         request = str(ctx.request_id)
         try:
-            outcome = await current().call(
-                _identity(),
+            outcome = await access.engine.call(
+                access.identity,
                 params.name,
                 params.arguments or {},
                 request=request if _REQUEST.fullmatch(request) else None,

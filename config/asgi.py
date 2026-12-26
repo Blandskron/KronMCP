@@ -11,11 +11,15 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
 from access.api_keys import identify
-from core.errors import UnknownTool
+from core.net import Guard
 from core.settings import Settings
-from engine.engine import Engine, Identity
-from gateway.app import Unavailable, build
+from engine.engine import Engine, Identity, Invoke
+from gateway.app import Access, Authenticate, Unavailable, build
+from registry.models import McpServer
+from registry.publishing import granted_to
+from registry.services import reach
 from tools.model import Publication, Result
+from upstream.client import Upstream
 
 
 def _database_answers() -> bool:
@@ -46,32 +50,43 @@ def _readiness() -> Any:
     return ready
 
 
-def _identify(key: str) -> Identity | None:
-    try:
-        found = identify(key)
-    except Error:
-        # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
-        raise Unavailable from None
-    finally:
-        connection.close()
-    # Todavía no se puede conceder nada (T1-08).
-    return Identity(str(found), frozenset()) if found else None
+def _invoke(servers: dict[str, McpServer], upstream: Upstream) -> Invoke:
+    async def call(publication: Publication, arguments: dict[str, Any]) -> Result:
+        # La credencial se abre aquí, y no al listar: solo si se va a usar.
+        server = await anyio.to_thread.run_sync(reach, servers[publication.server])
+        return await upstream.call(server, publication.definition.name, arguments)
+
+    return call
 
 
-async def _authenticate(key: str) -> Identity | None:
-    return await anyio.to_thread.run_sync(_identify, key)
+def _authenticate(upstream: Upstream) -> Authenticate:
+    def read(key: str) -> Access | None:
+        try:
+            found = identify(key)
+            granted = granted_to(found) if found else ()
+        except Error:
+            # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
+            raise Unavailable from None
+        finally:
+            connection.close()
+        if found is None:
+            return None
+        publications = [item.publication for item in granted]
+        servers = {item.server.slug: item.server for item in granted}
+        identity = Identity(str(found), frozenset(item.name for item in publications))
+        return Access(identity, Engine(publications, _invoke(servers, upstream)))
 
+    async def authenticate(key: str) -> Access | None:
+        return await anyio.to_thread.run_sync(read, key)
 
-async def _nothing(publication: Publication, arguments: dict[str, Any]) -> Result:
-    raise UnknownTool("No hay nada publicado.")
+    return authenticate
 
 
 def _gateway(settings: Settings) -> Starlette:
-    """Con una clave se entra, pero aún no hay nada publicado (T1-08)."""
-    empty = Engine([], _nothing)
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
-    return build(lambda: empty, _authenticate, hosts=hosts)
+    upstream = Upstream(Guard(private=settings.private_servers))
+    return build(_authenticate(upstream), hosts=hosts)
 
 
 def create(settings: Settings) -> Starlette:

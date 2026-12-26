@@ -24,6 +24,10 @@ ACCOUNT = Limit("login.account", 5, timedelta(minutes=1), timedelta(minutes=15),
 ADDRESS = Limit("login.address", 50, timedelta(minutes=1), timedelta(minutes=15), timedelta(days=1))
 
 
+# Una persona, o ``SERVER``. Ningún otro ``Actor`` vale: quién es una persona lo dice su cuenta.
+type Author = User | Actor
+
+
 class InvalidCredentials(KronError):
     """La misma respuesta si la cuenta no existe, está desactivada o la contraseña es otra."""
 
@@ -94,9 +98,16 @@ def _require_admin(user: User) -> Actor:
     return Actor.user(user.id)
 
 
-def manager_of(user: User, organization_id: UUID) -> Actor:
-    """Quien administra la instancia y, hasta que haya roles (T2-02), cualquiera de la suya."""
-    if not user.is_active or not (user.is_admin or user.organization_id == organization_id):
+def manager_of(user: Author, organization_id: UUID) -> Actor:
+    """Quien administra la instancia y, hasta que haya roles (T2-02), cualquiera de la suya.
+
+    ``SERVER`` es quien la instala, con una orden: puede en todas.
+    """
+    if user == SERVER:
+        return SERVER
+    if not isinstance(user, User) or not user.is_active:
+        raise NotAllowed
+    if not (user.is_admin or user.organization_id == organization_id):
         raise NotAllowed
     return Actor.user(user.id)
 

@@ -8,8 +8,8 @@ from uuid import UUID
 from django.db import transaction
 from django.utils import timezone
 
-from access.models import ApiKey, User
-from access.services import manager_of
+from access.models import ApiKey
+from access.services import Author, manager_of
 from audit.services import record
 from core.errors import KronError
 from core.secret import Secret
@@ -34,7 +34,7 @@ def _digest(key: str) -> str:
     return sha256(key.encode()).hexdigest()
 
 
-def create_key(project: Project, name: str, days: int, by: User) -> tuple[ApiKey, Secret[str]]:
+def create_key(project: Project, name: str, days: int, by: Author) -> tuple[ApiKey, Secret[str]]:
     """La clave que devuelve no se puede volver a obtener."""
     actor = manager_of(by, project.organization_id)
     if not 1 <= days <= MAX_DAYS:
@@ -60,7 +60,7 @@ def create_key(project: Project, name: str, days: int, by: User) -> tuple[ApiKey
 
 
 @transaction.atomic
-def revoke_key(key: ApiKey, by: User) -> None:
+def revoke_key(key: ApiKey, by: Author) -> None:
     """Para siempre: la petición siguiente ya no entra. Lo que esté en marcha termina."""
     actor = manager_of(by, key.organization_id)
     valid = ApiKey.objects.in_organization(key.organization).filter(pk=key.pk, revoked_at=None)

@@ -23,6 +23,11 @@ ACTIONS: dict[str, frozenset[str]] = {
     "server.checked": frozenset({"added", "changed", "removed", "rejected"}),
     "server.removed": frozenset(),
     "tool.accepted": frozenset({"revision"}),
+    "tool.published": frozenset(),
+    "tool.unpublished": frozenset({"grants"}),
+    "tool.granted": frozenset({"key"}),
+    "tool.withdrawn": frozenset({"key"}),
+    "manifest.created": frozenset(),
     "organization.created": frozenset(),
     "project.created": frozenset(),
 }

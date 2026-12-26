@@ -164,7 +164,7 @@ def test_a_key_enters_until_it_is_revoked(gateway: str, admin: User, project: Pr
         ):
             return (await client.list_tools()).tools
 
-    # Entra, pero hasta T1-08 no hay nada concedido.
+    # Entra, pero no se le ha concedido nada.
     assert anyio.run(tools) == []
     assert knock(gateway, value.reveal()).status_code != 401
 

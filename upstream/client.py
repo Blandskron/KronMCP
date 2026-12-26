@@ -35,6 +35,7 @@ from core.errors import (
 )
 from tools.model import Definition, Result
 from tools.server import Discovery, Rejected, Server
+from upstream.ids import unique_ids
 
 # Ante una respuesta que no entiende, el SDK la cita en el registro: puede llevar datos personales
 # o texto hecho para engañar a quien lo lea. Lo que falla se cuenta con ``_translate``.
@@ -106,7 +107,7 @@ class Upstream:
         async with (
             net.client(self._guard, headers=headers, seconds=self._timeout) as http,
             Client(
-                streamable_http_client(server.url, http_client=http),
+                unique_ids(streamable_http_client(server.url, http_client=http)),
                 mode=mode,
                 client_info=Implementation(name="kronmcp", version="0"),
                 read_timeout_seconds=self._timeout,
