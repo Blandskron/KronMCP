@@ -1,4 +1,4 @@
-"""Cada herramienta publicada es una capacidad de Agnara, con su plan compilado una vez.
+"""Cada herramienta publicada es una capacidad de Agnara. Su plan se compila al llamarla.
 
 Agnara aporta el orden (permiso, aprobación, entrada, ejecución), el plazo, la cancelación y los
 errores sin detalles internos. Aquí solo se traducen herramientas dinámicas a sus contratos
@@ -208,7 +208,7 @@ def _outcome(value: Success[object] | Failure, execution: str) -> Outcome:
 
 
 class Engine:
-    """Una instantánea inmutable. Cambiar lo publicado es construir otra y sustituirla."""
+    """Lo publicado no cambia dentro de un motor: para cambiarlo se construye otro."""
 
     def __init__(
         self,
@@ -220,17 +220,20 @@ class Engine:
     ) -> None:
         # Orden estable: los clientes guardan la lista y los modelos reutilizan su contexto.
         ordered = sorted(publications, key=lambda item: item.name)
-        plans = {item.name: (item, _compile(item, invoke)) for item in ordered}
-        if len(plans) != len(ordered):
+        published = {item.name: item for item in ordered}
+        if len(published) != len(ordered):
             raise ValueError("dos herramientas publicadas comparten nombre")
-        self._plans: Mapping[str, tuple[Publication, ExecutionPlan]] = MappingProxyType(plans)
+        self._published: Mapping[str, Publication] = MappingProxyType(published)
+        self._invoke = invoke
+        # Solo de lo que se llama: hay un motor por petición, y listar no necesita ninguno.
+        self._plans: dict[str, ExecutionPlan] = {}
         self._timeout = timeout
         self._observe = observe
         self._container = DIContainer(DIRegistry())
 
     def visible(self, identity: Identity) -> tuple[Publication, ...]:
         """Se lista exactamente lo que se puede usar."""
-        return tuple(item for name, (item, _) in self._plans.items() if name in identity.tools)
+        return tuple(item for name, item in self._published.items() if name in identity.tools)
 
     async def call(
         self,
@@ -240,10 +243,12 @@ class Engine:
         *,
         request: str | None = None,
     ) -> Outcome:
-        found = self._plans.get(name)
-        if found is None or name not in identity.tools:
+        publication = self._published.get(name)
+        if publication is None or name not in identity.tools:
             raise UnknownTool("No existe esa herramienta.")
-        publication, plan = found
+        plan = self._plans.get(name)
+        if plan is None:
+            plan = self._plans[name] = _compile(publication, self._invoke)
         invocation = Invocation(
             capability_id=plan.definition.id,
             payload={"arguments": dict(arguments)},

@@ -2,11 +2,11 @@
 
 **La meta:** alguien necesita un MCP para su proyecto. Descarga la imagen, le dice a su agente «intégralo» y el agente lo deja funcionando con solo el [manual](docs/manual.md). La persona revisa un archivo y decide qué se puede usar.
 
-**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen. Falta limitar el uso, probarlo con agentes y publicarla: la [E1](#e1-un-archivo-un-mcp).
+**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen. Falta probarlo con agentes y publicarla: la [E1](#e1-un-archivo-un-mcp).
 
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
-| [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 38 |
+| [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 30 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 61 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
@@ -49,6 +49,7 @@ El núcleo, probado de extremo a extremo: salida de red protegida, modelo de her
 | T3-02 | API con OpenAPI 3.0 o 3.1 como herramientas, desde una dirección o un archivo | [API](tests/test_openapi.py) |
 | T1-17 | `kronmcp init`: el primer `kronmcp.toml`, con todo sin conceder | [Primer archivo](tests/test_init.py) |
 | T1-18 | `kronmcp doctor`: qué falla, por qué y qué hacer, con códigos estables | [Diagnóstico](tests/test_doctor.py) |
+| T1-09 | Límites por clave y rendimiento del gateway, [medido](docs/decisiones.md#adr-21-una-clave-de-api-se-guarda-como-sha-256-y-se-comprueba-en-cada-petición) | [Límites](tests/test_limits.py) |
 
 ## E1. Un archivo, un MCP
 
@@ -56,7 +57,6 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T1-09 | Límites y rendimiento del gateway | P0 | T1-08 | Límites de concurrencia y frecuencia por clave. Hoy cada petición lee sus permisos y compila sus herramientas, unos 60 ms si tiene 100: se mide con carga y, si pesa, se guarda sin que una revocación tarde más en notarse | 8 |
 | T1-12 | Imagen completa y Compose | P0 | T1-09, T1-16 | Un servicio que se pega en el `compose.yaml` de cualquier proyecto, sin root, en solo lectura y con sonda. Con la imagen descargada, del archivo a listar herramientas en menos de un minuto, medido en CI | 3 |
 | T1-20 | `kronmcp connect` | P0 | T1-09 | Da la configuración exacta para cada cliente admitido, sin escribir la clave en el repositorio; cada una, probada con ese cliente de verdad | 3 |
 | T1-22 | Plantillas para proyectos sin API | P1 | T1-12 | Un servidor mínimo con el SDK oficial, en Python y en TypeScript, que arranca junto a KronMCP y pasa `doctor` | 3 |

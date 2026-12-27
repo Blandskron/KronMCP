@@ -4,6 +4,7 @@ Versiones `MAYOR.MENOR.PARCHE`. Hasta la 1.0, una versión menor puede romper el
 
 ## Sin publicar
 
+- Cada clave tiene un límite de peticiones por minuto y a la vez: `KRONMCP_CALLS_PER_MINUTE`, 600, y `KRONMCP_CALLS_AT_ONCE`, 20. Al pasarse, el gateway contesta 429 y no ejecuta nada. Con muchas herramientas contesta además varias veces más rápido, sin que retirar un permiso tarde más en notarse.
 - `kronmcp init` escribe el primer `kronmcp.toml` de un proyecto con lo que ofrece su servidor MCP o su API, todo sin conceder. `kronmcp doctor` recorre la integración como un cliente real y, por cada fallo, da un código, la causa y qué hacer. En `plan --json`, cada aviso lleva ahora su código.
 - Una API con OpenAPI 3.0 o 3.1 en JSON se declara en `kronmcp.toml` con `api` y `openapi`: cada operación que elijas es una herramienta. `plan --json` dice también su método, su ruta y si el nombre cabe.
 - Cada petición a un servidor lleva un identificador que no se repite. Antes todas las llamadas llevaban el mismo, y un servidor que lo use para no repetir operaciones, como KronFlow, devolvía el resultado de otra.

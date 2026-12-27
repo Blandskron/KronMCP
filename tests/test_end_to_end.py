@@ -41,6 +41,7 @@ from core.net import Guard
 from core.secret import Secret
 from engine.engine import Engine, Identity
 from gateway.app import Access, build
+from gateway.limits import Limits
 from tools.model import Effect, Publication, Result, namespaced
 from tools.server import Credential, Discovery, Server
 from upstream.client import Upstream
@@ -131,7 +132,7 @@ def running() -> Iterator[Setup]:
         async def authenticate(key: str) -> Access | None:
             return Access(KEYS[key], state.engine) if key in KEYS else None
 
-        gateway = build(authenticate, hosts=["127.0.0.1:*"])
+        gateway = build(authenticate, hosts=["127.0.0.1:*"], limits=Limits(10_000, 100))
         with serve(gateway) as address:
             state.url = f"http://{address}/mcp"
             yield state
