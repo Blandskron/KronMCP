@@ -215,7 +215,7 @@ def test_applying_twice_changes_nothing_the_second_time() -> None:
         ("tool.publish", "demo__echo"),
     ]
     assert [item.name for item in first.undeclared["demo"]] == ["otra"]
-    assert "kronmcp client-key editor" in first.notices[0]
+    assert "kronmcp client-key editor" in first.notices[0].text
 
     key = key_for(FULL)
     assert usable(key) == ["demo__drop", "demo__echo"]
@@ -275,8 +275,8 @@ def test_a_server_that_changes_does_not_change_what_is_served() -> None:
 
     report = run(FULL, Remote(changed))
     assert did(report) == []
-    assert changed.fingerprint in report.notices[0]
-    assert "ya no la ofrece" in report.notices[1]
+    assert changed.fingerprint in report.notices[0].text
+    assert "ya no la ofrece" in report.notices[1].text
     [served] = granted_to(key.pk)
     assert served.publication.definition == ECHO
 
@@ -295,7 +295,7 @@ def test_a_silent_server_does_not_prevent_withdrawing() -> None:
 
     report = run(file(tool(ECHO), client("demo__echo")), silent)
     assert did(report) == [("tool.unpublish", "demo__drop")]
-    assert "no se pudo preguntar" in report.notices[0]
+    assert "no se pudo preguntar" in report.notices[0].text
     assert usable(key) == ["demo__echo"]
     # Aceptar algo sin poder leerlo, no.
     with pytest.raises(CannotApply, match="no contesta"):

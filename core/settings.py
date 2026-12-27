@@ -96,7 +96,7 @@ def private_server(value: str) -> str:
     return f"{name}:{int(port)}"
 
 
-def _private_servers(value: str | None) -> frozenset[str]:
+def private_servers(value: str | None) -> frozenset[str]:
     if value is None:
         return frozenset()
     try:
@@ -195,5 +195,5 @@ def load(environment: Mapping[str, str]) -> Settings:
         role=_role(environment.get(ROLE, Role.ALL)),
         host=_host(environment.get(LISTEN_HOST, "127.0.0.1")),
         port=_port(environment.get(LISTEN_PORT, "8090")),
-        private_servers=_private_servers(environment.get(PRIVATE_SERVERS)),
+        private_servers=private_servers(environment.get(PRIVATE_SERVERS)),
     )

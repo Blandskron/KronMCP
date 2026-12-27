@@ -16,7 +16,7 @@ from functools import cache
 import anyio
 import httpx2
 
-from core.errors import BlockedAddress, UnsafeResponse
+from core.errors import BlockedAddress, KronError, UnsafeResponse
 
 type IP = ipaddress.IPv4Address | ipaddress.IPv6Address
 
@@ -173,3 +173,12 @@ async def client(
         headers={"User-Agent": "KronMCP", "Accept-Encoding": "identity", **headers},
     ) as http:
         yield http
+
+
+async def status(guard: Guard, url: str, *, seconds: float) -> int | None:
+    """Qué código contesta, o ``None`` si no contesta."""
+    async with client(guard, headers={}, seconds=seconds) as http:
+        try:
+            return (await http.get(url)).status_code
+        except httpx2.HTTPError, KronError:
+            return None

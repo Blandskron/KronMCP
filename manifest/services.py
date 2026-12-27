@@ -4,8 +4,9 @@ El archivo describe **todo** su proyecto: lo que se quita de él se retira. Ver 
 aplicarlos y deshacer la transacción, así que lo que se enseña es lo que pasaría.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from django.db import IntegrityError, transaction
@@ -56,10 +57,18 @@ class Change:
     detail: str = ""
 
 
+@dataclass(frozen=True)
+class Notice:
+    """``code`` es estable; ``text``, no."""
+
+    code: str
+    text: str
+
+
 @dataclass
 class Report:
     changes: list[Change] = field(default_factory=list)
-    notices: list[str] = field(default_factory=list)
+    notices: list[Notice] = field(default_factory=list)
     # Lo que cada servidor ofrece y el archivo no menciona. Texto ajeno.
     undeclared: dict[str, list[Definition]] = field(default_factory=dict)
     rejected: dict[str, tuple[Rejected, ...]] = field(default_factory=dict)
@@ -68,10 +77,10 @@ class Report:
 type Asked = Discovery | KronError
 
 
-def _ask(manifest: Manifest, servers: Mapping[str, Server], discover: Discover) -> dict[str, Asked]:
+def ask(manifest: Manifest, servers: Mapping[str, Server], discover: Discover) -> dict[str, Asked]:
     """Fuera de la transacción: un servidor lento no puede retener la base."""
 
-    def ask(server: ServerEntry) -> Asked:
+    def one(server: ServerEntry) -> Asked:
         try:
             return discover(servers[server.slug])
         except KronError as error:
@@ -79,7 +88,7 @@ def _ask(manifest: Manifest, servers: Mapping[str, Server], discover: Discover) 
 
     with ThreadPoolExecutor(_AT_ONCE) as pool:
         return dict(
-            zip((s.slug for s in manifest.servers), pool.map(ask, manifest.servers), strict=True)
+            zip((s.slug for s in manifest.servers), pool.map(one, manifest.servers), strict=True)
         )
 
 
@@ -107,6 +116,9 @@ class _Work:
 
     def change(self, action: str, target: str, detail: str = "") -> None:
         self.report.changes.append(Change(action, target, detail))
+
+    def notice(self, code: str, text: str) -> None:
+        self.report.notices.append(Notice(code, text))
 
     def tools(self) -> list[ServerTool]:
         rows = ServerTool.objects.in_organization(self.organization)
@@ -139,7 +151,7 @@ class _Work:
             self.change("server.credential", entry.slug)
         found = self.asked[entry.slug]
         if isinstance(found, KronError):
-            self.report.notices.append(f"servers.{entry.slug}: no se pudo preguntar. {found}")
+            self.notice("server_silent", f"servers.{entry.slug}: no se pudo preguntar. {found}")
             return
         stored = {tool.name: tool.offered for tool in self.tools() if tool.server_id == row.pk}
         offered = {item.name: item.text for item in found.tools}
@@ -162,12 +174,13 @@ class _Work:
         where = f"servers.{slug}.tools.{entry.name}"
         if tool is not None and _is_accepted(tool, entry):
             if tool.state is State.CHANGED:
-                self.report.notices.append(
+                self.notice(
+                    "tool_changed",
                     f"{where}: el servidor la cambió. Se sirve la aceptada; la nueva tiene la "
-                    f"huella {tool.fingerprint}."
+                    f"huella {tool.fingerprint}.",
                 )
             elif tool.state is State.MISSING:
-                self.report.notices.append(f"{where}: el servidor ya no la ofrece. No se sirve.")
+                self.notice("tool_missing", f"{where}: el servidor ya no la ofrece. No se sirve.")
             return
         found = self.asked[slug]
         if isinstance(found, KronError):
@@ -187,8 +200,9 @@ class _Work:
             operation = Definition.load(tool.offered).operation
             self.change("tool.accept", where, f"{effects}  {operation or ''}".rstrip())
             if operation and operation.method != "GET" and entry.effects == {Effect.READ}:
-                self.report.notices.append(
-                    f"{where}: usa {operation.method} y se acepta como solo lectura. Compruébalo."
+                self.notice(
+                    "not_only_reads",
+                    f"{where}: usa {operation.method} y se acepta como solo lectura. Compruébalo.",
                 )
 
     def publish(self, wanted: Manifest) -> None:
@@ -224,9 +238,10 @@ class _Work:
         for client in wanted.clients:
             mine = [key for key in keys if key.name == client.name]
             if not mine:
-                self.report.notices.append(
+                self.notice(
+                    "client_without_key",
                     f"clients.{client.name}: no tiene clave. Se la da "
-                    f"«kronmcp client-key {client.name}»."
+                    f"«kronmcp client-key {client.name}».",
                 )
             self._grants(client, mine, published)
 
@@ -280,7 +295,21 @@ def apply(
     dry_run: bool = False,
 ) -> Report:
     """Todo o nada. Que un servidor no conteste solo impide aceptar algo suyo, no retirarlo."""
-    asked = _ask(manifest, servers, discover)
+    return _run(manifest, servers, ask(manifest, servers, discover), dry_run=dry_run)
+
+
+def plan(manifest: Manifest, servers: Mapping[str, Server], asked: Mapping[str, Asked]) -> Report:
+    """Qué cambiaría, con lo que los servidores ya contestaron."""
+    return _run(manifest, servers, asked, dry_run=True)
+
+
+def _run(
+    manifest: Manifest,
+    servers: Mapping[str, Server],
+    asked: Mapping[str, Asked],
+    *,
+    dry_run: bool,
+) -> Report:
     report = Report()
     try:
         with transaction.atomic():
@@ -301,9 +330,30 @@ def apply(
     return report
 
 
-@transaction.atomic
 def issue_key(manifest: Manifest, name: str, days: int, *, replace: bool) -> Secret[str]:
     """Una clave para un cliente del archivo, con sus permisos. No se puede volver a enseñar."""
+    return _issue(manifest, name, name, days, replace=replace)[1]
+
+
+# Con espacios: ningún cliente del archivo se puede llamar así. Si el proceso muere antes de
+# revocarla, el siguiente «apply» la retira, y si no caduca en un día.
+CHECK = "kronmcp doctor"
+
+
+@contextmanager
+def temporary_key(manifest: Manifest, name: str) -> Iterator[Secret[str]]:
+    """Para probar lo que ve un cliente sin conocer su clave, que nadie guarda."""
+    key, value = _issue(manifest, name, CHECK, 1, replace=False)
+    try:
+        yield value
+    finally:
+        revoke_key(key, SERVER)
+
+
+@transaction.atomic
+def _issue(
+    manifest: Manifest, name: str, label: str, days: int, *, replace: bool
+) -> tuple[ApiKey, Secret[str]]:
     client = next((client for client in manifest.clients if client.name == name), None)
     if client is None:
         raise NotApplied("El archivo no declara ese cliente.")
@@ -316,7 +366,7 @@ def issue_key(manifest: Manifest, name: str, days: int, *, replace: bool) -> Sec
         for old in _valid_keys(managed):
             if old.name == name:
                 revoke_key(old, SERVER)
-    key, value = create_key(managed.project, name, days, SERVER)
+    key, value = create_key(managed.project, label, days, SERVER)
     for public in sorted(client.tools):
         grant_tool(published[public], key, SERVER)
-    return value
+    return key, value

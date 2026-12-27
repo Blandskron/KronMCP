@@ -17,10 +17,19 @@ from core.errors import InvalidCredential, KronError
 from core.master_key import new_line
 from core.net import Guard
 from core.secret import Secret
-from core.settings import ConfigurationError, Role, Settings, load, private_server
+from core.settings import (
+    PRIVATE_SERVERS,
+    ConfigurationError,
+    Role,
+    Settings,
+    load,
+    private_server,
+    private_servers,
+)
 from tools.model import namespaced
 
 if TYPE_CHECKING:
+    from config.diagnosis import Diagnosis
     from manifest.model import Manifest
     from manifest.services import Report
     from tools.server import Discovery, Server
@@ -189,13 +198,61 @@ def _manifest(file: str) -> tuple[Manifest, Path]:
     """El archivo y la carpeta desde la que se buscan sus secretos. «-» lo lee de la entrada."""
     from manifest.model import parse
 
+    def read(data: bytes) -> Manifest:
+        # «kronmcp init > kronmcp.toml» en Windows PowerShell 5.1 escribe UTF-16.
+        wide = data.startswith((b"\xff\xfe", b"\xfe\xff"))
+        return parse(data.decode("utf-16" if wide else "utf-8-sig"))
+
     try:
         if file == "-":
-            return parse(sys.stdin.buffer.read().decode("utf-8-sig")), Path.cwd()
+            return read(sys.stdin.buffer.read()), Path.cwd()
         path = Path(file)
-        return parse(path.read_text(encoding="utf-8-sig")), path.resolve().parent
+        return read(path.read_bytes()), path.resolve().parent
     except OSError, UnicodeDecodeError:
         raise ConfigurationError("no se puede leer el archivo, o no es UTF-8") from None
+
+
+def init(args: argparse.Namespace) -> int:
+    """Sin base de datos ni carpeta de datos: se puede usar antes de instalar nada."""
+    from config.diagnosis import NEXT
+    from config.discovery import ask
+    from manifest import draft
+    from manifest.model import parse, read_server
+
+    slug = args.server or args.project
+    if args.mcp:
+        fields = [("mcp", args.mcp)]
+    else:
+        openapi = args.openapi or f"{args.api.rstrip('/')}/openapi.json"
+        fields = [("api", args.api), ("openapi", openapi)]
+    given = (("header", args.header), ("env", args.env), ("file", args.file))
+    secret = [(name, value) for name, value in given if value]
+    try:
+        if args.openapi and args.mcp:
+            raise ConfigurationError("--openapi va con --api, no con --mcp")
+        # El mismo juicio que tendrá al aplicarlo: aquí se ve antes.
+        table = draft.server(slug, fields, secret)
+        [server] = parse(draft.head(args.project) + table).servers
+        private = private_servers(os.environ.get(PRIVATE_SERVERS)) | frozenset(args.private)
+        found = ask(read_server(server, Path.cwd(), os.environ), private)
+    except (ConfigurationError, KronError) as error:
+        code = error.code if isinstance(error, KronError) else ""
+        print(f"kronmcp: {code}{': ' if code else ''}{error}", file=sys.stderr)
+        # «invalid_manifest» habla de un archivo que aún no existe: aquí son los argumentos.
+        if code in NEXT and code != "invalid_manifest":
+            print(f"→ {NEXT[code]}", file=sys.stderr)
+        return 1
+    if hasattr(sys.stdout, "reconfigure"):
+        # Es un archivo, y TOML es UTF-8 también en una consola que no lo sea.
+        sys.stdout.reconfigure(encoding="utf-8")
+    print(draft.write(args.project, slug, table, found), end="")
+    print(
+        f"{len(found.tools)} herramientas, ninguna concedida; {len(found.rejected)} no se admiten. "
+        "Una persona decide cuáles se usan, qué pueden hacer y quién las usa: "
+        "lo explica el principio del archivo.",
+        file=sys.stderr,
+    )
+    return 0
 
 
 def _servers(manifest: Manifest, folder: Path) -> dict[str, Server]:
@@ -236,7 +293,7 @@ def _changes(report: Report, *, applied: bool) -> dict[str, Any]:
     return {
         "applied": applied,
         "changes": [vars(change) for change in report.changes],
-        "notices": report.notices,
+        "notices": [vars(notice) for notice in report.notices],
         "undeclared": {
             slug: [
                 {
@@ -266,7 +323,7 @@ def _print_changes(report: Report, *, dry_run: bool) -> None:
     for change in report.changes:
         print(f"  {change.action:<18} {change.target}  {change.detail}".rstrip())
     for notice in report.notices:
-        print(f"Aviso: {_clean(notice)}")
+        print(f"Aviso: {_clean(notice.text)}")
     for slug, tools in report.undeclared.items():
         if tools:
             print(f"Sin declarar en {slug}: {len(tools)}. Su descripción y su huella, con --json.")
@@ -333,16 +390,78 @@ def _serve() -> None:
     )
 
 
-def _with_django(order: Callable[[], None]) -> int:
+def _start_django() -> None:
+    import django
+
     if os.name == "posix":
         # La base guarda sesiones: nadie más en el servidor la lee.
         os.umask(0o077)
     # Siempre los nuestros: la variable puede venir de otro proyecto.
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
-    try:
-        import django
+    django.setup()
 
-        django.setup()
+
+def _diagnose(args: argparse.Namespace) -> Diagnosis:
+    from config.diagnosis import Diagnosis
+    from manifest.model import InvalidManifest
+
+    found = Diagnosis()
+    try:
+        settings = load(os.environ)
+    except ConfigurationError as error:
+        found.fail("invalid_configuration", "entorno", error)
+        return found
+    try:
+        manifest, folder = _manifest(args.file)
+    except ConfigurationError as error:
+        found.fail("manifest_unreadable", args.file, error)
+        return found
+    except InvalidManifest as error:
+        for problem in error.problems:
+            found.fail("invalid_manifest", args.file, problem)
+        return found
+    try:
+        _start_django()
+    except ConfigurationError as error:
+        found.fail("not_ready", "instancia", error)
+        return found
+    from config.doctor import Call, examine
+
+    call = Call(args.call, args.arguments) if args.call else None
+    return examine(settings, manifest, folder, os.environ, call)
+
+
+def doctor(args: argparse.Namespace) -> int:
+    found = _diagnose(args)
+    if args.json:
+        findings = [vars(item) for item in found.findings]
+        print(json.dumps({"ok": found.ok, "passed": found.passed, "findings": findings}, indent=2))
+    else:
+        for line in found.passed:
+            print(f"Bien   {_clean(line)}")
+        for item in found.findings:
+            level = "FALLO" if item.level == "fail" else "Aviso"
+            print(f"{level}  {item.code}  {_clean(item.where)}\n       {_clean(item.cause)}")
+            print(f"       → {item.next}")
+        if found.ok and not args.call:
+            print("No se ha llamado a ninguna herramienta: hazlo desde tu cliente.")
+    return 0 if found.ok else 1
+
+
+def _arguments(text: str) -> dict[str, Any]:
+    try:
+        # Las comillas se pierden en Windows PowerShell: por la entrada llegan enteras.
+        value = json.loads(sys.stdin.read() if text == "-" else text)
+    except ValueError:
+        value = None
+    if not isinstance(value, dict):
+        raise argparse.ArgumentTypeError("debe ser un objeto JSON, o «-» para leerlo de la entrada")
+    return value
+
+
+def _with_django(order: Callable[[], None]) -> int:
+    try:
+        _start_django()
 
         from django.core.exceptions import ValidationError
         from django.db import Error
@@ -393,6 +512,13 @@ def _add_file(order: argparse.ArgumentParser) -> None:
     )  # fmt: skip
 
 
+def _add_private(order: argparse.ArgumentParser) -> None:
+    order.add_argument(
+        "--private", action="append", default=[], type=_host_and_port, metavar="SERVIDOR:PUERTO",
+        help="Autoriza un destino de la red propia. Se puede repetir.",
+    )  # fmt: skip
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kronmcp", description="KronMCP by BLANDSKRON")
     parser.add_argument("--version", action="version", version=f"kronmcp {version('kronmcp')}")
@@ -424,6 +550,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         act.add_argument(
             "--password-file", type=Path, metavar="ARCHIVO", help="Sin él, se pide sin mostrarla."
         )
+    start = commands.add_parser(
+        "init",
+        help="Escribe en la salida el primer kronmcp.toml de un proyecto, sin conceder nada.",
+        allow_abbrev=False,
+    )
+    start.add_argument("project", metavar="PROYECTO", help="Minúsculas, números y guiones.")
+    kind = start.add_mutually_exclusive_group(required=True)
+    kind.add_argument("--mcp", metavar="DIRECCIÓN", help="Su servidor MCP, por HTTP.")
+    kind.add_argument("--api", metavar="DIRECCIÓN", help="Su API, si tiene OpenAPI.")
+    start.add_argument(
+        "--openapi", metavar="DIRECCIÓN|ARCHIVO", help="Su OpenAPI. Si falta, API/openapi.json."
+    )
+    start.add_argument(
+        "--server", metavar="NOMBRE", help="Prefijo de sus herramientas. Si falta, el proyecto."
+    )
+    start.add_argument("--header", metavar="CABECERA", help="Si la clave no va como «Bearer».")
+    place = start.add_mutually_exclusive_group()
+    place.add_argument("--env", metavar="VARIABLE", help="Variable de entorno con su clave.")
+    place.add_argument("--file", metavar="ARCHIVO", help="Archivo con su clave.")
+    _add_private(start)
     for name, text in (
         ("plan", "Enseña qué cambiaría kronmcp.toml, sin cambiar nada."),
         ("apply", "Lleva la instancia a lo que dice kronmcp.toml."),
@@ -440,6 +586,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     client.add_argument("--replace", action="store_true", help="Revoca las que ya tuviera.")
     _add_file(client)
+    check = commands.add_parser(
+        "doctor", help="Recorre la integración como un cliente real y dice qué falla y qué hacer."
+    )
+    check.add_argument("--json", action="store_true")
+    check.add_argument(
+        "--call", metavar="HERRAMIENTA", help="Además la ejecuta, por su nombre público."
+    )
+    check.add_argument(
+        "--arguments", type=_arguments, default={}, metavar="JSON", help="Los de --call, o «-»."
+    )
+    _add_file(check)
     commands.add_parser("schema", help="Escribe el esquema JSON de kronmcp.toml.")
     look = commands.add_parser(
         "inspect", help="Conecta con un servidor MCP y enseña qué herramientas se podrían publicar."
@@ -447,10 +604,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     look.add_argument("url", help="Dirección de Streamable HTTP, como https://ejemplo.com/mcp")
     look.add_argument("--slug", default="servidor", help="Prefijo de los nombres públicos.")
     look.add_argument("--bearer-env", metavar="VARIABLE", help="Variable con el token, si lo pide.")
-    look.add_argument(
-        "--private", action="append", default=[], type=_host_and_port, metavar="SERVIDOR:PUERTO",
-        help="Autoriza un destino de la red propia. Se puede repetir.",
-    )  # fmt: skip
+    _add_private(look)
     look.add_argument("--timeout", type=float, default=30)
     look.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -461,6 +615,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     match args.command:
         case "inspect":
             return inspect(args)
+        case "init":
+            return init(args)
         case "migrate":
             return _with_django(_migrate)
         case "serve":
@@ -471,6 +627,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _with_django(lambda: _apply(args))
         case "client-key":
             return _with_django(lambda: _client_key(args))
+        case "doctor":
+            return doctor(args)
         case "schema":
             _schema()
             return 0
