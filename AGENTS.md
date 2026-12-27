@@ -2,7 +2,7 @@
 
 **¿Vienes a integrar KronMCP en otro proyecto?** Lee el [manual](docs/manual.md); esto es para cambiar KronMCP.
 
-**Estado:** en marcha la [E1](ROADMAP.md#e1-un-archivo-un-mcp). Hay núcleo, organizaciones, cuentas, claves de API, servidores revisados, herramientas publicadas y concedidas, API con OpenAPI y `kronmcp.toml` para prepararlo todo; no hay consola. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+**Estado:** en marcha la [E1](ROADMAP.md#e1-un-archivo-un-mcp). Hay núcleo, organizaciones, cuentas, claves de API, servidores revisados, herramientas publicadas y concedidas, API con OpenAPI y `kronmcp.toml` para prepararlo todo, con `init` y `doctor`; no hay consola. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
 
 ## Trabajo
 

@@ -211,11 +211,13 @@ tools = ["kronflow__crm_contact_lookup"]
 
 - **Porque** un agente escribe y corrige archivos con facilidad, una persona los lee en un diff, y el mismo archivo vale en el equipo, en la CI y en producción. Un panel exige a alguien haciendo clic.
 - **Qué cambia:** desde código, y en la consola, cada definición la acepta una persona, una a una ([ADR-08](#adr-08-la-clasificación-la-decide-quien-administra), [ADR-09](#adr-09-se-publica-una-definición-aceptada-no-lo-que-diga-el-servidor)). Con el archivo, quien instala KronMCP con ese archivo da por bueno lo que dice, aunque lo haya redactado un agente. Es la misma confianza que ya tiene su `compose.yaml`.
-- **Límites que no se mueven:** el archivo se monta en solo lectura y nada que llegue por MCP puede cambiarlo; `init`, cuando exista (T1-17), lo escribirá sin conceder nada; una definición que cambia deja de coincidir con su huella; borrar, ejecutar, lo financiero, sensible o irreversible sigue pidiendo aprobación; los secretos se citan, no se escriben.
+- **Límites que no se mueven:** el archivo se monta en solo lectura y nada que llegue por MCP puede cambiarlo; `init` lo escribe sin conceder nada; una definición que cambia deja de coincidir con su huella; borrar, ejecutar, lo financiero, sensible o irreversible sigue pidiendo aprobación; los secretos se citan, no se escriben.
 - **Coste:** si nadie lee el diff, un agente habrá decidido los permisos. KronMCP no puede impedirlo, solo hacer que el archivo se lea en un minuto.
 - **El archivo describe todo su proyecto**, que tiene una organización para él solo. Quitar una línea retira lo que daba: si solo añadiera, revocar exigiría otra herramienta.
 - **Ver los cambios es aplicarlos y deshacerlos** en la misma transacción. Un cálculo aparte acabaría diciendo otra cosa.
 - **La clave de un cliente no está en el archivo:** la da una orden, una vez.
+- **`init` lo escribe en la salida**, no en el disco: la carpeta está montada en solo lectura. Lo que dice cada servidor va en comentarios de una línea, y los efectos quedan vacíos: no los propone, porque una propuesta se acepta sin leer.
+- **`doctor` entra con una clave propia de cada cliente**, que revoca al terminar, porque las de verdad no se guardan. No ejecuta herramientas si no se le pide, ni enseña lo que contestan.
 - **TOML**, porque Python lo lee sin dependencias.
 - **Descartado:** aceptar solo lo que el servidor declare de lectura. Sus anotaciones no son fiables.
 
