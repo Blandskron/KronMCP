@@ -15,7 +15,8 @@ from connectors.api import Api
 from core.net import Guard
 from core.settings import Settings
 from engine.engine import Engine, Identity, Invoke
-from gateway.app import Access, Authenticate, Unavailable, build
+from gateway.app import Access, Authenticate, Exhausted, Unavailable, build
+from gateway.limits import Limited, Limits
 from registry.models import McpServer
 from registry.publishing import granted_to
 from registry.services import reach
@@ -63,14 +64,18 @@ def _invoke(servers: dict[str, McpServer], upstream: Upstream, api: Api) -> Invo
     return call
 
 
-def _authenticate(upstream: Upstream, api: Api) -> Authenticate:
+def _authenticate(upstream: Upstream, api: Api, limits: Limits) -> Authenticate:
     def read(key: str) -> Access | None:
         try:
             found = identify(key)
+            if found:
+                limits.spend(str(found))
             granted = granted_to(found) if found else ()
         except Error:
             # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
             raise Unavailable from None
+        except Limited as limited:
+            raise Exhausted(limited) from None
         finally:
             connection.close()
         if found is None:
@@ -90,7 +95,8 @@ def _gateway(settings: Settings) -> Starlette:
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
     guard = Guard(private=settings.private_servers)
-    return build(_authenticate(Upstream(guard), Api(guard)), hosts=hosts)
+    limits = Limits(settings.calls_per_minute, settings.calls_at_once)
+    return build(_authenticate(Upstream(guard), Api(guard), limits), hosts=hosts, limits=limits)
 
 
 def create(settings: Settings) -> Starlette:

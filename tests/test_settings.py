@@ -22,6 +22,7 @@ def test_defaults_serve_this_machine_only(tmp_path: Path) -> None:
     assert settings.postgresql is None
     assert settings.master_key_file == tmp_path / "master.key"
     assert settings.private_servers == frozenset()
+    assert (settings.calls_per_minute, settings.calls_at_once) == (600, 20)
 
 
 def test_private_servers_are_listed_one_by_one(tmp_path: Path) -> None:
@@ -63,6 +64,12 @@ def test_private_servers_are_listed_one_by_one(tmp_path: Path) -> None:
         ("KRONMCP_PORT", "0"),
         ("KRONMCP_PORT", "65536"),
         ("KRONMCP_PORT", "+80"),
+        # Quitar los límites no es una opción.
+        ("KRONMCP_CALLS_PER_MINUTE", "0"),
+        ("KRONMCP_CALLS_PER_MINUTE", "100001"),
+        ("KRONMCP_CALLS_PER_MINUTE", ""),
+        ("KRONMCP_CALLS_AT_ONCE", "-1"),
+        ("KRONMCP_CALLS_AT_ONCE", "ilimitado"),
     ],
 )
 def test_a_wrong_value_names_the_variable_and_not_the_value(

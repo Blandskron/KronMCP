@@ -12,7 +12,11 @@ from typing import Any, Protocol
 from mcp import MCPError
 from mcp.server import Server, ServerRequestContext
 from mcp.server.auth.middleware.auth_context import AuthContextMiddleware, get_access_token
-from mcp.server.auth.middleware.bearer_auth import BearerAuthBackend, RequireAuthMiddleware
+from mcp.server.auth.middleware.bearer_auth import (
+    AuthenticatedUser,
+    BearerAuthBackend,
+    RequireAuthMiddleware,
+)
 from mcp.server.auth.provider import AccessToken
 from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
@@ -32,15 +36,19 @@ from starlette.authentication import AuthenticationError
 from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.requests import HTTPConnection
-from starlette.responses import PlainTextResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from core.errors import UnknownTool
 from engine.engine import Engine, Identity, Outcome
+from gateway.limits import Limited, Limits
 from tools.model import Effect, Publication
 
 MAX_BODY = 1024 * 1024
 PAGE = 100
+# De los que JSON-RPC deja a cada servidor. MCP no define uno para esto.
+_LIMITED = -32000
 _REQUEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,127}")
 
 
@@ -48,8 +56,48 @@ class Unavailable(AuthenticationError):
     """Ahora no se puede comprobar la clave. No entra nadie."""
 
 
-def _unavailable(conn: HTTPConnection, error: AuthenticationError) -> Response:
+class Exhausted(AuthenticationError):
+    """La clave vale, pero ya ha pedido demasiado. Corta antes de leer sus permisos."""
+
+    def __init__(self, limited: Limited) -> None:
+        super().__init__(limited.message)
+        self.limited = limited
+
+
+def _refuse(conn: HTTPConnection, error: AuthenticationError) -> Response:
+    if isinstance(error, Exhausted):
+        return _wait(error.limited)
     return PlainTextResponse("no disponible", status_code=503)
+
+
+def _wait(limited: Limited) -> Response:
+    """Un error del protocolo en el cuerpo: así los clientes enseñan el motivo, no solo «429»."""
+    message = f"{limited.code}: {limited.message} Repite en {limited.wait} s."
+    return JSONResponse(
+        {"jsonrpc": "2.0", "id": None, "error": {"code": _LIMITED, "message": message}},
+        status_code=429,
+        headers={"Retry-After": str(limited.wait)},
+    )
+
+
+class _AtOnce:
+    """Un sitio por petición hasta que termina su respuesta, también si el cliente se va."""
+
+    def __init__(self, app: ASGIApp, limits: Limits) -> None:
+        self._app = app
+        self._limits = limits
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        user = scope.get("user")
+        if scope["type"] != "http" or not isinstance(user, AuthenticatedUser):
+            # Sin clave válida no hay a quién contar, y más adelante no entra.
+            await self._app(scope, receive, send)
+            return
+        try:
+            with self._limits.one(user.access_token.client_id):
+                await self._app(scope, receive, send)
+        except Limited as limited:
+            await _wait(limited)(scope, receive, send)
 
 
 @dataclass(frozen=True)
@@ -65,7 +113,8 @@ class Authenticate(Protocol):
 
     Se consulta en cada petición: revocar o despublicar surte efecto en la siguiente.
 
-    Si no puede saberlo, lanza ``Unavailable``: el cliente no debe descartar una clave buena.
+    Si no puede saberlo, lanza ``Unavailable``: el cliente no debe descartar una clave buena. Si ya
+    pidió demasiado, ``Exhausted``.
     """
 
     async def __call__(self, key: str) -> Access | None: ...
@@ -136,6 +185,7 @@ def build(
     authenticate: Authenticate,
     *,
     hosts: list[str],
+    limits: Limits,
     origins: list[str] | None = None,
     path: str = "/mcp",
 ) -> Starlette:
@@ -199,8 +249,9 @@ def build(
             Middleware(
                 AuthenticationMiddleware,
                 backend=BearerAuthBackend(_Verifier(authenticate)),
-                on_error=_unavailable,
+                on_error=_refuse,
             ),
+            Middleware(_AtOnce, limits=limits),
             Middleware(AuthContextMiddleware),
         ],
         lifespan=lifespan,

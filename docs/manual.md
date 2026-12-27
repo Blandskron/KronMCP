@@ -182,6 +182,7 @@ En la configuración de servidores MCP por HTTP de tu cliente:
 | Código | Qué pasa |
 |---|---|
 | 401 | La clave falta, caducó o se revocó |
+| 429, `rate_limited` o `too_many_at_once` | Esa clave pide demasiado. No se ha ejecutado: espera lo que diga `Retry-After`. Si es lo normal en tu proyecto, sube el [límite](#configuración) |
 | `approval_required` | La herramienta está clasificada como peligrosa. No se ha ejecutado |
 | `invalid_input` | Los argumentos no cumplen el esquema. No se ha ejecutado |
 | «La API contestó 4…» | La API lo rechazó. Con 401 o 403, mira la credencial y sus permisos |
@@ -235,6 +236,8 @@ Todo por variables de entorno. Un valor inválido o un nombre desconocido impide
 | `KRONMCP_HOST` | IP en la que escucha | `127.0.0.1`. En la imagen, `0.0.0.0` |
 | `KRONMCP_PORT` | Puerto | `8090` |
 | `KRONMCP_PRIVATE_SERVERS` | Destinos de la red propia que se autorizan, como `mcp.lan:8000,10.0.0.5:80`. Sin comodines | Ninguno |
+| `KRONMCP_CALLS_PER_MINUTE` | Peticiones por minuto de cada clave, también las de listar. Hasta 100000 | `600` |
+| `KRONMCP_CALLS_AT_ONCE` | Peticiones a la vez de cada clave. Hasta 1000 | `20` |
 
 Con el papel `all`, `kronmcp serve` prepara la base y, la primera vez, crea la clave maestra. Con los demás hay que ejecutar antes `kronmcp migrate`, una vez por despliegue; todos comparten base y clave. Fuera del propio equipo hace falta un proxy con HTTPS.
 

@@ -14,7 +14,8 @@ from django.utils import timezone
 from access.models import ApiKey
 from access.services import Author, manager_of
 from audit.services import record
-from core.errors import KronError, UnsafeDefinition
+from core.errors import KronError
+from registry.definitions import Definitions
 from registry.models import Grant, McpServer, ServerTool, State
 from tools.model import Effect, Publication, namespaced
 
@@ -136,33 +137,46 @@ def withdraw_tool(tool: ServerTool, key: ApiKey, by: Author) -> None:
         )
 
 
+_definitions = Definitions()
+
+
 def granted_to(key: UUID) -> tuple[Granted, ...]:
-    """Lo que puede usar **ahora** una clave ya comprobada. Sin caché, como la clave (ADR-21).
+    """Lo que puede usar **ahora** una clave ya comprobada. Se lee cada vez, como ella (ADR-21).
 
     Lo que su servidor dejó de ofrecer no se sirve: puede ser que ya no sea admisible.
     """
     # Es la clave la que dice de qué organización es. Se exige otra vez, por si la base se alteró.
-    rows = (
+    # Solo las columnas: montar cada fila entera cuesta cuatro veces más, y los textos ya están.
+    allowed = list(
         Grant.objects.across_organizations()
         .filter(key_id=key, tool__public_name__isnull=False, tool__accepted__isnull=False)
-        .filter(tool__organization=F("key__organization"))
+        .filter(organization=F("key__organization"), tool__organization=F("key__organization"))
+        .filter(tool__server__organization=F("key__organization"))
         .exclude(tool__offered="")
-        .select_related("tool__server", "tool__accepted")
+        .values_list(
+            "tool__public_name", "tool__server_id", "tool__accepted_id", "tool__accepted__effects"
+        )
     )
+    servers = (
+        McpServer.objects.across_organizations()
+        .select_related("organization")
+        .in_bulk({row[1] for row in allowed})
+    )
+    if not servers:
+        return ()
+    organization = next(iter(servers.values())).organization
+    definitions = _definitions.get(organization, {row[2] for row in allowed})
     found = []
-    for tool in (row.tool for row in rows):
-        if tool.accepted is None or tool.public_name is None:  # pragma: no cover
-            continue
-        try:
-            definition = tool.accepted.content
-        except UnsafeDefinition:
-            # Ya no es admisible. Se deja de servir esa, no las demás.
+    for name, server_id, revision, effects in allowed:
+        server, definition = servers.get(server_id), definitions.get(revision)
+        # Se retiró entre una consulta y otra, o ya no es admisible. Se deja de servir esa.
+        if name is None or server is None or definition is None:
             continue
         publication = Publication(
-            name=tool.public_name,
-            server=tool.server.slug,
+            name=name,
+            server=server.slug,
             definition=definition,
-            effects=frozenset(map(Effect, tool.accepted.effects)),
+            effects=frozenset(map(Effect, effects)),
         )
-        found.append(Granted(publication, tool.server))
+        found.append(Granted(publication, server))
     return tuple(found)

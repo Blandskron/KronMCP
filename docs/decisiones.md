@@ -186,8 +186,22 @@ Es aleatoria, de 256 bits, y siempre caduca.
 - **Sin límite de intentos**, por lo mismo. Contarlos daría a un extraño una forma de cerrar el paso a los demás.
 - **Descartado:** guardar en memoria las claves ya comprobadas. Una revocada seguiría entrando un rato.
 - **Lo mismo vale para sus permisos:** se leen a la vez que ella y tampoco se guardan.
-- **Coste:** dos consultas a la base por petición, y sin base no entra nadie. Además se compilan las herramientas de esa clave.
-- **Revisar si** pesa en las mediciones de T1-09.
+- **Sí se guardan las definiciones aceptadas**, ya comprobadas y por organización, hasta 32 MiB de texto. Una revisión no cambia: aceptar otra versión o reclasificar es otra fila, así que se nota en la petición siguiente. El plan de Agnara se compila solo para la herramienta que se llama.
+- **Porque** al medirlo pesaba: con 100 herramientas concedidas, 250 ms por petición, y ahora 13. Con 16 clientes a la vez, de 5 a 21 peticiones por segundo. Medido el 27 de diciembre de 2026, con SQLite, en un portátil de 8 núcleos ocupado por otros programas: vale la comparación, no la cifra. La carga publicable es T1-13.
+- **Coste:** tres consultas a la base por petición, y sin base no entra nadie. Quien altere una revisión directamente en la base no lo verá hasta reiniciar.
+- **Revisar si** se miden más de 300 herramientas por clave.
+
+### ADR-23. El uso se limita por clave, en memoria
+
+Cada clave puede hacer 600 peticiones por minuto y tener 20 a la vez. Se cambia con [dos variables](manual.md#configuración); no se puede quitar.
+
+- **Porque** MCP lo exige: un servidor debe limitar las llamadas a herramientas ([especificación 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Un agente que entra en bucle es lo más probable.
+- **Cuenta todo**, también listar: cuesta lo mismo que llamar. Solo cuentan claves válidas, así que un extraño no gasta lo de nadie (ADR-21).
+- **Se contesta 429** con `Retry-After` y, en el cuerpo, un error de JSON-RPC con el motivo: MCP no dice cómo, y así el cliente oficial de Python lo enseña. No se ha ejecutado nada.
+- **Las rechazadas por frecuencia no cuentan.** Insistir no alarga la espera.
+- **Descartado:** contar en la base. Sería una escritura por petición, y en SQLite van de una en una.
+- **Coste:** cada proceso cuenta lo suyo y reiniciar lo pone a cero. Con varias réplicas, el límite se multiplica hasta T6-01.
+- **Revisar si** hacen falta límites distintos por cliente o por herramienta.
 
 ### ADR-22. La integración se describe en un archivo
 
