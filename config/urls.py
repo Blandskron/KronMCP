@@ -1,5 +1,3 @@
-"""Las páginas de la consola. Ninguna todavía: llegan con los usuarios (T1-05) y T1-10."""
+"""Las páginas del plano de control. El gateway no pasa por aquí (ADR-04)."""
 
-from django.urls import URLPattern, URLResolver
-
-urlpatterns: list[URLPattern | URLResolver] = []
+from console.urls import urlpatterns as urlpatterns

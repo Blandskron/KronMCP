@@ -1,0 +1,8 @@
+{% extends "console/base.html" %}
+{% block content %}
+<p>Has entrado como {{ user.email }}. Las pantallas de administración aún no existen.</p>
+<form method="post" action="{% url "logout" %}">
+{% csrf_token %}
+<button>Salir</button>
+</form>
+{% endblock %}

@@ -1,10 +1,10 @@
 # Arquitectura
 
-Qué hay, qué habrá y cómo encaja. Lo que aún no existe lleva su etapa del [roadmap](../ROADMAP.md). Los motivos están en [decisiones](decisiones.md).
+Para quien cambia KronMCP: qué hay y cómo encaja. Lo que aún no existe lleva su tarea del [roadmap](../ROADMAP.md). Los motivos están en [decisiones](decisiones.md); cómo usarlo, en el [manual](manual.md).
 
 ## Estado
 
-**Hoy hay un núcleo probado y una instancia que arranca vacía, no un producto.** El núcleo descubre un servidor MCP, publica sus herramientas a través de Agnara y las sirve a un cliente estándar, pero solo desde código. `kronmcp serve` prepara la base de datos y escucha; como aún no hay claves ni publicaciones, el gateway responde 401 a todo y la consola no tiene páginas. Lo que falta es la etapa [E1](../ROADMAP.md#e1-mvp).
+**Hoy se integra un servidor MCP por HTTP, o una API con OpenAPI, de principio a fin.** Un `kronmcp.toml` dice qué servidor, qué herramientas y qué cliente; `kronmcp apply` lo deja en la base, y el gateway lo sirve. No hay consola para verlo. Lo que falta está en el [roadmap](../ROADMAP.md).
 
 ## Vista general
 
@@ -18,26 +18,28 @@ flowchart LR
             engine["engine<br/>permiso · aprobación · validación · plazo"]
             agnara["Agnara"]
             upstream["upstream<br/>cliente MCP"]
+            connectors["connectors<br/>API con OpenAPI"]
             net["core.net<br/>salida protegida"]
         end
-        subgraph control["Plano de control · E1"]
-            console["console y api"]
+        subgraph control["Plano de control"]
+            console["kronmcp.toml<br/>console y api · E2"]
             registry["registry · access · tenancy · audit"]
         end
-        db[("SQLite o<br/>PostgreSQL · E1")]
+        db[("SQLite o<br/>PostgreSQL")]
     end
-    runner["runner aislado · E3<br/>STDIO y código"]
-    remote["Servidores MCP remotos"]
+    runner["runner aislado · E4<br/>STDIO y código"]
+    remote["Servidores MCP remotos y API"]
     client -->|"HTTPS + clave"| gateway --> engine --> agnara --> upstream --> net --> remote
+    agnara --> connectors --> net
     engine -.-> runner
-    admin -.-> console -.-> registry -.-> db
-    registry -.->|"instantánea"| engine
+    admin --> console --> registry --> db
+    registry -->|"lo concedido a la clave"| engine
 ```
 
 Las líneas continuas existen y están probadas; las discontinuas están previstas.
 
-- **Dos planos.** El de control escribe; el de ejecución solo lee una instantánea inmutable de lo publicado. Una consola caída no corta las llamadas.
-- **Una imagen, varios papeles:** `all` para empezar; `console` y `gateway` para separarlos sin cambiar nada más. `runner` llegará en E3 y `worker` en E4.
+- **Dos planos.** El de control escribe; el de ejecución solo lee, una vez por petición, lo concedido a la clave que llama. Una consola caída no corta las llamadas.
+- **Una imagen, varios papeles:** `all` para empezar; `console` y `gateway` para separarlos sin cambiar nada más. `runner` y `worker` llegarán en E4.
 - **Un monolito modular.** Lo único que se aísla en otro proceso es lo que ejecuta código ajeno.
 
 ## Recorrido de una llamada
@@ -50,7 +52,7 @@ sequenceDiagram
     participant U as upstream
     participant S as Servidor MCP
     C->>G: tools/call con su clave
-    G->>G: Host, Origin, tamaño y clave
+    G->>G: Host, Origin, tamaño, clave y límite
     G->>E: identidad, nombre público, argumentos
     E->>E: ¿existe y la tiene concedida?
     E->>E: ¿permiso? ¿necesita aprobación?
@@ -79,18 +81,19 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |
 | `gateway` | Servidor MCP que ven los clientes. Puro | `core`, `tools`, `engine` |
-| `connectors` | API, GraphQL y servicios como herramientas (E3). Puro | `core`, `tools` |
-| `runner` | Hablar con el proceso aislado que ejecuta STDIO y código (E3). Puro | `core`, `tools` |
-| `audit` | Eventos de administración (E1) | `core` |
+| `connectors` | API y servicios como herramientas: OpenAPI hoy; el resto, en E4. Puro | `core`, `tools` |
+| `runner` | Hablar con el proceso aislado que ejecuta STDIO y código (E4). Puro | `core`, `tools` |
+| `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
-| `tenancy` | Organización y proyecto (E1) | `core`, `audit` |
-| `access` | Usuarios, sesiones, claves y la decisión de permiso (E1) | `core`, `audit`, `tenancy` |
-| `registry` | Servidores, credenciales, versiones, publicaciones y revisiones (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
-| `installation` | Migrar, crear y rotar la clave maestra, y comprobar que se puede arrancar. Primer administrador, copia y recuperación (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
-| `console` | Pantallas (E1) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
+| `tenancy` | Organización y proyecto: de quién es cada dato | `core`, `audit` |
+| `access` | Cuentas, sesión, bloqueo de intentos y claves de API | `core`, `audit`, `tenancy` |
+| `registry` | Servidores, credenciales, herramientas, revisiones, publicaciones y permisos | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
+| `manifest` | `kronmcp.toml`: leerlo, comprobarlo y llevar la instancia a lo que dice | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
+| `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar y crear el primer administrador. Copia y restauración (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
+| `console` | Páginas de alta y de entrada. Las demás pantallas (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `gateway`, `vault`, `installation` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `connectors`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `registry`, `manifest`, `installation`, `console` y `config`; los demás tienen ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -98,10 +101,11 @@ Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` i
 
 | Contrato | Dónde | Quién lo cumple |
 |---|---|---|
-| `Invoke`: publicación y argumentos → resultado | [engine](../engine/engine.py) | `upstream` hoy; `connectors` y `runner` en E3; agentes en E4 |
-| `Authenticate`: clave → identidad con sus herramientas | [gateway](../gateway/app.py) | `access` en E1; KronIAM en E2 |
+| `Invoke`: publicación y argumentos → resultado | [engine](../engine/engine.py) | `upstream` y `connectors`; `runner` en E4 |
+| `Authenticate`: clave → identidad con sus herramientas | [gateway](../gateway/app.py) | `access`; KronIAM en E3 |
 | `Guard`: destino → IP permitida | [core.net](../core/net.py) | Toda salida, sin excepción |
-| `Publication`: lo que una persona aceptó | [tools](../tools/model.py) | `registry` la guardará en E1 |
+| `Publication`: lo que una persona aceptó | [tools](../tools/model.py) | `registry` guarda ya lo aceptado; [publicarlo y concederlo](../registry/publishing.py), también |
+| `Discover`: servidor → lo que ofrece | [registry](../registry/services.py) | [config](../config/discovery.py), con `upstream` o `connectors` |
 
 Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el contrato está mal.
 
@@ -135,51 +139,70 @@ No hay extensiones propias: un cliente MCP estándar no necesita saber que habla
 
 `github` y `issues.create` se publican como `github__issues_create`. Es el subconjunto que aceptan los clientes más estrictos: letras, cifras, `_` y `-`, hasta 64 caracteres. Si no cabe, se pide un alias; nunca se recorta. Un identificador de servidor no lleva guion bajo, así que dos servidores no pueden producir el mismo nombre.
 
-## Configuración
+## Comportamiento
 
-Todo por variables de entorno. Un valor inválido o un nombre desconocido impide arrancar, y el error dice cuál es la variable sin repetir su valor.
+Cómo se instala y se configura está en el [manual](manual.md#configuración).
 
-| Variable | Qué es | Sin ella |
-|---|---|---|
-| `KRONMCP_DATA_DIR` | Carpeta de datos, ruta absoluta que exista | No arranca |
-| `KRONMCP_DATABASE_URL` | `postgresql://usuario:clave@servidor:puerto/base` | SQLite en la carpeta de datos |
-| `KRONMCP_MASTER_KEY_FILE` | Clave maestra montada como secreto. KronMCP la lee; no la crea | `master.key` en la carpeta de datos |
-| `KRONMCP_PUBLIC_URL` | Dirección con la que se abre, como `https://mcp.example.com` | Solo contesta en el propio equipo |
-| `KRONMCP_ROLE` | `all`, `console` o `gateway` | `all` |
-| `KRONMCP_HOST` | IP en la que escucha | `127.0.0.1` |
-| `KRONMCP_PORT` | Puerto | `8090` |
+### Claves de API
 
-### Arranque
+Con ellas entran los clientes MCP, en la cabecera `Authorization: Bearer kronmcp_…`. Se crean y se revocan con `kronmcp client-key` y el archivo, o [desde código](../access/api_keys.py); la pantalla llega con T1-10. Una clave válida entra, pero solo ve lo que se le haya concedido.
 
-1. `kronmcp serve` con el papel `all` ejecuta antes `kronmcp migrate`: actualiza la base y, **solo la primera vez**, crea la clave maestra. Es para un único proceso.
-2. Con los demás papeles no migra. Si la base no está al día, no arranca y lo dice: `kronmcp migrate` se ejecuta una vez por despliegue. Todos comparten la base y la clave maestra.
-3. La base recuerda con qué clave maestra nació. Si falta o es otra, no arranca ([ADR-18](decisiones.md#adr-18-la-clave-maestra-es-un-archivo-fuera-de-la-base)).
+- **Se enseña una vez.** Se guardan su resumen y sus cuatro primeros caracteres aleatorios, para reconocerla.
+- **Caduca siempre**, entre 1 y 365 días después.
+- **Revocar es inmediato y definitivo.** Cada petición consulta la base, sin caché. Una llamada que ya estaba en marcha termina.
+- **Es de un proyecto**, no de quien la creó. La gestiona quien administra la instancia o, hasta que haya roles (T2-02), cualquier persona de su organización.
+- **Tiene un límite** de peticiones por minuto y a la vez ([ADR-24](decisiones.md#adr-24-el-uso-se-limita-por-clave-en-memoria)). Al pasarse, 429 y no se ejecuta nada.
+- **401 y 503 no son lo mismo.** Una clave desconocida, caducada o revocada recibe el mismo 401. Si la base no responde, nadie entra y se contesta 503: la clave puede ser buena.
 
-### Rotar la clave maestra
+### Servidores y herramientas
 
-Sin parar nada: cada proceso lee el archivo cuando lo necesita.
+Un servidor ajeno es de una organización. Se gestiona con el archivo o [desde código](../registry/services.py); la pantalla llega con T1-10.
 
-1. `kronmcp key rotate` pone una clave nueva delante y pasa a ella todo lo cifrado. La anterior sigue en el archivo.
-2. **Copia el archivo nuevo** antes de seguir. Una copia de la base solo se abre con la clave que tenía entonces.
-3. `kronmcp key retire` comprueba que la anterior ya no cifra nada y la quita. Reinicia antes la consola, o las sesiones abiertas dejarán de valer.
+1. **Registrar.** Se guardan su identificador, su dirección y su credencial. No se conecta todavía.
+2. **Comprobar.** Se le pregunta qué ofrece. Lo que no se puede publicar se devuelve con el motivo y no se guarda. Si no contesta en 60 segundos, no cambia nada.
+3. **Revisar y aceptar.** Una persona lee cada definición y la clasifica. Acepta la huella de lo que leyó: si mientras tanto cambió, se le pide que la revise otra vez.
+4. **Vigilar.** Al comprobar de nuevo, cada herramienta queda como nueva, aceptada, cambiada o desaparecida. Lo aceptado no se toca, y se enseña cada diferencia, también dentro de los esquemas.
 
-Si una orden se corta, repítela: `retire` y `kronmcp key renew` terminan lo que quedó a medias. Si algún dato no se puede abrir, se dice cuál y la clave anterior no se quita.
+- **Se comprueba cuando alguien lo pide.** Nada lo hace solo todavía.
+- **La credencial va cifrada junto con la dirección.** Cambiar la dirección en la base no la envía a otro sitio. Por eso un servidor no cambia de dirección: se registra otro.
+- **La dirección no admite `?` ni `#`**, donde suelen ir claves. Un servidor que solo acepte la clave ahí no se puede registrar.
+- **Aceptar no publica.** Es el paso siguiente.
+- **Borrar un servidor** se lleva su credencial, sus herramientas y sus revisiones. En la auditoría queda qué se hizo, no el texto aceptado.
 
-Con la clave **montada desde fuera**, KronMCP no la escribe: `kronmcp key new` da una línea nueva, se pone la primera en el archivo y `kronmcp key retire` renueva y avisa de cuándo quitar las demás.
+### Publicar y conceder
+
+Hacen falta las dos cosas. Lo hace [el archivo](decisiones.md#adr-22-la-integración-se-describe-en-un-archivo), con los mismos [servicios](../registry/publishing.py) que usará la consola.
+
+1. **Publicar** da a una herramienta aceptada su nombre público, único en la organización. Un alias sustituye al nombre de la herramienta, nunca al del servidor.
+2. **Conceder** la une a una clave. Sin eso, para esa clave no existe.
+
+- **Se lee en cada petición**, junto con la clave: retirar algo se nota en la siguiente. Si la base no responde, nadie entra.
+- **Se sirve lo último que se aceptó.** Un cambio del servidor no llega a los clientes hasta aceptarlo. Si deja de ofrecer la herramienta, se deja de servir.
+- **Despublicar retira los permisos.** Publicarla otra vez no los devuelve.
+
+### Auditoría de administración
+
+Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es de una, en qué organización. Se escribe **en la transacción del cambio**: si uno falla, el otro tampoco queda.
+
+- **Sin secretos.** El [catálogo](../audit/catalog.py) dice qué detalles admite cada acción. Lo que no esté ahí, un `Secret` o un texto libre se rechaza en vez de taparse. Qué entra en el catálogo lo decide quien lo revisa.
+- **Solo se añade.** KronMCP no puede cambiar ni borrar un evento.
+- **Un olvido falla en la CI.** [Una prueba](../tests/test_audit.py) recorre el código y no deja pasar una función que escriba en la base o en la clave maestra y no llame al registro. No ve si lo llama en todos los casos: eso lo prueba cada servicio.
+
+Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
 
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
 
 ## Datos
 
-Django con SQLite para probar y PostgreSQL en producción. Hoy solo guarda la fila de la instancia y las sesiones; lo que sigue llega en E1. Toda fila de cliente lleva `organization`. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
+Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instancia, las cuentas, las sesiones, las claves de API, los servidores con sus herramientas, la auditoría, las organizaciones y sus proyectos. Las definiciones aceptadas no se modifican: una revisión nueva es otra fila. Un secreto solo se guarda en una columna `SealedField`, que rechaza texto en claro. Redis o Valkey solo hará falta con varias réplicas, en E6.
 
-## Tecnología
+### De quién es cada dato
 
-| Pieza | Elección | Decisión |
-|---|---|---|
-| Ejecución | Agnara 1.0.x | [ADR-01](decisiones.md#adr-01-agnara-es-el-motor-de-ejecución) |
-| Protocolo | SDK oficial `mcp` 2.4.x | [ADR-03](decisiones.md#adr-03-el-protocolo-lo-habla-el-sdk-oficial-de-mcp) |
-| Plano de ejecución | Starlette y ASGI | [ADR-04](decisiones.md#adr-04-django-administra-y-una-aplicación-asgi-ejecuta) |
-| Plano de control | Django 5.2 LTS y DRF | [ADR-04](decisiones.md#adr-04-django-administra-y-una-aplicación-asgi-ejecuta) |
-| Esquemas | `jsonschema-rs` | [ADR-07](decisiones.md#adr-07-los-esquemas-se-validan-con-jsonschema-rs) |
-| Interfaz | KronDesignSystem, copiado sin CDN | [ADR-13](decisiones.md#adr-13-la-interfaz-usa-krondesignsystem-sin-cdn) |
+Una organización es un cliente y tiene proyectos. No hay ninguna por defecto: la registra quien instala. Cada `kronmcp.toml` crea la suya; la pantalla llega con T1-10.
+
+- **Toda tabla con datos de un cliente** hereda de [`OrganizationOwned`](../tenancy/models.py), con organización obligatoria.
+- **Consultarla sin decir cuál es un error**, también en producción: `Project.objects.all()` falla y `in_organization(...)` no. Lo que se salta la regla está en una lista con su motivo.
+- **Lo de otra organización y lo que no existe dan la misma respuesta**, un 404.
+- **Ninguna ruta nueva pasa la CI** hasta que se declare si enseña datos de una organización. Si los enseña, entra con su prueba de cruce.
+
+[Las pruebas](../tests/test_tenancy.py) lo comprueban en los dos motores.

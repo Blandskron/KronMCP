@@ -1,26 +1,24 @@
 # KronMCP by Blandskron
 
-Gateway y plataforma de administración de servidores y herramientas [MCP](https://modelcontextprotocol.io), autohospedable. **Powered by [Agnara](https://github.com/Blandskron/Agnara).**
+Un gateway [MCP](https://modelcontextprotocol.io) que corre en tu equipo o tu servidor: conecta tu proyecto con cualquier cliente MCP y tú decides qué herramientas se pueden usar. **Powered by [Agnara](https://github.com/Blandskron/Agnara).**
 
-> **En construcción: aún no es un producto.** No hay consola, usuarios ni ninguna versión publicada. Existe el núcleo, probado de extremo a extremo, una orden para inspeccionar servidores y una instancia que arranca vacía: todavía no deja entrar a nadie. Lo que falta está en el [roadmap](ROADMAP.md).
+> **En construcción.** Ya funciona con servidores MCP por HTTP y con API que tengan OpenAPI, pero hay que construir la imagen: no hay versión para descargar ni para producción. Lo que falta está en el [roadmap](ROADMAP.md).
 
-## Qué será
+## La idea
 
-Descargas una imagen, la arrancas, conectas un servidor MCP y publicas solo las herramientas que elijas. Cualquier cliente MCP las usa por una dirección, con sus permisos. Sin KronIAM ni ningún otro producto Kron obligatorio, y sin que nadie de fuera tenga que conocer Agnara.
+1. Descargas la imagen (hoy, la construyes).
+2. Le dices a tu agente: **«Integra KronMCP en este proyecto siguiendo su manual».**
+3. Revisas un archivo, decides qué se permite y tu cliente MCP ya lo usa.
 
-## Qué hay hoy
+Sin nube, sin cuentas de nadie y sin otro producto Kron obligatorio.
 
-| Pieza | Qué hace |
+## Qué puedes hacer hoy
+
+| Quieres | Ve a |
 |---|---|
-| [Cliente](upstream/client.py) | Descubre y llama a servidores MCP remotos, actuales y anteriores |
-| [Motor](engine/engine.py) | Ejecuta cada herramienta como capacidad de Agnara: permiso, aprobación, validación y plazo |
-| [Gateway](gateway/app.py) | Las sirve a un cliente MCP estándar, con clave y sin sesiones |
-| [Instancia](installation/services.py) | Prepara la base de datos, en SQLite o PostgreSQL, y la clave maestra ([configuración](docs/arquitectura.md#configuración)) |
-| [Red](core/net.py) | Impide llegar a la red interna desde una dirección registrada |
-
-Lo peligroso (borrar, ejecutar, pagos, datos sensibles, irreversible) se bloquea: todavía no hay quien lo apruebe.
-
-## Pruébalo
+| Integrarlo en un proyecto, tú o tu agente | [Manual](docs/manual.md): de cero a un cliente que llama, y qué no funciona todavía |
+| Saber si un servidor MCP es publicable | La orden de abajo |
+| Saber qué viene y en qué orden | [Roadmap](ROADMAP.md) |
 
 Con [uv](https://docs.astral.sh/uv/), que instala Python 3.14 si falta:
 
@@ -29,14 +27,16 @@ uv sync
 uv run kronmcp inspect https://servidor.example/mcp
 ```
 
-Enseña la versión del protocolo, qué herramientas se podrían publicar y cuáles se rechazan y por qué. No ejecuta ninguna. Con `--bearer-env VARIABLE` lee el token de una variable; con `--private servidor:puerto` autoriza un destino de tu red.
+Enseña qué herramientas se podrían publicar y cuáles se rechazan y por qué. No ejecuta ninguna.
 
-## Documentación
+## Qué lo hace distinto
 
-- [Investigación](docs/investigacion.md): Agnara, MCP y otras plataformas
-- [Arquitectura](docs/arquitectura.md) y [compatibilidad MCP](docs/arquitectura.md#compatibilidad-mcp)
-- [Decisiones](docs/decisiones.md) y lo que espera al propietario
-- [Modelo de amenazas](docs/seguridad.md) y [cómo avisar de un fallo](SECURITY.md)
-- [Cómo contribuir](CONTRIBUTING.md) y [registro de cambios](CHANGELOG.md)
+- **Nada se publica solo.** Si un servidor cambia una herramienta ya aceptada, el cambio espera una revisión.
+- **Lo peligroso se bloquea**: borrar, ejecutar, pagos, datos sensibles o irreversible. Todavía no hay forma de aprobarlo.
+- **Tu clave no viaja.** El servidor de destino recibe la suya, nunca la del cliente.
+
+## Para quien cambia KronMCP
+
+[Reglas para agentes y colaboradores](AGENTS.md) · [Arquitectura](docs/arquitectura.md) · [Decisiones](docs/decisiones.md) · [Seguridad: avisar de un fallo y modelo de amenazas](SECURITY.md) · [Cambios](CHANGELOG.md)
 
 Licencia [Apache-2.0](LICENSE). Los nombres y logotipos no se incluyen ([NOTICE](NOTICE)).

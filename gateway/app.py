@@ -5,14 +5,18 @@ por el SDK oficial, a los clientes anteriores que abren con ``initialize``.
 """
 
 import re
-from collections.abc import Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from mcp import MCPError
 from mcp.server import Server, ServerRequestContext
 from mcp.server.auth.middleware.auth_context import AuthContextMiddleware, get_access_token
-from mcp.server.auth.middleware.bearer_auth import BearerAuthBackend, RequireAuthMiddleware
+from mcp.server.auth.middleware.bearer_auth import (
+    AuthenticatedUser,
+    BearerAuthBackend,
+    RequireAuthMiddleware,
+)
 from mcp.server.auth.provider import AccessToken
 from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
@@ -28,23 +32,92 @@ from mcp_types import (
     ToolAnnotations,
 )
 from starlette.applications import Starlette
+from starlette.authentication import AuthenticationError
 from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
+from starlette.requests import HTTPConnection
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from core.errors import UnknownTool
 from engine.engine import Engine, Identity, Outcome
+from gateway.limits import Limited, Limits
 from tools.model import Effect, Publication
 
 MAX_BODY = 1024 * 1024
 PAGE = 100
+# De los que JSON-RPC deja a cada servidor. MCP no define uno para esto.
+_LIMITED = -32000
 _REQUEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,127}")
 
 
-class Authenticate(Protocol):
-    """De una clave a una identidad. ``None`` si no vale, sin decir por qué."""
+class Unavailable(AuthenticationError):
+    """Ahora no se puede comprobar la clave. No entra nadie."""
 
-    async def __call__(self, key: str) -> Identity | None: ...
+
+class Exhausted(AuthenticationError):
+    """La clave vale, pero ya ha pedido demasiado. Corta antes de leer sus permisos."""
+
+    def __init__(self, limited: Limited) -> None:
+        super().__init__(limited.message)
+        self.limited = limited
+
+
+def _refuse(conn: HTTPConnection, error: AuthenticationError) -> Response:
+    if isinstance(error, Exhausted):
+        return _wait(error.limited)
+    return PlainTextResponse("no disponible", status_code=503)
+
+
+def _wait(limited: Limited) -> Response:
+    """Un error del protocolo en el cuerpo: así los clientes enseñan el motivo, no solo «429»."""
+    message = f"{limited.code}: {limited.message} Repite en {limited.wait} s."
+    return JSONResponse(
+        {"jsonrpc": "2.0", "id": None, "error": {"code": _LIMITED, "message": message}},
+        status_code=429,
+        headers={"Retry-After": str(limited.wait)},
+    )
+
+
+class _AtOnce:
+    """Un sitio por petición hasta que termina su respuesta, también si el cliente se va."""
+
+    def __init__(self, app: ASGIApp, limits: Limits) -> None:
+        self._app = app
+        self._limits = limits
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        user = scope.get("user")
+        if scope["type"] != "http" or not isinstance(user, AuthenticatedUser):
+            # Sin clave válida no hay a quién contar, y más adelante no entra.
+            await self._app(scope, receive, send)
+            return
+        try:
+            with self._limits.one(user.access_token.client_id):
+                await self._app(scope, receive, send)
+        except Limited as limited:
+            await _wait(limited)(scope, receive, send)
+
+
+@dataclass(frozen=True)
+class Access:
+    """Quién llama y el motor con lo suyo. Se leen a la vez: no pueden contradecirse."""
+
+    identity: Identity
+    engine: Engine
+
+
+class Authenticate(Protocol):
+    """De una clave a lo que puede usar ahora. ``None`` si no vale, sin decir por qué.
+
+    Se consulta en cada petición: revocar o despublicar surte efecto en la siguiente.
+
+    Si no puede saberlo, lanza ``Unavailable``: el cliente no debe descartar una clave buena. Si ya
+    pidió demasiado, ``Exhausted``.
+    """
+
+    async def __call__(self, key: str) -> Access | None: ...
 
 
 class _Verifier:
@@ -54,18 +127,21 @@ class _Verifier:
         self._authenticate = authenticate
 
     async def verify_token(self, token: str) -> AccessToken | None:
-        identity = await self._authenticate(token)
-        if identity is None:
+        access = await self._authenticate(token)
+        if access is None:
             return None
-        return AccessToken(token="", client_id=identity.id, scopes=sorted(identity.tools))
+        return AccessToken(
+            token="", client_id=access.identity.id, scopes=[], claims={"access": access}
+        )
 
 
-def _identity() -> Identity:
+def _access() -> Access:
     token = get_access_token()
-    if token is None:
+    access = (token.claims or {}).get("access") if token else None
+    if not isinstance(access, Access):
         # Sin el control de acceso delante no se atiende nada.
         raise MCPError(code=INTERNAL_ERROR, message="Sin identidad")
-    return Identity(token.client_id, frozenset(token.scopes))
+    return access
 
 
 def _without_headers(node: Any) -> Any:
@@ -106,23 +182,22 @@ def _answer(outcome: Outcome) -> CallToolResult:
 
 
 def build(
-    current: Callable[[], Engine],
     authenticate: Authenticate,
     *,
     hosts: list[str],
+    limits: Limits,
     origins: list[str] | None = None,
     path: str = "/mcp",
 ) -> Starlette:
-    """``current`` se consulta en cada petición: revocar o despublicar surte efecto al momento.
-
-    ``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
+    """``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
     navegador no puede usar el extremo desde otra página.
     """
 
     async def list_tools(
         ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
     ) -> ListToolsResult:
-        visible = current().visible(_identity())
+        access = _access()
+        visible = access.engine.visible(access.identity)
         cursor = params.cursor if params else None
         # El cursor es el último nombre visto: sigue valiendo aunque lo publicado cambie.
         rest = [item for item in visible if cursor is None or item.name > cursor]
@@ -140,10 +215,11 @@ def build(
     ) -> CallToolResult:
         if params.task or params.input_responses is not None or params.request_state is not None:
             raise MCPError(code=INVALID_PARAMS, message="Ni tareas ni reanudaciones se admiten")
+        access = _access()
         request = str(ctx.request_id)
         try:
-            outcome = await current().call(
-                _identity(),
+            outcome = await access.engine.call(
+                access.identity,
                 params.name,
                 params.arguments or {},
                 request=request if _REQUEST.fullmatch(request) else None,
@@ -171,8 +247,11 @@ def build(
         routes=[Route(path, endpoint=RequireAuthMiddleware(StreamableHTTPASGIApp(manager), []))],
         middleware=[
             Middleware(
-                AuthenticationMiddleware, backend=BearerAuthBackend(_Verifier(authenticate))
+                AuthenticationMiddleware,
+                backend=BearerAuthBackend(_Verifier(authenticate)),
+                on_error=_refuse,
             ),
+            Middleware(_AtOnce, limits=limits),
             Middleware(AuthContextMiddleware),
         ],
         lifespan=lifespan,

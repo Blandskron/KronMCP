@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "kronmcp.toml",
+  "description": "Qué servidores MCP usa un proyecto, qué herramientas se aceptan y qué cliente usa cada una.",
+  "type": "object",
+  "required": ["version", "project"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "description": "Versión de este formato: 1.", "const": 1 },
+    "project": {
+      "description": "Identificador del proyecto: minúsculas, números y guiones, 30 como mucho. Cambiarlo es empezar otro.",
+      "type": "string",
+      "maxLength": 30,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "servers": {
+      "description": "Servidores MCP. El identificador es el prefijo de sus herramientas: minúsculas, números y guiones, 30 como mucho.",
+      "type": "object",
+      "propertyNames": { "maxLength": 30, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+      "additionalProperties": {
+        "description": "Un servidor MCP por HTTP, con «mcp», o una API, con «api» y «openapi».",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mcp": {
+            "description": "Dirección de Streamable HTTP, sin claves: «http://servidor:puerto/mcp».",
+            "type": "string",
+            "maxLength": 2000
+          },
+          "api": {
+            "description": "Dirección de la API, sin claves, a la que se añade cada ruta: «http://servidor:puerto». Los servidores que diga su OpenAPI no cuentan.",
+            "type": "string",
+            "maxLength": 2000
+          },
+          "openapi": {
+            "description": "Su OpenAPI 3.0 o 3.1 en JSON: una dirección, o un archivo relativo a la carpeta de kronmcp.toml.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "credential": {
+            "description": "De dónde se lee el secreto. Nunca el secreto: esto se guarda en el repositorio.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "description": "Archivo que lo contiene. Relativo a la carpeta de kronmcp.toml.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "env": {
+                "description": "Nombre de la variable de entorno que lo contiene, en mayúsculas.",
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,99}$"
+              },
+              "header": {
+                "description": "Cabecera en la que se envía tal cual. Sin ella, «Authorization: Bearer …».",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9-]{1,64}$"
+              }
+            }
+          },
+          "tools": {
+            "description": "Herramientas u operaciones aceptadas, con el nombre que les da su servidor. Lo que no está aquí no se publica.",
+            "type": "object",
+            "propertyNames": { "pattern": "^[A-Za-z0-9_.-]{1,128}$" },
+            "additionalProperties": {
+              "description": "Lo que una persona revisó.",
+              "type": "object",
+              "required": ["effects", "fingerprint"],
+              "additionalProperties": false,
+              "properties": {
+                "effects": {
+                  "description": "Qué puede hacer. Los cinco últimos no se ejecutan sin aprobación.",
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "description": "Un efecto.",
+                    "enum": ["read", "write", "modify", "delete", "execute", "financial", "sensitive", "irreversible"]
+                  }
+                },
+                "fingerprint": {
+                  "description": "Huella de la definición revisada: 64 cifras hexadecimales. La da «kronmcp plan --json».",
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "alias": {
+                  "description": "Nombre público, detrás del prefijo del servidor. Hace falta si el original no cabe.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "clients": {
+      "description": "Quién se conecta: un editor, un agente, una aplicación. El nombre lleva minúsculas, números y guiones.",
+      "type": "object",
+      "propertyNames": { "maxLength": 30, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+      "additionalProperties": {
+        "description": "Un cliente MCP. Su clave se pide aparte, con «kronmcp client-key».",
+        "type": "object",
+        "required": ["tools"],
+        "additionalProperties": false,
+        "properties": {
+          "tools": {
+            "description": "Nombres públicos que puede usar, como «servidor__herramienta».",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "description": "Un nombre público.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ on:
   pull_request:
 
 # Ningún trabajo de este flujo recibe secretos ni publica: aquí corren las dependencias y el
-# escáner. Publicar será otro flujo, con su propia identidad (docs/seguridad.md, A-14).
+# escáner. Publicar será otro flujo, con su propia identidad (SECURITY.md, A-14).
 permissions:
   contents: read
 

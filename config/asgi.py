@@ -10,11 +10,18 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
-from core.errors import UnknownTool
+from access.api_keys import identify
+from connectors.api import Api
+from core.net import Guard
 from core.settings import Settings
-from engine.engine import Engine, Identity
-from gateway.app import build
+from engine.engine import Engine, Identity, Invoke
+from gateway.app import Access, Authenticate, Exhausted, Unavailable, build
+from gateway.limits import Limited, Limits
+from registry.models import McpServer
+from registry.publishing import granted_to
+from registry.services import reach
 from tools.model import Publication, Result
+from upstream.client import Upstream
 
 
 def _database_answers() -> bool:
@@ -45,21 +52,51 @@ def _readiness() -> Any:
     return ready
 
 
-async def _nobody(key: str) -> Identity | None:
-    """Todavía no hay claves (T1-06): nadie entra."""
-    return None
+def _invoke(servers: dict[str, McpServer], upstream: Upstream, api: Api) -> Invoke:
+    async def call(publication: Publication, arguments: dict[str, Any]) -> Result:
+        # La credencial se abre aquí, y no al listar: solo si se va a usar.
+        server = await anyio.to_thread.run_sync(reach, servers[publication.server])
+        definition = publication.definition
+        if definition.operation:
+            return await api.call(server, definition.operation, arguments)
+        return await upstream.call(server, definition.name, arguments)
+
+    return call
 
 
-async def _nothing(publication: Publication, arguments: dict[str, Any]) -> Result:
-    raise UnknownTool("No hay nada publicado.")
+def _authenticate(upstream: Upstream, api: Api, limits: Limits) -> Authenticate:
+    def read(key: str) -> Access | None:
+        try:
+            found = identify(key)
+            if found:
+                limits.spend(str(found))
+            granted = granted_to(found) if found else ()
+        except Error:
+            # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
+            raise Unavailable from None
+        except Limited as limited:
+            raise Exhausted(limited) from None
+        finally:
+            connection.close()
+        if found is None:
+            return None
+        publications = [item.publication for item in granted]
+        servers = {item.server.slug: item.server for item in granted}
+        identity = Identity(str(found), frozenset(item.name for item in publications))
+        return Access(identity, Engine(publications, _invoke(servers, upstream, api)))
+
+    async def authenticate(key: str) -> Access | None:
+        return await anyio.to_thread.run_sync(read, key)
+
+    return authenticate
 
 
 def _gateway(settings: Settings) -> Starlette:
-    """Sin claves ni publicaciones, que llegan con T1-06 y T1-08, responde 401 a todo."""
-    empty = Engine([], _nothing)
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
-    return build(lambda: empty, _nobody, hosts=hosts)
+    guard = Guard(private=settings.private_servers)
+    limits = Limits(settings.calls_per_minute, settings.calls_at_once)
+    return build(_authenticate(Upstream(guard), Api(guard), limits), hosts=hosts, limits=limits)
 
 
 def create(settings: Settings) -> Starlette:

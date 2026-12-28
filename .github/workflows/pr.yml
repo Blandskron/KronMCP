@@ -1,4 +1,4 @@
-# De dónde viene un pull request, cómo se llama su rama y su título. Reglas: CONTRIBUTING.md.
+# De dónde viene un pull request, cómo se llama su rama y su título. Reglas: AGENTS.md.
 name: Pull request
 
 on:

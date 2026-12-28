@@ -1,4 +1,4 @@
-"""Lo que ejecuta la CI está fijado y no recibe credenciales (docs/seguridad.md, A-14)."""
+"""Lo que ejecuta la CI está fijado y no recibe credenciales (SECURITY.md, A-14)."""
 
 import re
 from pathlib import Path

@@ -21,6 +21,15 @@ def test_defaults_serve_this_machine_only(tmp_path: Path) -> None:
     assert (settings.host, settings.port, settings.role) == ("127.0.0.1", 8090, Role.ALL)
     assert settings.postgresql is None
     assert settings.master_key_file == tmp_path / "master.key"
+    assert settings.private_servers == frozenset()
+    assert (settings.calls_per_minute, settings.calls_at_once) == (600, 20)
+
+
+def test_private_servers_are_listed_one_by_one(tmp_path: Path) -> None:
+    listed = "MCP.lan:8000, 10.0.0.5:080"
+    settings = load({"KRONMCP_DATA_DIR": str(tmp_path), "KRONMCP_PRIVATE_SERVERS": listed})
+
+    assert settings.private_servers == {"mcp.lan:8000", "10.0.0.5:80"}
 
 
 @pytest.mark.parametrize(
@@ -46,9 +55,21 @@ def test_defaults_serve_this_machine_only(tmp_path: Path) -> None:
         ("KRONMCP_ROLE", ""),
         ("KRONMCP_ROLE", "worker"),
         ("KRONMCP_HOST", "todas"),
+        ("KRONMCP_PRIVATE_SERVERS", ""),
+        ("KRONMCP_PRIVATE_SERVERS", "mcp.lan"),
+        ("KRONMCP_PRIVATE_SERVERS", "mcp.lan:0"),
+        ("KRONMCP_PRIVATE_SERVERS", "*:80"),
+        ("KRONMCP_PRIVATE_SERVERS", "http://mcp.lan:80"),
+        ("KRONMCP_PRIVATE_SERVERS", "mcp.lan:80,"),
         ("KRONMCP_PORT", "0"),
         ("KRONMCP_PORT", "65536"),
         ("KRONMCP_PORT", "+80"),
+        # Quitar los límites no es una opción.
+        ("KRONMCP_CALLS_PER_MINUTE", "0"),
+        ("KRONMCP_CALLS_PER_MINUTE", "100001"),
+        ("KRONMCP_CALLS_PER_MINUTE", ""),
+        ("KRONMCP_CALLS_AT_ONCE", "-1"),
+        ("KRONMCP_CALLS_AT_ONCE", "ilimitado"),
     ],
 )
 def test_a_wrong_value_names_the_variable_and_not_the_value(
@@ -80,7 +101,7 @@ def test_the_database_address_is_taken_apart(tmp_path: Path) -> None:
 
 
 def test_every_variable_is_documented() -> None:
-    text = (ROOT / "docs/arquitectura.md").read_text(encoding="utf-8")
+    text = (ROOT / "docs/manual.md").read_text(encoding="utf-8")
 
     assert [name for name in sorted(KNOWN) if f"| `{name}` |" not in text] == []
 

@@ -1,4 +1,4 @@
-"""Secretos y clave maestra (docs/seguridad.md, A-11 y A-12)."""
+"""Secretos y clave maestra (SECURITY.md, A-11 y A-12)."""
 
 import base64
 import copy

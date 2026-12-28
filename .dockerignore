@@ -1,10 +1,17 @@
 # Lista de permitidos: lo que no aparece aquí no llega a la construcción.
 *
+!access
+!audit
 !config
+!connectors
+!console
 !core
 !engine
 !gateway
 !installation
+!manifest
+!registry
+!tenancy
 !tools
 !upstream
 !vault
