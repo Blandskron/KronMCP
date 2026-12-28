@@ -44,5 +44,10 @@ LABEL org.opencontainers.image.title="KronMCP" \
 USER 10001:10001
 VOLUME /data
 EXPOSE 8090
-# La orden por defecto y la sonda del contenedor llegan con Compose, en T1-12.
+# Aquí se monta la carpeta con kronmcp.toml, y desde aquí lo buscan las órdenes.
+WORKDIR /kronmcp
+# «-P»: la carpeta montada no puede poner su propio «config» en lugar del nuestro.
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 --start-period=60s --start-interval=1s \
+    CMD ["python", "-P", "-m", "config.probe"]
 ENTRYPOINT ["kronmcp"]
+CMD ["serve"]
