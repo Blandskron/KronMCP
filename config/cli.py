@@ -342,6 +342,31 @@ def _client_key(args: argparse.Namespace) -> None:
     )
 
 
+def connect(args: argparse.Namespace) -> int:
+    """Sin base de datos: solo dice qué escribir. La clave la da «client-key»."""
+    from config.clients import APPS, variable
+
+    try:
+        manifest, _ = _manifest(args.file)
+        if args.client not in {client.name for client in manifest.clients}:
+            raise ConfigurationError(f"el archivo no declara [clients.{_clean(args.client)}]")
+        settings = load(os.environ)
+    except (ConfigurationError, KronError) as error:
+        print(f"kronmcp: {error}", file=sys.stderr)
+        return 1
+    app, name = APPS[args.app], variable(manifest.project, args.client)
+    url = settings.public_url or f"http://localhost:{settings.port}"
+    print(app.write(manifest.project, f"{url}/mcp", name))
+    print(
+        f"Escríbelo en {app.file}, en UTF-8, en la carpeta del proyecto. "
+        f"Si ya existe, {app.place}.\n"
+        f"No lleva la clave: {app.title} la lee de la variable {name}, que debe existir al "
+        f"abrirlo. Su valor lo da «kronmcp client-key {args.client}».\n{app.then}",
+        file=sys.stderr,
+    )
+    return 0
+
+
 def _schema() -> None:
     from manifest.model import SCHEMA
 
@@ -586,6 +611,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     client.add_argument("--replace", action="store_true", help="Revoca las que ya tuviera.")
     _add_file(client)
+    join = commands.add_parser(
+        "connect", help="Escribe en la salida lo que necesita un cliente MCP para entrar."
+    )
+    join.add_argument("client", metavar="CLIENTE", help="El de [clients] en kronmcp.toml.")
+    join.add_argument("--app", required=True, choices=("claude-code", "codex"))
+    _add_file(join)
     check = commands.add_parser(
         "doctor", help="Recorre la integración como un cliente real y dice qué falla y qué hacer."
     )
@@ -627,6 +658,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _with_django(lambda: _apply(args))
         case "client-key":
             return _with_django(lambda: _client_key(args))
+        case "connect":
+            return connect(args)
         case "doctor":
             return doctor(args)
         case "schema":

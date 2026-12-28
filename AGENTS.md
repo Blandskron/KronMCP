@@ -89,6 +89,7 @@ uv run python deploy/check_image.py kronmcp:0.0.0    # vulnerabilidades, secreto
 - **Un módulo nuevo** se añade en `pyproject.toml` y en `.dockerignore`; sus reglas ya están en [tests/architecture.py](tests/architecture.py) y en la tabla de la [arquitectura](docs/arquitectura.md#módulos), que deben coincidir. **Un paquete externo**, en `EXTERNAL`, solo para el módulo que lo usa.
 - **Una migración:** `python -m django makemigrations`, con `DJANGO_SETTINGS_MODULE=kronmcp_test_settings` y `tests` en `PYTHONPATH`.
 - **Los servidores de prueba** son de verdad, con uvicorn en un puerto libre ([tests/samples.py](tests/samples.py)). El servidor ajeno simulado es `Fake`, en [tests/test_end_to_end.py](tests/test_end_to_end.py).
+- **Un cliente nuevo en `kronmcp connect`** entra con su prueba en [tests/test_connect.py](tests/test_connect.py), que abre el programa real. No corre en la CI: necesita su ruta en `KRONMCP_TEST_CLAUDE` o `KRONMCP_TEST_CODEX`.
 - **Los documentos se prueban:** enlaces, tareas citadas, variables de configuración y suma de puntos del roadmap. Las órdenes del [manual](docs/manual.md), a mano: si cambias una, ejecútala.
 
 ## Estilo
