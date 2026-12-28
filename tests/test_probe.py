@@ -1,5 +1,6 @@
 """T1-12: la sonda de la imagen dice la verdad, sin Docker. Con él, en ``test_image``."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,9 @@ def app(status: int) -> Starlette:
 
 @pytest.fixture(autouse=True)
 def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Las de las pruebas no existen en la imagen, y una desconocida es un error.
+    for name in [name for name in os.environ if name.startswith("KRONMCP_")]:
+        monkeypatch.delenv(name)
     monkeypatch.setenv("KRONMCP_DATA_DIR", str(tmp_path))
     # Como en la imagen: escucha en todas, y se llama a la propia.
     monkeypatch.setenv("KRONMCP_HOST", "0.0.0.0")
@@ -31,11 +35,13 @@ def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(("status", "code"), [(200, 0), (503, 1), (307, 1)])
 def test_only_a_ready_instance_is_healthy(
-    status: int, code: int, monkeypatch: pytest.MonkeyPatch
+    status: int, code: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with serve(app(status)) as host:
         monkeypatch.setenv("KRONMCP_PORT", host.rpartition(":")[2])
         assert main() == code
+    # Lo dice por lo que contestó, no por otro fallo.
+    assert capsys.readouterr().out.strip() == str(status)
 
 
 def test_nobody_listening_or_a_bad_setting_is_not_healthy(
@@ -43,6 +49,9 @@ def test_nobody_listening_or_a_bad_setting_is_not_healthy(
 ) -> None:
     monkeypatch.setenv("KRONMCP_PORT", "1")
     assert main() == 1
+    assert "no contesta" in capsys.readouterr().err
     monkeypatch.setenv("KRONMCP_PORT", "secreto")
     assert main() == 1
-    assert "secreto" not in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert "KRONMCP_PORT" in error
+    assert "secreto" not in error
