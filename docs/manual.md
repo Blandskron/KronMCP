@@ -169,7 +169,32 @@ docker compose exec -T kronmcp kronmcp client-key editor
 
 Escribe la clave **una sola vez**; dura 90 días, o lo que diga `--days`. Otra orden da otra clave sin anular la anterior; con `--replace`, la anula.
 
-En la configuración de servidores MCP por HTTP de tu cliente:
+`connect` da lo que hay que escribir en tu cliente. **No lleva la clave**, así que se puede subir al repositorio: dice de qué variable de entorno la lee.
+
+```bash
+docker compose exec -T kronmcp kronmcp connect editor --app claude-code
+```
+
+| Cliente | `--app` | Va en | Probado el 28 de diciembre de 2026 |
+|---|---|---|---|
+| Claude Code | `claude-code` | `.mcp.json` | 2.1.220 |
+| Codex | `codex` | `.codex/config.toml`, en un proyecto de confianza | 0.167.0-alpha.4.1 |
+
+- **Si el archivo ya existe**, añade solo lo nuevo. Escríbelo en UTF-8: el `>` de Windows PowerShell 5.1 no lo hace, y Claude Code no lo lee.
+- **Pasa la clave a la variable sin verla ni copiarla**, y abre el cliente desde esa misma terminal. Con el proyecto `mi-proyecto` y el cliente `editor`:
+
+```bash
+export MCP_KEY_MI_PROYECTO_EDITOR="$(docker compose exec -T kronmcp kronmcp client-key editor)"
+```
+
+```powershell
+$env:MCP_KEY_MI_PROYECTO_EDITOR = docker compose exec -T kronmcp kronmcp client-key editor
+```
+
+- **Dura lo que la terminal.** Para que quede, guárdala en las variables de tu usuario o en tu gestor de secretos, nunca en el proyecto.
+- **La dirección** es `KRONMCP_PUBLIC_URL`. Si publicas otro puerto, ponla: `http://localhost:9100`.
+
+En cualquier otro cliente MCP por HTTP, sin probar todavía:
 
 - Dirección: `http://localhost:8090/mcp`
 - Cabecera: `Authorization: Bearer kronmcp_…`

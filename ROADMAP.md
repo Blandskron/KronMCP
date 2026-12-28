@@ -2,13 +2,13 @@
 
 **La meta:** alguien necesita un MCP para su proyecto. Descarga la imagen, le dice a su agente «intégralo» y el agente lo deja funcionando con solo el [manual](docs/manual.md). La persona revisa un archivo y decide qué se puede usar.
 
-**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen: `init`, `plan`, `apply` y `doctor` están hechos y probados. Falta probarlo con agentes y publicarla: lo que queda de la [E1](#e1-un-archivo-un-mcp).
+**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen: `init`, `plan`, `apply`, `connect` y `doctor` están hechos y probados. Falta probarlo con agentes y publicarla: lo que queda de la [E1](#e1-un-archivo-un-mcp).
 
 Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de aquí: qué hay está en el [registro de cambios](CHANGELOG.md), y cómo encaja, en la [arquitectura](docs/arquitectura.md).
 
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
-| [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 27 |
+| [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 24 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 61 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
@@ -46,9 +46,8 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T1-20 | `kronmcp connect` | P0 | — | Da la configuración exacta para cada cliente admitido, sin escribir la clave en el repositorio; cada una, probada con ese cliente de verdad | 3 |
 | T1-22 | Plantillas para proyectos sin API | P1 | — | Un servidor mínimo con el SDK oficial, en Python y en TypeScript, que arranca junto a KronMCP y pasa `doctor` | 3 |
-| T1-19 | Manual probado con agentes | P0 | T1-20 | `kronmcp guide` enseña el manual desde la imagen. Agentes de dos proveedores, con solo el manual, integran un proyecto con MCP, otro con OpenAPI y otro sin nada; se publica cuántos lo logran, cuánto tardan y dónde fallan | 5 |
+| T1-19 | Manual probado con agentes | P0 | — | `kronmcp guide` enseña el manual desde la imagen. Agentes de dos proveedores, con solo el manual, integran un proyecto con MCP, otro con OpenAPI y otro sin nada; se publica cuántos lo logran, cuánto tardan y dónde fallan | 5 |
 | T2-15 | Piloto con KronFlow | P0 | — | Contra un KronFlow en marcha: un cliente consulta un contacto, y lo que escribe no se ejecuta sin permiso. Lo que obligue a cambiar KronFlow se propone allí | 3 |
 | T1-13 | Compatibilidad y carga | P0 | — | Paginación y cancelación por HTTP; SDK de TypeScript y dos clientes de escritorio reales; carga publicada con su equipo y sus límites | 5 |
 | T1-14 | Copia y recuperación | P0 | — | Una copia se restaura en otra máquina siguiendo el manual | 3 |
@@ -151,7 +150,7 @@ Un fallo se arregla o se escribe como límite; no se omite.
 | G1 Código | Formato, análisis estático y tipos sin errores; dependencias en un solo sentido | En CI |
 | G2 Pruebas | Unidad, integración y extremo a extremo, en SQLite y en PostgreSQL. Cada criterio, con su prueba | En CI |
 | G3 Seguridad | Amenaza nueva con prueba; cruce entre organizaciones; fuga de secretos | Parcial: el cruce se prueba en las consultas; aún no hay rutas con datos |
-| G4 Compatibilidad MCP | Las dos eras con el SDK oficial; otros clientes desde T1-13 | Parcial: SDK de Python |
+| G4 Compatibilidad MCP | Las dos eras con el SDK oficial; otros clientes desde T1-13 | Parcial: SDK de Python; Claude Code y Codex, a mano, con [su prueba](tests/test_connect.py) |
 | G5 Contrato | Ningún cambio incompatible sin declarar: el archivo, desde la 0.1; la API, desde T2-11 | Pendiente |
 | G6 Imagen | `amd64` y `arm64`, sin root, SBOM, ninguna vulnerabilidad crítica sin excepción fechada | En CI, sin publicar |
 | G7 Datos | Migra desde la versión anterior; copia y restauración probadas | Desde T1-14 |
