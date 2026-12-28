@@ -190,7 +190,7 @@ Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es 
 
 Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
 
-`/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos.
+`/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos. La imagen [pregunta por la segunda](../config/probe.py) para decir si está sana.
 
 ## Datos
 

@@ -8,7 +8,6 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
-from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -109,11 +108,8 @@ def _file(
 
 
 def _local(settings: Settings) -> str:
-    """Desde aquí. «0.0.0.0» es dónde escucha, no a dónde se va."""
-    host = ip_address(settings.host)
-    if host.is_unspecified:
-        host = ip_address("127.0.0.1" if host.version == 4 else "::1")
-    return f"http://{host if host.version == 4 else f'[{host}]'}:{settings.port}"
+    host = settings.local_host
+    return f"http://{f'[{host}]' if ':' in host else host}:{settings.port}"
 
 
 def _guard(url: str) -> net.Guard:

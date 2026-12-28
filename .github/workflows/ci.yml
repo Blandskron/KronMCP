@@ -94,5 +94,6 @@ jobs:
         run: |
           uv run python deploy/build_image.py
           echo "KRONMCP_TEST_IMAGE=kronmcp:$(uv version --short)" >> "$GITHUB_ENV"
-      - run: uv run pytest tests/test_image.py
+      # «-rP» enseña cuánto se tarda del archivo a listar herramientas.
+      - run: uv run pytest tests/test_image.py -rP
       - run: uv run python deploy/check_image.py "$KRONMCP_TEST_IMAGE" --sbom sbom.cdx.json

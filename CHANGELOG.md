@@ -24,6 +24,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 
 **Operar**
 
+- Imagen que atiende sin más configuración que su servicio en el `compose.yaml`: sin root, en solo lectura y con sonda.
 - `kronmcp serve` y `migrate`, con SQLite o PostgreSQL, papeles `all`, `console` y `gateway`, y sondas `/livez` y `/readyz`.
 - Primer administrador con un código del registro, cuentas locales y bloqueo progresivo de intentos.
 - Organizaciones y proyectos con sus datos separados, y auditoría de administración. Aún no hay pantalla para leerla.
