@@ -2,7 +2,7 @@
 
 **¿Vienes a integrar KronMCP en otro proyecto?** Lee el [manual](docs/manual.md); esto es para cambiar KronMCP.
 
-**Estado:** en marcha la [E1](ROADMAP.md#e1-un-archivo-un-mcp). Hay núcleo, organizaciones, cuentas, claves de API, servidores revisados, herramientas publicadas y concedidas, API con OpenAPI y `kronmcp.toml` para prepararlo todo, con `init` y `doctor`; no hay consola. Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+**Estado:** un proyecto con MCP por HTTP u OpenAPI se integra de principio a fin con `kronmcp.toml`; no hay consola ni versión publicada. Lo que falta, en el [roadmap](ROADMAP.md). Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
 
 ## Trabajo
 
@@ -10,10 +10,10 @@
 2. Para apartarte de una decisión, cámbiala en [decisiones](docs/decisiones.md) con el motivo, en el mismo cambio.
 3. No llames implementado, validado o seguro a algo sin código o prueba enlazados. Un servidor simulado no es una integración real: dilo.
 4. **No supongas que Agnara hace algo.** Compruébalo en la versión instalada. Si falta, apúntalo en [decisiones](docs/decisiones.md#lo-que-falta-en-agnara); no copies su código ni toques su repositorio.
-5. Ramas y commits, según [CONTRIBUTING](CONTRIBUTING.md). Nadie sube directamente a `main` ni a `develop`.
+5. Ramas, commits y pull requests, según [este apartado](#ramas-y-pull-requests). Nadie sube directamente a `main` ni a `develop`.
 6. No publiques imágenes ni versiones, ni cambies otros repositorios, sin autorización del propietario.
 7. MCP cambia: comprueba cada detalle en la especificación oficial, no de memoria, y anota su versión.
-8. No añadas un documento si cabe en uno existente. Al terminar una tarea, actualiza su documento y `CHANGELOG.md` si algo se nota.
+8. No añadas un documento si cabe en uno existente. Al terminar una tarea, quítala del [roadmap](ROADMAP.md), actualiza su documento y, si algo se nota, `CHANGELOG.md`.
 
 ## Reglas que no se rompen
 
@@ -26,7 +26,7 @@
 **Código**
 
 - Los módulos puros no importan Django ([reglas](tests/architecture.py)). Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP.
-- Un origen nuevo de herramientas no cambia el motor.
+- Un origen nuevo de herramientas es otra implementación de [`Invoke`](docs/arquitectura.md#contratos-internos) y no cambia el motor. Si el servicio ya tiene un servidor MCP oficial, se registra en vez de escribir un conector.
 - Consola y API llaman a los mismos servicios; ninguna escribe modelos.
 - Quien cambia algo llama a `audit.record` en la misma transacción, con detalles del [catálogo](audit/catalog.py): identificadores y números, nunca texto libre.
 - Toda tabla de cliente hereda de `OrganizationOwned` y se consulta con `in_organization`. Una ruta con datos entra con su prueba de cruce.
@@ -49,6 +49,26 @@
 
 - Versiones fijadas con hash; imágenes por digest; acciones por SHA.
 - Una dependencia nueva se justifica en el pull request: qué evita escribir y qué arrastra.
+
+## Ramas y pull requests
+
+Git Flow de Blandskron, BLK-ENG-001 v1.0, igual que KronIAM. **Un fallo de seguridad no va en una incidencia ni en un pull request:** lee [SECURITY](SECURITY.md).
+
+| Rama | Qué es | Qué recibe |
+|---|---|---|
+| `main` | Lo entregable | Un PR desde `develop`, o desde `hotfix/` si es urgente. Merge |
+| `develop` | Donde se integra el trabajo | Un PR desde una rama de tarea. Merge o squash |
+| De tarea | Un cambio pequeño. Se borra al integrarse | Tus commits |
+
+- **Nombre:** `tipo/id-descripcion`, en minúsculas ASCII, como `feature/t1-20-connect`. Tipos: `feature`, `fix`, `hotfix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`, `security` y `spike`.
+- **Commits y título del PR:** [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/), como `feat(gateway): limitar la frecuencia`. Lo incompatible lleva `!`.
+- **El PR dice** qué tarea o incidencia resuelve, qué queda fuera, qué se ha ejecutado de verdad y qué no. Cada criterio, con su prueba. Sin secretos ni datos personales, tampoco en capturas.
+- **GitHub lo exige**, también al propietario: `main` y `develop` solo cambian con un PR y la CI en verde, y no se borran ni se reescriben. Si cambias el nombre de un trabajo de la CI, cambia también las reglas del repositorio, o nada podrá integrarse.
+- **Deshacer:** `git revert` en una rama nueva. Nunca `reset` ni `push --force` en `main` o `develop`.
+- **Versiones:** `MAYOR.MENOR.PARCHE`. Publicar una lo autoriza el propietario.
+- **Hay un solo mantenedor**, así que nadie independiente aprueba los cambios. No se finge esa revisión.
+
+Lo que aportes se publica con la licencia [Apache-2.0](LICENSE) del proyecto.
 
 ## Comandos
 

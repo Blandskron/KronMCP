@@ -1,4 +1,4 @@
-"""T1-03: todo cambio deja quién, qué y cuándo, sin secretos (docs/seguridad.md, A-21)."""
+"""T1-03: todo cambio deja quién, qué y cuándo, sin secretos (SECURITY.md, A-21)."""
 
 import ast
 from collections.abc import Callable, Iterator

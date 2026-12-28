@@ -2,7 +2,9 @@
 
 **La meta:** alguien necesita un MCP para su proyecto. Descarga la imagen, le dice a su agente «intégralo» y el agente lo deja funcionando con solo el [manual](docs/manual.md). La persona revisa un archivo y decide qué se puede usar.
 
-**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen. Falta probarlo con agentes y publicarla: la [E1](#e1-un-archivo-un-mcp).
+**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen: `init`, `plan`, `apply` y `doctor` están hechos y probados. Falta probarlo con agentes y publicarla: lo que queda de la [E1](#e1-un-archivo-un-mcp).
+
+Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de aquí: qué hay está en el [registro de cambios](CHANGELOG.md), y cómo encaja, en la [arquitectura](docs/arquitectura.md).
 
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
@@ -20,36 +22,23 @@
 
 ## Los tres casos que hay que resolver
 
-Salen de mirar el código de tres proyectos reales el 26 de diciembre de 2026. Si KronMCP sirve para los tres, sirve para casi cualquiera.
+Si KronMCP sirve para estos tres proyectos, sirve para casi cualquiera. Cómo se conecta hoy cada uno, en el [manual](docs/manual.md#kronflow-krondocs-y-kronlearn). **Ninguno está integrado todavía.**
 
-| Proyecto | Qué tiene | Qué falta aquí |
-|---|---|---|
-| **KronFlow** | Un servidor MCP en `/api/v1/mcp`, con una clave propia (`X-KronFlow-Key`) | Probarlo con un KronFlow en marcha (T2-15). Es el piloto de la 0.1 |
-| **KronLearn** | Ningún MCP. Diez servicios con OpenAPI, que varios desactivan en producción, y una sesión por persona | Credenciales por persona (T2-07). Lo que se llama con su clave interna ya funciona |
-| **KronDocs** | Un servidor MCP de solo lectura que exige el token de cada persona, emitido por KronIAM | Credenciales por persona (T2-06 y T2-07) |
+- **KronFlow** tiene un servidor MCP con clave propia. Falta probarlo en marcha (T2-15): es el piloto de la 0.1.
+- **KronLearn** tiene diez servicios con OpenAPI y una sesión por persona. Faltan las credenciales por persona (T2-07) y su piloto (T2-16).
+- **KronDocs** tiene un servidor MCP que exige el token de cada persona. Falta lo mismo, con KronIAM (T2-06 y T2-17).
 
-El cliente de KronMCP ya descubre y llama a los servidores de KronFlow y KronDocs. Se probó con su código de protocolo real y la entrada simulada; en KronFlow, también con sus herramientas sobre PostgreSQL: **todavía no es una integración.** De KronLearn se leyó el OpenAPI de diez servicios, y se llamó al de evaluación en marcha, con una base vacía.
+## Pendientes del propietario
 
-## Hecho
+Nadie más puede tomarlas.
 
-El núcleo, probado de extremo a extremo: salida de red protegida, modelo de herramienta, motor sobre Agnara, cliente y gateway MCP, `kronmcp inspect`, imagen de prueba y CI. Y sobre él:
-
-| ID | Tarea | Prueba |
-|---|---|---|
-| T1-01 | Django, configuración por entorno y papeles | [configuración](tests/test_settings.py), [arranque](tests/test_installation.py) |
-| T1-02 | Cifrado de credenciales y rotación de la clave | [cifrado](tests/test_core.py), [columnas](tests/test_vault.py) |
-| T1-03 | Auditoría de administración | [auditoría](tests/test_audit.py) |
-| T1-04 | Organizaciones y proyectos | [organizaciones](tests/test_tenancy.py) |
-| T1-05 | Primer administrador y cuentas locales | [cuentas](tests/test_access.py), [primer administrador](tests/test_setup.py) |
-| T1-06 | Claves de API | [claves](tests/test_api_keys.py) |
-| T1-07 | Registrar y revisar servidores, desde código | [servidores](tests/test_registry.py) |
-| T1-08 | Publicar y conceder, desde código, y servirlo en el gateway | [publicaciones](tests/test_publishing.py) |
-| T1-16 | Archivo `kronmcp.toml`, con `plan`, `apply`, `client-key` y su [esquema](manifest/schema.json) | [archivo](tests/test_manifest.py) |
-| T1-21 | Identificador propio por petición: ningún servidor confunde una llamada con otra | [extremo a extremo](tests/test_end_to_end.py) |
-| T3-02 | API con OpenAPI 3.0 o 3.1 como herramientas, desde una dirección o un archivo | [API](tests/test_openapi.py) |
-| T1-17 | `kronmcp init`: el primer `kronmcp.toml`, con todo sin conceder | [Primer archivo](tests/test_init.py) |
-| T1-18 | `kronmcp doctor`: qué falla, por qué y qué hacer, con códigos estables | [Diagnóstico](tests/test_doctor.py) |
-| T1-09 | Límites por clave y rendimiento del gateway, [medido](docs/decisiones.md#adr-21-una-clave-de-api-se-guarda-como-sha-256-y-se-comprueba-en-cada-petición) | [Límites](tests/test_limits.py) |
+| # | Decisión | Propuesta | Bloquea |
+|---|---|---|---|
+| P-01 | Licencia | Apache-2.0 con la marca fuera, como KronLLM. Ya está en el repositorio; falta confirmarla | Publicar |
+| P-04 | Añadir la marca KronMCP a KronDesignSystem, que es otro repositorio | Un cambio allí. Mientras, el nombre en texto | Logotipo en T1-10 |
+| P-05 | Crear `blandskron/kronmcp` en Docker Hub y autorizar la primera publicación | Con la 0.1.0, firmada desde CI | T1-15 |
+| P-06 | Proponer a Agnara lo que [le falta](docs/decisiones.md#lo-que-falta-en-agnara) | Abrir incidencias por los puntos 1, 3, 4 y 7 | Nada |
+| P-07 | Activar GitHub Pages | Con la 0.1.0, cuando haya algo que usar | Nada |
 
 ## E1. Un archivo, un MCP
 
@@ -57,26 +46,26 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T1-12 | Imagen completa y Compose | P0 | T1-09, T1-16 | Un servicio que se pega en el `compose.yaml` de cualquier proyecto, sin root, en solo lectura y con sonda. Con la imagen descargada, del archivo a listar herramientas en menos de un minuto, medido en CI | 3 |
-| T1-20 | `kronmcp connect` | P0 | T1-09 | Da la configuración exacta para cada cliente admitido, sin escribir la clave en el repositorio; cada una, probada con ese cliente de verdad | 3 |
+| T1-12 | Imagen completa y Compose | P0 | — | Un servicio que se pega en el `compose.yaml` de cualquier proyecto, sin root, en solo lectura y con sonda. Con la imagen descargada, del archivo a listar herramientas en menos de un minuto, medido en CI | 3 |
+| T1-20 | `kronmcp connect` | P0 | — | Da la configuración exacta para cada cliente admitido, sin escribir la clave en el repositorio; cada una, probada con ese cliente de verdad | 3 |
 | T1-22 | Plantillas para proyectos sin API | P1 | T1-12 | Un servidor mínimo con el SDK oficial, en Python y en TypeScript, que arranca junto a KronMCP y pasa `doctor` | 3 |
-| T1-19 | Manual probado con agentes | P0 | T1-17, T1-18, T1-20 | `kronmcp guide` enseña el manual desde la imagen. Agentes de dos proveedores, con solo el manual, integran un proyecto con MCP, otro con OpenAPI y otro sin nada; se publica cuántos lo logran, cuánto tardan y dónde fallan | 5 |
-| T2-15 | Piloto con KronFlow | P0 | T1-12, T1-21 | Contra un KronFlow en marcha: un cliente consulta un contacto, y lo que escribe no se ejecuta sin permiso. Lo que obligue a cambiar KronFlow se propone allí | 3 |
-| T1-13 | Compatibilidad y carga | P0 | T1-09 | Paginación y cancelación por HTTP; SDK de TypeScript y dos clientes de escritorio reales; carga publicada con su equipo y sus límites | 5 |
+| T1-19 | Manual probado con agentes | P0 | T1-20 | `kronmcp guide` enseña el manual desde la imagen. Agentes de dos proveedores, con solo el manual, integran un proyecto con MCP, otro con OpenAPI y otro sin nada; se publica cuántos lo logran, cuánto tardan y dónde fallan | 5 |
+| T2-15 | Piloto con KronFlow | P0 | T1-12 | Contra un KronFlow en marcha: un cliente consulta un contacto, y lo que escribe no se ejecuta sin permiso. Lo que obligue a cambiar KronFlow se propone allí | 3 |
+| T1-13 | Compatibilidad y carga | P0 | — | Paginación y cancelación por HTTP; SDK de TypeScript y dos clientes de escritorio reales; carga publicada con su equipo y sus límites | 5 |
 | T1-14 | Copia y recuperación | P0 | T1-12 | Una copia se restaura en otra máquina siguiendo el manual | 3 |
-| T1-15 | Publicar la 0.1.0 | P0 | T1-13, T1-14, T1-19, T2-15 | `amd64` y `arm64` firmadas, con SBOM y procedencia, desde CI y **con autorización** ([P-05](docs/decisiones.md#pendientes-del-propietario)) | 5 |
+| T1-15 | Publicar la 0.1.0 | P0 | T1-13, T1-14, T1-19, T2-15 | `amd64` y `arm64` firmadas, con SBOM y procedencia, desde CI y **con autorización** ([P-05](#pendientes-del-propietario)) | 5 |
 
 ## E2. Personas y equipos
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T1-10 | Consola | P0 | T1-08 | Todo lo que hace el archivo, en pantalla: servidores, revisión con sus diferencias, permisos, claves, personas y auditoría. Con KronDesignSystem, claro y oscuro, teclado y móvil. Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404 | 13 |
+| T1-10 | Consola | P0 | — | Todo lo que hace el archivo, en pantalla: servidores, revisión con sus diferencias, permisos, claves, personas y auditoría. Con KronDesignSystem, claro y oscuro, teclado y móvil. Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404 | 13 |
 | T1-11 | Probar una herramienta | P0 | T1-10 | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
-| T2-01 | Varios gateways por organización, proyecto o aplicación | P0 | T1-09 | Cada uno con su dirección, sus herramientas y sus alias; ninguno ve lo de otro | 8 |
-| T2-02 | Roles y permisos finos | P0 | T1-08 | Una sola decisión, por servidor y herramienta; deniega por defecto | 8 |
+| T2-01 | Varios gateways por organización, proyecto o aplicación | P0 | — | Cada uno con su dirección, sus herramientas y sus alias; ninguno ve lo de otro | 8 |
+| T2-02 | Roles y permisos finos | P0 | — | Una sola decisión, por servidor y herramienta; deniega por defecto | 8 |
 | T2-08 | Playground | P1 | T1-11 | Formularios desde el esquema, simulación frente a ejecución real, tiempos e historial sin secretos | 5 |
-| T2-09 | Resiliencia | P0 | T1-09 | Salud, corte por servidor y reintento **solo** de lo declarado repetible. Un servidor lento no retrasa a los demás | 5 |
-| T2-10 | Observabilidad | P0 | T1-09 | Una llamada se sigue de punta a punta con OpenTelemetry; métricas de Prometheus; una prueba busca secretos en trazas y registros | 8 |
+| T2-09 | Resiliencia | P0 | — | Salud, corte por servidor y reintento **solo** de lo declarado repetible. Un servidor lento no retrasa a los demás | 5 |
+| T2-10 | Observabilidad | P0 | — | Una llamada se sigue de punta a punta con OpenTelemetry; métricas de Prometheus; una prueba busca secretos en trazas y registros | 8 |
 | T2-11 | API de administración v1 | P0 | T2-02 | Mismos servicios que la consola y el archivo; OpenAPI; un cambio incompatible hace fallar la CI | 8 |
 | T2-13 | Red por organización | P1 | T2-02 | Destinos y orígenes admitidos por organización, dentro de lo que permita la instalación | 3 |
 
@@ -86,14 +75,14 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 |---|---|---|---|---|---|
 | T2-06 | OAuth para clientes y KronIAM opcional | P0 | T2-02 | Metadatos RFC 9728; emisor y audiencia obligatorios; probado con un KronIAM real y con otro proveedor OIDC. Sin KronIAM todo sigue igual | 8 |
 | T2-07 | Credenciales por persona hacia los servidores | P0 | T2-06 | OAuth por servidor, proyecto o persona; se renuevan y se revocan; la dirección de tokens pasa por la salida protegida. La clave del cliente sigue sin reenviarse | 8 |
-| T2-16 | Piloto con KronLearn | P0 | T2-07, T3-02 | Un estudiante consulta sus cursos y su progreso desde un cliente MCP, y no ve los de otro | 5 |
+| T2-16 | Piloto con KronLearn | P0 | T2-07 | Un estudiante consulta sus cursos y su progreso desde un cliente MCP, y no ve los de otro | 5 |
 | T2-17 | Piloto con KronDocs | P0 | T2-07 | Dos personas hacen la misma búsqueda y cada una recibe solo sus documentos | 5 |
 | T4-07 | KronRAG opcional | P1 | T2-07 | Sus búsquedas como herramientas, con los permisos de la persona | 5 |
 | T3-08 | Servicios con servidor MCP propio | P1 | T2-07 | Plantillas probadas para los que lo tengan (GitHub, GitLab, Slack, Notion, Atlassian…): dirección, permisos mínimos y clasificación sugerida | 5 |
 | T2-03 | Recursos, plantillas y prompts | P0 | T2-02 | Mismo camino que las herramientas: revisión, permiso, límite y registro | 8 |
 | T2-04 | Progreso y avisos de cambios | P1 | T2-03 | Llegan al cliente que los pidió y a ningún otro; nada se guarda en memoria sin tope | 5 |
 | T2-05 | Pedir datos a la persona | P1 | T2-03 | El cliente ve qué servidor pregunta; el estado viaja firmado y caduca | 5 |
-| T2-12 | Registro privado | P1 | T1-07 | Versiones, procedencia, historial y retirada con aviso; importa del registro oficial, siempre apagado | 5 |
+| T2-12 | Registro privado | P1 | — | Versiones, procedencia, historial y retirada con aviso; importa del registro oficial, siempre apagado | 5 |
 
 ## E4. Más orígenes
 
@@ -101,9 +90,9 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 |---|---|---|---|---|---|
 | T3-01 | Runner aislado y STDIO | P0 | T2-09 | Otro contenedor, sin red por defecto, sin root, con topes de CPU, memoria y tiempo. Pruebas de escape: ni archivos, ni secretos, ni red de KronMCP | 13 |
 | T3-05 | Funciones de Python | P1 | T3-01 | Solo en el runner, con dependencias fijadas y revisadas | 5 |
-| T3-03 | API sin OpenAPI y GraphQL | P1 | T3-02 | REST escrito a mano y consultas GraphQL fijadas al publicar, no por el cliente | 8 |
-| T3-04 | Constructor en la consola | P1 | T1-10, T3-02 | Crear, versionar, clonar, exportar e importar; hacerlo público es un paso aparte | 8 |
-| T3-06 | Contrato de conectores | P0 | T3-02 | Paquete aparte que declara destinos, permisos y secretos; suite de conformidad y ejemplo de un tercero | 8 |
+| T3-03 | API sin OpenAPI y GraphQL | P1 | — | REST escrito a mano y consultas GraphQL fijadas al publicar, no por el cliente | 8 |
+| T3-04 | Constructor en la consola | P1 | T1-10 | Crear, versionar, clonar, exportar e importar; hacerlo público es un paso aparte | 8 |
+| T3-06 | Contrato de conectores | P0 | — | Paquete aparte que declara destinos, permisos y secretos; suite de conformidad y ejemplo de un tercero | 8 |
 | T3-07 | Bases de datos con control | P1 | T3-06 | PostgreSQL y MySQL: consultas aprobadas con parámetros, usuario de solo lectura, tope de filas | 5 |
 | T3-10 | Webhooks | P1 | T2-11 | Salientes firmados y con reintento; entrantes con firma, fecha y sin repetición | 5 |
 | T4-01 | Trabajos y workers | P0 | T2-09 | Cola en la base de datos, cancelación, bandeja de fallidos; un worker muerto no pierde ni repite un trabajo con efectos | 8 |
@@ -119,7 +108,7 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | T5-03 | Presupuestos y cuotas | P1 | T2-10 | Por organización, clave y herramienta; se cortan antes de ejecutar | 5 |
 | T5-04 | Revocación inmediata | P0 | T5-01 | Un botón corta un servidor, una clave o una herramienta en todas las réplicas; mide cuánto tarda | 3 |
 | T5-05 | Inspección de entradas y salidas | P1 | T5-01 | Datos personales, secretos y señales de inyección: avisa, oculta o bloquea. Se publican sus aciertos y fallos | 8 |
-| T5-06 | Auditoría verificable | P0 | T1-03 | Una fila alterada se detecta; se exporta a un sistema externo; retención configurable | 5 |
+| T5-06 | Auditoría verificable | P0 | — | Una fila alterada se detecta; se exporta a un sistema externo; retención configurable | 5 |
 | T5-07 | Alertas e incidentes | P1 | T2-10 | Cambio de definición, errores y picos avisan por webhook o correo | 5 |
 | T5-08 | Revisión externa | P0 | T5-02, T3-01 | Alguien ajeno al proyecto ataca permisos, runner y red; todo lo grave queda corregido | 8 |
 
@@ -164,7 +153,7 @@ Un fallo se arregla o se escribe como límite; no se omite.
 | G2 Pruebas | Unidad, integración y extremo a extremo, en SQLite y en PostgreSQL. Cada criterio, con su prueba | En CI |
 | G3 Seguridad | Amenaza nueva con prueba; cruce entre organizaciones; fuga de secretos | Parcial: el cruce se prueba en las consultas; aún no hay rutas con datos |
 | G4 Compatibilidad MCP | Las dos eras con el SDK oficial; otros clientes desde T1-13 | Parcial: SDK de Python |
-| G5 Contrato | Ningún cambio incompatible sin declarar: el archivo, desde T1-16; la API, desde T2-11 | Pendiente |
+| G5 Contrato | Ningún cambio incompatible sin declarar: el archivo, desde la 0.1; la API, desde T2-11 | Pendiente |
 | G6 Imagen | `amd64` y `arm64`, sin root, SBOM, ninguna vulnerabilidad crítica sin excepción fechada | En CI, sin publicar |
 | G7 Datos | Migra desde la versión anterior; copia y restauración probadas | Desde T1-14 |
 | G8 Interfaz | Teclado, contraste y axe, claro y oscuro, móvil y escritorio | Desde T1-10 |

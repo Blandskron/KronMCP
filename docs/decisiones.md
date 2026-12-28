@@ -1,22 +1,8 @@
 # Decisiones
 
-Cada una dice por qué, qué se descartó, qué cuesta y cuándo revisarla. Para apartarte de una, cámbiala aquí en el mismo cambio.
+Cada una dice por qué, qué se descartó, qué cuesta y cuándo revisarla. Para apartarte de una, cámbiala aquí en el mismo cambio. Las que esperan al propietario están en el [roadmap](../ROADMAP.md#pendientes-del-propietario).
 
-## Pendientes del propietario
-
-Nadie más puede tomarlas.
-
-| # | Decisión | Propuesta | Bloquea |
-|---|---|---|---|
-| P-01 | Licencia | Apache-2.0 con la marca fuera, como KronLLM. Ya está en el repositorio; falta confirmarla | Publicar |
-| P-04 | Añadir la marca KronMCP a KronDesignSystem, que es otro repositorio | Un cambio allí. Mientras, el nombre en texto | Logotipo en T1-10 |
-| P-05 | Crear `blandskron/kronmcp` en Docker Hub y autorizar la primera publicación | Con la 0.1.0, firmada desde CI | T1-15 |
-| P-06 | Proponer a Agnara lo que [le falta](#lo-que-falta-en-agnara) | Abrir incidencias por los puntos 1, 3, 4 y 7 | Nada |
-| P-07 | Activar GitHub Pages | Con la 0.1.0, cuando haya algo que usar | Nada |
-
-## Tomadas
-
-### ADR-01. Agnara es el motor de ejecución
+## ADR-01. Agnara es el motor de ejecución
 
 Cada herramienta publicada es una capacidad de Agnara 1.0.x. Suyos son el orden de las comprobaciones, el plazo, la cancelación y los errores canónicos. KronMCP usa solo su API pública y declara el paquete como dependencia.
 
@@ -24,7 +10,7 @@ Cada herramienta publicada es una capacidad de Agnara 1.0.x. Suyos son el orden 
 - **Coste:** una versión menor de Agnara puede obligar a cambios. Todo está en `engine`.
 - **Revisar si** Agnara no cubre algo del motor: se propone allí antes de escribirlo aquí.
 
-### ADR-02. Las herramientas dinámicas entran por un adaptador de esquemas
+## ADR-02. Las herramientas dinámicas entran por un adaptador de esquemas
 
 Agnara deduce el esquema de una función con tipos; una herramienta remota llega con un JSON Schema. Se usa `SchemaAdapter`, su punto de extensión, con un único parámetro.
 
@@ -32,7 +18,7 @@ Agnara deduce el esquema de una función con tipos; una herramienta remota llega
 - **Coste:** los esquemas se validan en KronMCP, no en Agnara.
 - **Revisar si** Agnara acepta esquemas ya escritos.
 
-### ADR-03. El protocolo lo habla el SDK oficial de MCP
+## ADR-03. El protocolo lo habla el SDK oficial de MCP
 
 `gateway` y `upstream` usan `mcp` 2.4.x. No se usa `agnara-mcp`.
 
@@ -41,7 +27,7 @@ Agnara deduce el esquema de una función con tipos; una herramienta remota llega
 - **Coste:** la parte MCP no pasa por Agnara; la ejecución, sí.
 - **Revisar si** se resuelven los puntos 1, 3 y 5 de [lo que falta](#lo-que-falta-en-agnara).
 
-### ADR-04. Django administra y una aplicación ASGI ejecuta
+## ADR-04. Django administra y una aplicación ASGI ejecuta
 
 Plano de control: Django 5.2 LTS y DRF. Plano de ejecución: la aplicación Starlette que ya trae el SDK. Sin FastAPI.
 
@@ -49,7 +35,7 @@ Plano de control: Django 5.2 LTS y DRF. Plano de ejecución: la aplicación Star
 - **Coste:** dos estilos en un repositorio. Los separa la regla de módulos puros.
 - **Revisar si** la API de administración necesita algo que DRF no dé.
 
-### ADR-05. Un monolito modular con papeles
+## ADR-05. Un monolito modular con papeles
 
 Una imagen y un repositorio. El papel se elige al arrancar.
 
@@ -57,7 +43,7 @@ Una imagen y un repositorio. El papel se elige al arrancar.
 - **Coste:** un fallo del proceso afecta a sus papeles. Se separan con otro contenedor de la misma imagen.
 - **Revisar si** una medida demuestra que un módulo necesita escalar solo.
 
-### ADR-06. SQLite para probar, PostgreSQL en producción
+## ADR-06. SQLite para probar, PostgreSQL en producción
 
 La cola de trabajos irá en la base de datos. Redis o Valkey, solo con varias réplicas.
 
@@ -65,7 +51,7 @@ La cola de trabajos irá en la base de datos. Redis o Valkey, solo con varias r�
 - **Coste:** todo se prueba en los dos motores.
 - **Revisar si** la cola en base de datos no da el rendimiento medido.
 
-### ADR-07. Los esquemas se validan con jsonschema-rs
+## ADR-07. Los esquemas se validan con jsonschema-rs
 
 Con expresiones regulares de tiempo lineal, sin red, con tope de tamaño y profundidad.
 
@@ -73,7 +59,7 @@ Con expresiones regulares de tiempo lineal, sin red, con tope de tamaño y profu
 - **Coste:** una dependencia compilada, y se rechazan los esquemas cuyos patrones miran hacia delante o hacia atrás.
 - **Revisar si** ese rechazo deja fuera servidores que la gente usa.
 
-### ADR-08. La clasificación la decide quien administra
+## ADR-08. La clasificación la decide quien administra
 
 Cada herramienta se publica con sus efectos: leer, escribir, modificar, borrar, ejecutar, financiero, sensible o irreversible. Sin clasificar no se publica. Los cinco últimos piden aprobación salvo renuncia explícita.
 
@@ -81,7 +67,7 @@ Cada herramienta se publica con sus efectos: leer, escribir, modificar, borrar, 
 - **Coste:** hay que clasificar a mano. La consola podrá sugerir, nunca decidir.
 - **Revisar si** nunca: es una regla de seguridad.
 
-### ADR-09. Se publica una definición aceptada, no lo que diga el servidor
+## ADR-09. Se publica una definición aceptada, no lo que diga el servidor
 
 Los clientes ven la definición que una persona revisó, identificada por su huella. Si el servidor cambia la suya, se enseña la diferencia y se espera una revisión. Quien acepta indica qué huella leyó, para que un cambio de última hora no se cuele. Cada aceptación es una fila nueva.
 
@@ -89,7 +75,7 @@ Los clientes ven la definición que una persona revisó, identificada por su hue
 - **Coste:** una mejora legítima también espera.
 - **Revisar si** la revisión manual resulta inviable con servidores propios: se admitiría una excepción por servidor, visible.
 
-### ADR-10. El gateway no guarda sesiones
+## ADR-10. El gateway no guarda sesiones
 
 Cada petición se autentica y se decide sola, también para clientes antiguos.
 
@@ -97,7 +83,7 @@ Cada petición se autentica y se decide sola, también para clientes antiguos.
 - **Coste:** los servidores antiguos que guardan estado entre llamadas no funcionan. Se dirá al registrarlos.
 - **Revisar si** servidores muy usados lo necesitan.
 
-### ADR-11. Una llamada se envía una vez
+## ADR-11. Una llamada se envía una vez
 
 No hay reintentos automáticos. El error dice si no llegó a enviarse o si **pudo ejecutarse**.
 
@@ -105,7 +91,7 @@ No hay reintentos automáticos. El error dice si no llegó a enviarse o si **pud
 - **Coste:** un corte breve llega al cliente.
 - **Revisar si** alguien declara una herramienta como repetible: T2-09, solo con esa declaración.
 
-### ADR-12. El código ajeno no se ejecuta en KronMCP
+## ADR-12. El código ajeno no se ejecuta en KronMCP
 
 Servidores STDIO y funciones de Python correrán en un runner: otro contenedor, sin red por defecto, sin secretos ajenos y con límites. Hasta que exista, STDIO no se admite.
 
@@ -113,7 +99,7 @@ Servidores STDIO y funciones de Python correrán en un runner: otro contenedor, 
 - **Coste:** STDIO llega más tarde y necesita Docker o Kubernetes.
 - **Revisar si** aparece un aislamiento equivalente sin contenedores.
 
-### ADR-13. La interfaz usa KronDesignSystem sin CDN
+## ADR-13. La interfaz usa KronDesignSystem sin CDN
 
 Una versión fijada, copiada en la imagen. Sin Node en ejecución.
 
@@ -121,33 +107,33 @@ Una versión fijada, copiada en la imagen. Sin Node en ejecución.
 - **Coste:** actualizarlo es un cambio explícito. Hoy es una versión alfa.
 - **Revisar si** se publica una estable.
 
-### ADR-14. Primero claves propias; KronIAM, opcional
+## ADR-14. Primero claves propias; KronIAM, opcional
 
 Hay cuentas locales y claves con alcance. OAuth y KronIAM llegan en E3 por el mismo contrato `Authenticate`. La clave de quien llama nunca se reenvía.
 
 - **Coste:** los clientes que exigen OAuth esperan a la 0.3.
 - **Revisar si** la mayoría de clientes deja de admitir una clave en la cabecera.
 
-### ADR-15. Descubrir no es confiar
+## ADR-15. Descubrir no es confiar
 
 KronMCP podrá importar del registro oficial. Lo importado entra apagado y sigue la misma revisión que lo demás. Su catálogo privado es propio.
 
 - **Revisar si** el registro oficial sale de su versión preliminar.
 
-### ADR-16. A2A complementa, no sustituye
+## ADR-16. A2A complementa, no sustituye
 
 Las herramientas van por MCP. A2A se evaluará para agentes que conversan y tardan, cuando haya uno con el que probar (T4-09). KronMCP no define agentes: los publica.
 
 - **Porque** `agnara-a2a` se declara experimental.
 - **Revisar si** se estabiliza.
 
-### ADR-17. Un conector es un paquete aparte
+## ADR-17. Un conector es un paquete aparte
 
 Se instala por separado, declara sus destinos, permisos y secretos, y no toca el núcleo. Los de terceros irán en el runner. Antes de escribir uno se mira si ya hay un servidor MCP oficial: entonces basta con registrarlo.
 
 - **Revisar si** el contrato, en T3-06, obliga a cambiar el núcleo.
 
-### ADR-18. La clave maestra es un archivo fuera de la base
+## ADR-18. La clave maestra es un archivo fuera de la base
 
 Nace en la carpeta de datos la primera vez, o se monta como secreto. De ella se derivan las demás, una por uso. La base guarda su identificador, que no la revela.
 
@@ -158,7 +144,7 @@ Nace en la carpeta de datos la primera vez, o se monta como secreto. De ella se 
 - **Coste:** hay que copiarla aparte. Sin ella, las credenciales guardadas no se recuperan. Todos los procesos deben ver el mismo archivo.
 - **Revisar si** hace falta un gestor de claves externo, en E6.
 
-### ADR-19. Consultar sin organización es un error
+## ADR-19. Consultar sin organización es un error
 
 El gestor de toda tabla de cliente rechaza cualquier consulta que no diga de qué organización es. Igual que en KronIAM y KronLLM.
 
@@ -167,7 +153,7 @@ El gestor de toda tabla de cliente rechaza cualquier consulta que no diga de qu�
 - **Coste:** el SQL directo y el gestor base se la saltan. Se listan en una prueba, y cada uno necesita su motivo. El gestor tampoco sabe si la organización indicada es la de quien pregunta, ni si una fila y su proyecto son de la misma: lo primero lo decide `access`; lo segundo, cada servicio.
 - **Revisar si** una consulta legítima obliga a cruzar organizaciones a menudo.
 
-### ADR-20. El primer administrador se crea con un código del registro
+## ADR-20. El primer administrador se crea con un código del registro
 
 El arranque escribe un código aleatorio de 140 bits que sirve una vez y caduca. Quien lee el registro ya controla el servidor. Igual que en KronIAM y KronLLM, que lo dan por terminal; aquí sale también al arrancar, para no necesitarla.
 
@@ -178,7 +164,7 @@ El arranque escribe un código aleatorio de 140 bits que sirve una vez y caduca.
 - **Coste:** quien conozca un correo puede mantener esa cuenta en espera a base de fallos, hasta 15 minutos cada vez. Se prefiere a permitir pruebas sin fin.
 - **Revisar si** ese bloqueo se usa contra alguien de verdad.
 
-### ADR-21. Una clave de API se guarda como SHA-256 y se comprueba en cada petición
+## ADR-21. Una clave de API se guarda como SHA-256 y se comprueba en cada petición
 
 Es aleatoria, de 256 bits, y siempre caduca.
 
@@ -191,19 +177,7 @@ Es aleatoria, de 256 bits, y siempre caduca.
 - **Coste:** tres consultas a la base por petición, y sin base no entra nadie. Quien altere una revisión directamente en la base no lo verá hasta reiniciar.
 - **Revisar si** se miden más de 300 herramientas por clave.
 
-### ADR-23. El uso se limita por clave, en memoria
-
-Cada clave puede hacer 600 peticiones por minuto y tener 20 a la vez. Se cambia con [dos variables](manual.md#configuración); no se puede quitar.
-
-- **Porque** MCP lo exige: un servidor debe limitar las llamadas a herramientas ([especificación 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Un agente que entra en bucle es lo más probable.
-- **Cuenta todo**, también listar: cuesta lo mismo que llamar. Solo cuentan claves válidas, así que un extraño no gasta lo de nadie (ADR-21).
-- **Se contesta 429** con `Retry-After` y, en el cuerpo, un error de JSON-RPC con el motivo: MCP no dice cómo, y así el cliente oficial de Python lo enseña. No se ha ejecutado nada.
-- **Las rechazadas por frecuencia no cuentan.** Insistir no alarga la espera.
-- **Descartado:** contar en la base. Sería una escritura por petición, y en SQLite van de una en una.
-- **Coste:** cada proceso cuenta lo suyo y reiniciar lo pone a cero. Con varias réplicas, el límite se multiplica hasta T6-01.
-- **Revisar si** hacen falta límites distintos por cliente o por herramienta.
-
-### ADR-22. La integración se describe en un archivo
+## ADR-22. La integración se describe en un archivo
 
 Aprobada por el propietario el 26 de diciembre de 2026. Un `kronmcp.toml` en el repositorio del proyecto dice qué servidores hay, qué herramientas se aceptan y qué cliente usa cada una. Cómo se usa, en el [manual](manual.md#4-describe-el-servidor-y-mira-qué-ofrece); su formato, en el [esquema](../manifest/schema.json).
 
@@ -235,7 +209,7 @@ tools = ["kronflow__crm_contact_lookup"]
 - **TOML**, porque Python lo lee sin dependencias.
 - **Descartado:** aceptar solo lo que el servidor declare de lectura. Sus anotaciones no son fiables.
 
-### ADR-23. Una API se describe con OpenAPI, pero el documento no decide
+## ADR-23. Una API se describe con OpenAPI, pero el documento no decide
 
 Cada operación es una herramienta y pasa por la misma revisión que las de un servidor MCP ([ADR-09](#adr-09-se-publica-una-definición-aceptada-no-lo-que-diga-el-servidor)). El código, en [connectors](../connectors/document.py).
 
@@ -248,6 +222,18 @@ Cada operación es una herramienta y pasa por la misma revisión que las de un s
 - **Solo JSON.** YAML exige una dependencia, y las herramientas que generan OpenAPI dan los dos.
 - **Coste:** una herramienta por operación no siempre es lo que un modelo usa mejor. El manual lo dice.
 - **Descartado:** publicar por defecto las de lectura. Un `GET` puede exponer datos personales.
+
+## ADR-24. El uso se limita por clave, en memoria
+
+Cada clave puede hacer 600 peticiones por minuto y tener 20 a la vez. Se cambia con [dos variables](manual.md#configuración); no se puede quitar.
+
+- **Porque** MCP lo exige: un servidor debe limitar las llamadas a herramientas ([especificación 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)). Un agente que entra en bucle es lo más probable.
+- **Cuenta todo**, también listar: cuesta lo mismo que llamar. Solo cuentan claves válidas, así que un extraño no gasta lo de nadie (ADR-21).
+- **Se contesta 429** con `Retry-After` y, en el cuerpo, un error de JSON-RPC con el motivo: MCP no dice cómo, y así el cliente oficial de Python lo enseña. No se ha ejecutado nada.
+- **Las rechazadas por frecuencia no cuentan.** Insistir no alarga la espera.
+- **Descartado:** contar en la base. Sería una escritura por petición, y en SQLite van de una en una.
+- **Coste:** cada proceso cuenta lo suyo y reiniciar lo pone a cero. Con varias réplicas, el límite se multiplica hasta T6-01.
+- **Revisar si** hacen falta límites distintos por cliente o por herramienta.
 
 ## Lo que falta en Agnara
 

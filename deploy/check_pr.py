@@ -1,7 +1,7 @@
 """Comprueba de dónde viene un pull request, cómo se llama su rama y su título.
 
 Uso: ``python deploy/check_pr.py``, con ``PR_BASE``, ``PR_HEAD``, ``PR_TITLE`` y ``PR_FORK``
-(``true`` si llega de otro repositorio). Las reglas están en ``CONTRIBUTING.md``. Lo ejecuta el
+(``true`` si llega de otro repositorio). Las reglas están en ``AGENTS.md``. Lo ejecuta el
 flujo ``pr.yml``.
 """
 
@@ -36,7 +36,7 @@ def main() -> int:
     for problem in found:
         print(problem, file=sys.stderr)
     if found:
-        print("Las reglas están en CONTRIBUTING.md.", file=sys.stderr)
+        print("Las reglas están en AGENTS.md.", file=sys.stderr)
     return 1 if found else 0
 
 

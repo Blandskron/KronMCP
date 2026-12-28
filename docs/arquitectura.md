@@ -52,7 +52,7 @@ sequenceDiagram
     participant U as upstream
     participant S as Servidor MCP
     C->>G: tools/call con su clave
-    G->>G: Host, Origin, tamaño y clave
+    G->>G: Host, Origin, tamaño, clave y límite
     G->>E: identidad, nombre público, argumentos
     E->>E: ¿existe y la tiene concedida?
     E->>E: ¿permiso? ¿necesita aprobación?
@@ -151,6 +151,7 @@ Con ellas entran los clientes MCP, en la cabecera `Authorization: Bearer kronmcp
 - **Caduca siempre**, entre 1 y 365 días después.
 - **Revocar es inmediato y definitivo.** Cada petición consulta la base, sin caché. Una llamada que ya estaba en marcha termina.
 - **Es de un proyecto**, no de quien la creó. La gestiona quien administra la instancia o, hasta que haya roles (T2-02), cualquier persona de su organización.
+- **Tiene un límite** de peticiones por minuto y a la vez ([ADR-24](decisiones.md#adr-24-el-uso-se-limita-por-clave-en-memoria)). Al pasarse, 429 y no se ejecuta nada.
 - **401 y 503 no son lo mismo.** Una clave desconocida, caducada o revocada recibe el mismo 401. Si la base no responde, nadie entra y se contesta 503: la clave puede ser buena.
 
 ### Servidores y herramientas

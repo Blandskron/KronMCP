@@ -1,4 +1,4 @@
-"""T1-02: secretos en la base y rotación de la clave maestra (docs/seguridad.md, A-12)."""
+"""T1-02: secretos en la base y rotación de la clave maestra (SECURITY.md, A-12)."""
 
 import threading
 import time

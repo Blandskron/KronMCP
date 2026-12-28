@@ -1,4 +1,4 @@
-"""T1-06: claves de API, y el gateway de verdad con ellas (docs/seguridad.md, A-02, A-12 y A-18)."""
+"""T1-06: claves de API, y el gateway de verdad con ellas (SECURITY.md, A-02, A-12 y A-18)."""
 
 import re
 from collections.abc import Iterator
