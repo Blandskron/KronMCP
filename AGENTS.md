@@ -2,18 +2,18 @@
 
 **¿Vienes a integrar KronMCP en otro proyecto?** Lee el [manual](docs/manual.md); esto es para cambiar KronMCP.
 
-**Estado:** un proyecto con MCP por HTTP u OpenAPI se integra de principio a fin con `kronmcp.toml`; no hay consola ni versión publicada. Lo que falta, en el [roadmap](ROADMAP.md). Lee también la [arquitectura](docs/arquitectura.md) y las [decisiones](docs/decisiones.md).
+**Estado:** un proyecto con MCP por HTTP u OpenAPI se integra de principio a fin con `kronmcp.toml`; no hay consola ni versión publicada. Lo que falta, en el [roadmap](ROADMAP.md). Lee también la [arquitectura](docs/arquitectura.md), con sus decisiones.
 
 ## Trabajo
 
 1. Una tarea del [roadmap](ROADMAP.md) por vez, con sus dependencias hechas. Termina cuando cumple su criterio y los [quality gates](ROADMAP.md#quality-gates), no cuando compila.
-2. Para apartarte de una decisión, cámbiala en [decisiones](docs/decisiones.md) con el motivo, en el mismo cambio.
+2. Para apartarte de una decisión, cámbiala en [decisiones](docs/arquitectura.md#decisiones) con el motivo, en el mismo cambio.
 3. No llames implementado, validado o seguro a algo sin código o prueba enlazados. Un servidor simulado no es una integración real: dilo.
-4. **No supongas que Agnara hace algo.** Compruébalo en la versión instalada. Si falta, apúntalo en [decisiones](docs/decisiones.md#lo-que-falta-en-agnara); no copies su código ni toques su repositorio.
+4. **No supongas que Agnara hace algo.** Compruébalo en la versión instalada. Si falta, apúntalo en [su lista](docs/arquitectura.md#lo-que-falta-en-agnara); no copies su código ni toques su repositorio.
 5. Ramas, commits y pull requests, según [este apartado](#ramas-y-pull-requests). Nadie sube directamente a `main` ni a `develop`.
 6. No publiques imágenes ni versiones, ni cambies otros repositorios, sin autorización del propietario.
 7. MCP cambia: comprueba cada detalle en la especificación oficial, no de memoria, y anota su versión.
-8. No añadas un documento si cabe en uno existente. Al terminar una tarea, quítala del [roadmap](ROADMAP.md), actualiza su documento y, si algo se nota, `CHANGELOG.md`.
+8. **Un tema, un documento**, y ninguno más: [README](README.md) presenta, [manual](docs/manual.md) enseña a usarlo, [arquitectura](docs/arquitectura.md) dice cómo es y por qué, [SECURITY](SECURITY.md) lleva las amenazas, [ROADMAP](ROADMAP.md) lo pendiente, [CHANGELOG](CHANGELOG.md) lo hecho y este archivo, las reglas. Al terminar una tarea, quítala del [roadmap](ROADMAP.md), actualiza su documento y, si algo se nota, `CHANGELOG.md`.
 
 ## Reglas que no se rompen
 
@@ -34,13 +34,13 @@
 **Seguridad**
 
 - Todo lo que venga de un servidor ajeno es un dato hostil: nombre, descripción, anotaciones, esquema, error y resultado.
-- La clasificación y el permiso los decide una persona. Ni un modelo ni un servidor los conceden. El archivo con el que alguien instala KronMCP cuenta como su decisión, con los límites de [ADR-22](docs/decisiones.md#adr-22-la-integración-se-describe-en-un-archivo).
+- La clasificación y el permiso los decide una persona. Ni un modelo ni un servidor los conceden. El archivo con el que alguien instala KronMCP cuenta como su decisión, con los límites de [ADR-22](docs/arquitectura.md#adr-22-la-integración-se-describe-en-un-archivo).
 - El permiso se comprueba al listar **y** al llamar.
 - Toda salida de red pasa por `core.net`. La credencial de un cliente nunca se reenvía.
 - Nada se reintenta si pudo ejecutarse.
 - Un secreto se guarda solo en un `SealedField`, y nunca se enseña después de guardarlo.
 - El código ajeno no corre en el proceso de KronMCP, tampoco como subproceso.
-- Ningún secreto, argumento ni resultado aparece en registros, trazas, errores o pruebas. Única excepción: el código de instalación ([ADR-20](docs/decisiones.md#adr-20-el-primer-administrador-se-crea-con-un-código-del-registro)).
+- Ningún secreto, argumento ni resultado aparece en registros, trazas, errores o pruebas. Única excepción: el código de instalación ([ADR-20](docs/arquitectura.md#adr-20-el-primer-administrador-se-crea-con-un-código-del-registro)).
 - Ninguna regla de seguridad usa `assert`. Sin usuarios, claves ni secretos por defecto.
 - Ante la duda, se deniega. Un filtro de texto es una capa más, nunca el permiso.
 - Criptografía y protocolos, con bibliotecas establecidas.
@@ -62,7 +62,8 @@ Git Flow de Blandskron, BLK-ENG-001 v1.0, igual que KronIAM. **Un fallo de segur
 
 - **Nombre:** `tipo/id-descripcion`, en minúsculas ASCII, como `feature/t1-20-connect`. Tipos: `feature`, `fix`, `hotfix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`, `security` y `spike`.
 - **Commits y título del PR:** [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/), como `feat(gateway): limitar la frecuencia`. Lo incompatible lleva `!`.
-- **El PR dice** qué tarea o incidencia resuelve, qué queda fuera, qué se ha ejecutado de verdad y qué no. Cada criterio, con su prueba. Sin secretos ni datos personales, tampoco en capturas.
+- **El PR dice** qué tarea o incidencia resuelve y qué queda fuera; qué se ha ejecutado de verdad y qué no, con una prueba por criterio; y su impacto en seguridad, datos personales, migraciones, compatibilidad y dependencias, y cómo se deshace. Sin secretos ni datos personales, tampoco en capturas.
+- **Antes de integrarlo**, alguien lee el diff entero.
 - **GitHub lo exige**, también al propietario: `main` y `develop` solo cambian con un PR y la CI en verde, y no se borran ni se reescriben. Si cambias el nombre de un trabajo de la CI, cambia también las reglas del repositorio, o nada podrá integrarse.
 - **Deshacer:** `git revert` en una rama nueva. Nunca `reset` ni `push --force` en `main` o `develop`.
 - **Versiones:** `MAYOR.MENOR.PARCHE`. Publicar una lo autoriza el propietario.
@@ -89,6 +90,7 @@ uv run python deploy/check_image.py kronmcp:0.0.0    # vulnerabilidades, secreto
 - **Un módulo nuevo** se añade en `pyproject.toml` y en `.dockerignore`; sus reglas ya están en [tests/architecture.py](tests/architecture.py) y en la tabla de la [arquitectura](docs/arquitectura.md#módulos), que deben coincidir. **Un paquete externo**, en `EXTERNAL`, solo para el módulo que lo usa.
 - **Una migración:** `python -m django makemigrations`, con `DJANGO_SETTINGS_MODULE=kronmcp_test_settings` y `tests` en `PYTHONPATH`.
 - **Los servidores de prueba** son de verdad, con uvicorn en un puerto libre ([tests/samples.py](tests/samples.py)). El servidor ajeno simulado es `Fake`, en [tests/test_end_to_end.py](tests/test_end_to_end.py).
+- **Un cliente nuevo en `kronmcp connect`** entra con su prueba en [tests/test_connect.py](tests/test_connect.py), que abre el programa real. No corre en la CI: necesita su ruta en `KRONMCP_TEST_CLAUDE` o `KRONMCP_TEST_CODEX`.
 - **Los documentos se prueban:** enlaces, tareas citadas, variables de configuración y suma de puntos del roadmap. Las órdenes del [manual](docs/manual.md), a mano: si cambias una, ejecútala.
 
 ## Estilo

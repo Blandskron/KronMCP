@@ -2,18 +2,64 @@
 
 import json
 import os
+import re
 import subprocess
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
 
+import anyio
+import httpx2
 import pytest
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from test_init import decided
 
+ROOT = Path(__file__).parent.parent
 IMAGE = os.environ.get("KRONMCP_TEST_IMAGE", "")
 # Lo más estricto que se puede pedir a un contenedor sin que deje de funcionar.
 HARDENED = [
     *("--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges"),
     *("--tmpfs=/tmp", "--network=none"),
 ]
+# Lo que ya tendría el proyecto: su servidor. Usa la misma imagen porque trae el SDK de MCP, y así
+# no se descarga otra. El puerto lo elige Docker: el del manual puede estar ocupado.
+OTHERS = f"""
+services:
+  kronmcp:
+    ports: !override ["127.0.0.1::8090"]
+  mi-mcp:
+    image: {IMAGE}
+    entrypoint: [python, -m, uvicorn, "server:app", --host, 0.0.0.0, --port, "9000"]
+    working_dir: /app
+    volumes: ["./server.py:/app/server.py:ro"]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 9000), 1)"]
+      start_period: 60s
+      start_interval: 1s
+"""
 
 pytestmark = pytest.mark.skipif(not IMAGE, reason="sin KRONMCP_TEST_IMAGE")
+
+
+def docker(*order: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(
+        ["docker", *order],
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=180,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done
+
+
+def state(container: str, template: str) -> str:
+    return docker("inspect", "--format", template, container).stdout.strip()
 
 
 def run(*arguments: str, entrypoint: str = "kronmcp") -> subprocess.CompletedProcess[str]:
@@ -30,32 +76,100 @@ def test_runs_without_privileges_network_nor_writable_root() -> None:
     assert "Read-only" in run("/opt/x", entrypoint="touch").stderr
 
 
-def test_serves_with_a_read_only_root() -> None:
-    probe = (
-        "import time, urllib.request as r\n"
-        "for _ in range(120):\n"
-        "    try: print(r.urlopen('http://127.0.0.1:8090/readyz').status); break\n"
-        "    except OSError: time.sleep(0.25)"
-    )
-    started = subprocess.run(
-        ["docker", "run", "--detach", *HARDENED, "--volume=/data", IMAGE, "serve"],
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
+def test_serves_by_default_and_its_probe_follows_the_port() -> None:
+    started = docker(
+        *("run", "--detach", *HARDENED, "--volume=/data", "--env=KRONMCP_PORT=9191", IMAGE)
     )
     container = started.stdout.strip()
     try:
-        answer = subprocess.run(
-            ["docker", "exec", container, "python", "-c", probe],
-            capture_output=True,
-            encoding="utf-8",
-            check=False,
-        )
-        assert answer.stdout.strip() == "200", answer.stderr
+        limit = time.monotonic() + 60
+        while (health := state(container, "{{.State.Health.Status}}")) == "starting":
+            assert time.monotonic() < limit, "la sonda no contesta"
+            time.sleep(0.25)
+        assert health == "healthy", state(container, "{{json .State.Health}}")
     finally:
-        subprocess.run(
-            ["docker", "rm", "--force", "--volumes", container], capture_output=True, check=True
-        )
+        docker("rm", "--force", "--volumes", container)
+
+
+def fence(language: str, needle: str) -> str:
+    """El bloque del manual que contiene ese texto: se prueba lo que se copia."""
+    manual = (ROOT / "docs/manual.md").read_text(encoding="utf-8")
+    blocks = re.findall(rf"^```{language}\n(.*?)^```", manual, re.MULTILINE | re.DOTALL)
+    [found] = [block for block in blocks if needle in block]
+    return str(found)
+
+
+class Project:
+    """Un proyecto con su Compose y su servidor, tal como salen del manual."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.name = f"kronmcp-test-{uuid4().hex[:8]}"
+        service = fence("yaml", "kronmcp-data:/data")
+        assert f"image: {IMAGE}\n" in service, "el manual cita otra versión"
+        (folder / "compose.yaml").write_text(service, encoding="utf-8")
+        (folder / "compose.override.yaml").write_text(OTHERS, encoding="utf-8")
+        (folder / "server.py").write_text(fence("python", "MCPServer("), encoding="utf-8")
+        (folder / "kronmcp").mkdir()
+
+    def compose(self, *order: str) -> str:
+        done = docker("compose", "--project-name", self.name, *order, cwd=self.folder)
+        return done.stdout
+
+    def kronmcp(self, *order: str) -> str:
+        return self.compose("exec", "-T", "kronmcp", "kronmcp", *order)
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Iterator[Project]:
+    made = Project(tmp_path)
+    try:
+        yield made
+    finally:
+        made.compose("down", "--volumes", "--timeout", "5")
+
+
+def test_from_the_file_to_a_client_in_less_than_a_minute(project: Project) -> None:
+    steps = {}
+    start = time.monotonic()
+
+    def reached(step: str) -> None:
+        steps[step] = round(time.monotonic() - start, 1)
+
+    project.compose("up", "--detach", "--wait")
+    reached("arrancar")
+    server = ("--server", "pedidos", "--mcp", "http://mi-mcp:9000/mcp")
+    text = decided(project.kronmcp("init", "mi-proyecto", *server))
+    reached("init")
+    text = text.replace("tools = []", 'tools = ["pedidos__buscar_pedido"]')
+    (project.folder / "kronmcp/kronmcp.toml").write_text(text, encoding="utf-8")
+    project.kronmcp("apply")
+    reached("apply")
+    key = project.kronmcp("client-key", "editor").strip()
+    reached("client-key")
+    url = f"http://{project.compose('port', 'kronmcp', '8090').strip()}/mcp"
+
+    async def use() -> tuple[list[str], Any]:
+        async with (
+            httpx2.AsyncClient(headers={"Authorization": f"Bearer {key}"}, timeout=30) as http,
+            Client(streamable_http_client(url, http_client=http)) as client,
+        ):
+            names = [tool.name for tool in (await client.list_tools()).tools]
+            reached("listar")
+            return names, await client.call_tool("pedidos__buscar_pedido", {"numero": 7})
+
+    names, result = anyio.run(use)
+    # La CI lo enseña: es la cifra que promete el roadmap.
+    print("Segundos desde el principio:", steps)
+
+    assert names == ["pedidos__buscar_pedido"]
+    assert steps["listar"] < 60
+    assert result.structured_content == {"numero": "7", "estado": "enviado"}
+    assert "FALLO" not in project.kronmcp("doctor")
+
+    container = project.compose("ps", "--quiet", "kronmcp").strip()
+    assert state(container, "{{.Config.User}} {{.HostConfig.ReadonlyRootfs}}") == "10001:10001 true"
+    assert state(container, "{{.State.Health.Status}}") == "healthy"
 
 
 def test_has_no_package_installer() -> None:

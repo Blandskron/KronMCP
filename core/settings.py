@@ -90,6 +90,14 @@ class Settings:
     calls_per_minute: int
     calls_at_once: int
 
+    @property
+    def local_host(self) -> str:
+        """A dónde llamar desde aquí mismo. «0.0.0.0» es dónde escucha, no a dónde se va."""
+        host = ip_address(self.host)
+        if host.is_unspecified:
+            return "127.0.0.1" if host.version == 4 else "::1"
+        return self.host
+
 
 def _is_port(value: str) -> bool:
     return bool(re.fullmatch(r"[0-9]{1,5}", value)) and 0 < int(value) < 65536

@@ -9,6 +9,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 **Integrar un proyecto**
 
 - `kronmcp.toml` describe servidores, herramientas aceptadas y clientes. `init` escribe el primero sin conceder nada, `plan` enseña qué cambiaría, `apply` lo hace, `client-key` da la clave de un cliente y `schema` escribe el formato.
+- `kronmcp connect` da la configuración de Claude Code y de Codex, sin la clave: dice de qué variable la leen.
 - `kronmcp doctor` recorre la integración como un cliente real: por cada fallo, un código, la causa y qué hacer.
 - Orígenes: servidores MCP por HTTP y API con OpenAPI 3.0 o 3.1 en JSON.
 - `kronmcp inspect` enseña qué herramientas de un servidor MCP se podrían publicar.
@@ -24,6 +25,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 
 **Operar**
 
+- Imagen que atiende sin más configuración que su servicio en el `compose.yaml`: sin root, en solo lectura y con sonda.
 - `kronmcp serve` y `migrate`, con SQLite o PostgreSQL, papeles `all`, `console` y `gateway`, y sondas `/livez` y `/readyz`.
 - Primer administrador con un código del registro, cuentas locales y bloqueo progresivo de intentos.
 - Organizaciones y proyectos con sus datos separados, y auditoría de administración. Aún no hay pantalla para leerla.
