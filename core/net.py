@@ -2,7 +2,7 @@
 
 Un gateway MCP se conecta a direcciones que alguien escribe: sin esto, quien registra un
 servidor leería la red interna o los metadatos de la nube. Se comprueba **en cada conexión**, no
-al registrar: el DNS puede cambiar después. Detalle en docs/seguridad.md, A-04.
+al registrar: el DNS puede cambiar después. Detalle en SECURITY.md, A-04.
 """
 
 import ipaddress

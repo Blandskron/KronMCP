@@ -1,4 +1,4 @@
-"""T1-05: cuentas locales, sesión y bloqueo progresivo (docs/seguridad.md, A-18)."""
+"""T1-05: cuentas locales, sesión y bloqueo progresivo (SECURITY.md, A-18)."""
 
 import re
 from datetime import datetime, timedelta

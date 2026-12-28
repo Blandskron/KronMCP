@@ -37,6 +37,6 @@ Enseña qué herramientas se podrían publicar y cuáles se rechazan y por qué.
 
 ## Para quien cambia KronMCP
 
-[Reglas para agentes y colaboradores](AGENTS.md) · [Cómo contribuir](CONTRIBUTING.md) · [Arquitectura](docs/arquitectura.md) · [Decisiones](docs/decisiones.md) · [Modelo de amenazas](docs/seguridad.md) · [Avisar de un fallo](SECURITY.md) · [Cambios](CHANGELOG.md)
+[Reglas para agentes y colaboradores](AGENTS.md) · [Arquitectura](docs/arquitectura.md) · [Decisiones](docs/decisiones.md) · [Seguridad: avisar de un fallo y modelo de amenazas](SECURITY.md) · [Cambios](CHANGELOG.md)
 
 Licencia [Apache-2.0](LICENSE). Los nombres y logotipos no se incluyen ([NOTICE](NOTICE)).
