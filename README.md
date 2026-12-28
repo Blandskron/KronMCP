@@ -2,7 +2,7 @@
 
 Un gateway [MCP](https://modelcontextprotocol.io) que corre en tu equipo o tu servidor: conecta tu proyecto con cualquier cliente MCP y tú decides qué herramientas se pueden usar. **Powered by [Agnara](https://github.com/Blandskron/Agnara).**
 
-> **En construcción.** Ya funciona con servidores MCP por HTTP y con API que tengan OpenAPI, pero hay que construir la imagen: no hay versión para descargar ni para producción. Lo que falta está en el [roadmap](ROADMAP.md).
+> **En construcción.** Ya funciona con servidores MCP por HTTP y con API que tengan OpenAPI, y está probado con Claude Code y Codex. Hay que construir la imagen: no hay versión para descargar ni para producción. Lo que falta está en el [roadmap](ROADMAP.md).
 
 ## La idea
 
@@ -37,6 +37,6 @@ Enseña qué herramientas se podrían publicar y cuáles se rechazan y por qué.
 
 ## Para quien cambia KronMCP
 
-[Reglas para agentes y colaboradores](AGENTS.md) · [Arquitectura](docs/arquitectura.md) · [Decisiones](docs/decisiones.md) · [Seguridad: avisar de un fallo y modelo de amenazas](SECURITY.md) · [Cambios](CHANGELOG.md)
+[Reglas para agentes y colaboradores](AGENTS.md) · [Arquitectura y decisiones](docs/arquitectura.md) · [Seguridad: avisar de un fallo y modelo de amenazas](SECURITY.md) · [Cambios](CHANGELOG.md)
 
 Licencia [Apache-2.0](LICENSE). Los nombres y logotipos no se incluyen ([NOTICE](NOTICE)).

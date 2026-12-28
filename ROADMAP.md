@@ -2,7 +2,7 @@
 
 **La meta:** alguien necesita un MCP para su proyecto. Descarga la imagen, le dice a su agente «intégralo» y el agente lo deja funcionando con solo el [manual](docs/manual.md). La persona revisa un archivo y decide qué se puede usar.
 
-**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen: `init`, `plan`, `apply`, `connect` y `doctor` están hechos y probados. Falta probarlo con agentes y publicarla: lo que queda de la [E1](#e1-un-archivo-un-mcp).
+**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP o una API con OpenAPI, y construyendo la imagen: `init`, `plan`, `apply`, `connect` y `doctor` están hechos y probados. La [E1](#e1-un-archivo-un-mcp) sigue abierta: faltan las plantillas, el piloto con KronFlow, la prueba con agentes, la carga, la copia de seguridad y publicarla.
 
 Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de aquí: qué hay está en el [registro de cambios](CHANGELOG.md), y cómo encaja, en la [arquitectura](docs/arquitectura.md).
 
@@ -37,12 +37,12 @@ Nadie más puede tomarlas.
 | P-01 | Licencia | Apache-2.0 con la marca fuera, como KronLLM. Ya está en el repositorio; falta confirmarla | Publicar |
 | P-04 | Añadir la marca KronMCP a KronDesignSystem, que es otro repositorio | Un cambio allí. Mientras, el nombre en texto | Logotipo en T1-10 |
 | P-05 | Crear `blandskron/kronmcp` en Docker Hub y autorizar la primera publicación | Con la 0.1.0, firmada desde CI | T1-15 |
-| P-06 | Proponer a Agnara lo que [le falta](docs/decisiones.md#lo-que-falta-en-agnara) | Abrir incidencias por los puntos 1, 3, 4 y 7 | Nada |
+| P-06 | Proponer a Agnara lo que [le falta](docs/arquitectura.md#lo-que-falta-en-agnara) | Abrir incidencias por los puntos 1, 3, 4 y 7 | Nada |
 | P-07 | Activar GitHub Pages | Con la 0.1.0, cuando haya algo que usar | Nada |
 
 ## E1. Un archivo, un MCP
 
-Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la necesita, y una persona puede leer un archivo. Por qué un archivo y qué límites tiene: [ADR-22](docs/decisiones.md#adr-22-la-integración-se-describe-en-un-archivo).
+Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la necesita, y una persona puede leer un archivo. Por qué un archivo y qué límites tiene: [ADR-22](docs/arquitectura.md#adr-22-la-integración-se-describe-en-un-archivo).
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
@@ -137,7 +137,6 @@ Sin etapa ni puntos. Entra cuando un caso real lo pida; hasta entonces, no se co
 | T4-06 | Agentes de Agnara que consumen el gateway | T4-04. Cualquier agente que hable MCP ya podrá usarlo desde la 0.1 |
 | T4-08 | KronLLM | Que tenga una versión utilizable |
 | T4-09 | Evaluar A2A | Un agente externo con el que probar |
-| T4-10 | Proponer a Agnara lo que [le falta](docs/decisiones.md#lo-que-falta-en-agnara) | La autorización del propietario (P-06) |
 | T6-06 | Catálogo de conectores de terceros, firmado y con retirada | Que haya terceros. Tras T3-06 |
 | T6-07 | SDK de administración | Que quien integra no tenga bastante con el archivo y la API |
 
