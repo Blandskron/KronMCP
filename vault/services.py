@@ -112,6 +112,20 @@ def _renew(model: type[Model], name: str, pk: object) -> bool:
     return bool(model._base_manager.filter(pk=pk, **{name: before}).update(**{name: after}))
 
 
+def verify() -> tuple[int, list[str]]:
+    """Comprueba que todos los secretos guardados se abren con la clave actual, sin escribir."""
+    checked, broken = 0, []
+    for model, name in _columns():
+        sealed = model._base_manager.exclude(**{name: ""}).exclude(**{f"{name}__isnull": True})
+        for row in sealed.iterator():
+            try:
+                open_(row, name)
+                checked += 1
+            except CannotOpen as error:
+                broken.append(f"{model._meta.db_table}, fila {row.pk}: {error}")
+    return checked, broken
+
+
 def renew() -> tuple[int, list[str]]:
     """Pasa todo a la clave actual. Devuelve cuántos y qué filas no se pueden abrir."""
     done, broken = 0, []

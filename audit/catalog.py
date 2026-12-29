@@ -7,6 +7,7 @@ que escriba otro. Añadir uno aquí es decidir que se conserva.
 ACTIONS: dict[str, frozenset[str]] = {
     "installation.prepared": frozenset({"key_id", "version"}),
     "installation.updated": frozenset({"migrations", "version"}),
+    "installation.restored": frozenset({"key_id", "version"}),
     "key.rotated": frozenset(),
     "key.renewed": frozenset({"renewed", "broken"}),
     "key.retired": frozenset({"removed"}),

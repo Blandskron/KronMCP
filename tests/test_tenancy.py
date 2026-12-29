@@ -52,7 +52,7 @@ ACROSS = {
     "access/api_keys.py": "la clave dice de qué organización es; antes no se sabe",
     "manifest/services.py": "quien instala dice qué proyecto es; antes no hay organización",
     "registry/publishing.py": "lo mismo: lee lo concedido a una clave ya comprobada",
-    "vault/services.py": "rotar la clave maestra renueva lo de todas",
+    "vault/services.py": "rotar la clave maestra o comprobar una copia revisa lo de todas",
     "config/asgi.py": "pregunta si la base responde",
 }
 # Rutas que no enseñan datos de una organización, y por qué. Una con datos se pide desde otra

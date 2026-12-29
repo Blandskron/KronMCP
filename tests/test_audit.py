@@ -46,6 +46,7 @@ EXCEPTIONS = {
     "access/limits.py:reset": "cuenta intentos, no administra nada",
     "access/limits.py:_purge": "cuenta intentos, no administra nada",
     "installation/setup.py:_install": "lo registra access al crear la cuenta",
+    "installation/backup.py:_inspect_sqlite": "solo comprueba integridad y clave de una copia",
     "config/asgi.py:_database_answers": "solo pregunta si la base responde",
     "config/cli.py:_serve": "crea la aplicación web, no una fila",
 }

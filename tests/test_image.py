@@ -250,3 +250,135 @@ def test_starter_template_starts_with_kronmcp_and_passes_doctor(
         assert compose("exec", "-T", "mi-mcp", "id", "-u").strip() != "0"
     finally:
         compose("down", "--volumes", "--rmi", "local", "--timeout", "5")
+
+
+def test_backup_and_restore_between_two_containers(tmp_path: Path) -> None:
+    """T1-14: copia de un contenedor en marcha restaurada en otro volumen siguiendo el manual."""
+    for folder in (tmp_path / "origen", tmp_path / "destino"):
+        folder.mkdir()
+    source = Project(tmp_path / "origen")
+    target = Project(tmp_path / "destino")
+    try:
+        source.compose("up", "--detach", "--wait")
+        server = ("--server", "pedidos", "--mcp", "http://mi-mcp:9000/mcp")
+        text = decided(source.kronmcp("init", "mi-proyecto", *server))
+        text = text.replace("tools = []", 'tools = ["pedidos__buscar_pedido"]')
+        for proj in (source, target):
+            (proj.folder / "kronmcp/kronmcp.toml").write_text(text, encoding="utf-8")
+        source.kronmcp("apply")
+        key = source.kronmcp("client-key", "editor").strip()
+
+        # Copia en línea de la base (sin parar el servicio) y clave maestra aparte.
+        saved = subprocess.run(
+            [
+                "docker",
+                "compose",
+                "--project-name",
+                source.name,
+                "exec",
+                "-T",
+                "kronmcp",
+                "kronmcp",
+                "backup",
+                "save",
+                "-",
+            ],
+            cwd=source.folder,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        assert saved.returncode == 0, saved.stderr.decode("utf-8", "replace")
+        master = subprocess.run(
+            [
+                "docker",
+                "compose",
+                "--project-name",
+                source.name,
+                "exec",
+                "-T",
+                "kronmcp",
+                "cat",
+                "/data/master.key",
+            ],
+            cwd=source.folder,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        assert master.returncode == 0, master.stderr.decode("utf-8", "replace")
+
+        # En el destino (volumen nuevo), primero la clave maestra y luego la base.
+        placed = subprocess.run(
+            [
+                "docker",
+                "compose",
+                "--project-name",
+                target.name,
+                "run",
+                "--rm",
+                "-T",
+                "--entrypoint",
+                "sh",
+                "kronmcp",
+                "-c",
+                "umask 077 && cat > /data/master.key",
+            ],
+            cwd=target.folder,
+            input=master.stdout,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        assert placed.returncode == 0, placed.stderr.decode("utf-8", "replace")
+        restored = subprocess.run(
+            [
+                "docker",
+                "compose",
+                "--project-name",
+                target.name,
+                "run",
+                "--rm",
+                "-T",
+                "kronmcp",
+                "backup",
+                "restore",
+                "-",
+            ],
+            cwd=target.folder,
+            input=saved.stdout,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        assert restored.returncode == 0, restored.stderr.decode("utf-8", "replace")
+
+        target.compose("up", "--detach", "--wait")
+        assert "Secretos verificados" in target.kronmcp("backup", "verify")
+        diagnosis = json.loads(
+            target.kronmcp(
+                "doctor",
+                "--json",
+                "--call",
+                "pedidos__buscar_pedido",
+                "--arguments",
+                '{"numero": 7}',
+            )
+        )
+        assert (diagnosis["ok"], diagnosis["findings"]) == (True, [])
+
+        url = f"http://{target.compose('port', 'kronmcp', '8090').strip()}/mcp"
+
+        async def call() -> Any:
+            async with (
+                httpx2.AsyncClient(headers={"Authorization": f"Bearer {key}"}, timeout=30) as http,
+                Client(streamable_http_client(url, http_client=http)) as client,
+            ):
+                return await client.call_tool("pedidos__buscar_pedido", {"numero": 7})
+
+        assert anyio.run(call).structured_content == {"numero": "7", "estado": "enviado"}
+    finally:
+        source.compose("down", "--volumes", "--timeout", "5")
+        target.compose("down", "--volumes", "--timeout", "5")
