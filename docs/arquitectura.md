@@ -4,7 +4,7 @@ Para quien cambia KronMCP: qué hay y cómo encaja. Lo que aún no existe lleva 
 
 ## Estado
 
-**Hoy se integra un servidor MCP por HTTP, o una API con OpenAPI, de principio a fin.** Un `kronmcp.toml` dice qué servidor, qué herramientas y qué cliente; `kronmcp apply` lo deja en la base, y el gateway lo sirve. No hay consola para verlo. Lo que falta está en el [roadmap](../ROADMAP.md).
+**Hoy se integra de principio a fin un proyecto con servidor MCP por HTTP, con API OpenAPI o partiendo de las plantillas en [Python](../templates/python) y [TypeScript](../templates/typescript).** Un `kronmcp.toml` dice qué servidores, herramientas aceptadas y clientes hay; `kronmcp apply` lo deja en SQLite o PostgreSQL, el gateway lo sirve, `kronmcp guide` entrega el manual desde la imagen y `kronmcp backup` copia y restaura los datos. No hay consola para verlo. Lo que falta está en el [roadmap](../ROADMAP.md).
 
 ## Vista general
 
@@ -117,7 +117,8 @@ Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el 
 |---|---|---|
 | Versión 2026-07-28, sin estado | Probado (Python y TypeScript) | Probado |
 | Versión 2025-11-25, con `initialize` | Probado (Python y TypeScript) | Probado |
-| 2025-06-18, 2025-03-26 y 2024-11-05 | Las negocia el SDK; sin prueba propia | Igual |
+| Versión 2025-03-26 | La negocia el SDK; sin prueba propia | Probado (piloto real con KronFlow y su réplica en CI) |
+| 2025-06-18 y 2024-11-05 | Las negocia el SDK; sin prueba propia | Igual |
 | Streamable HTTP | Probado | Probado |
 | STDIO | T3-01 | T3-01, solo en el runner |
 | HTTP+SSE antiguo | No: obsoleto | T2-14, si hay demanda |

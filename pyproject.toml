@@ -43,8 +43,14 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["access", "audit", "config", "connectors", "console", "core", "engine", "gateway", "installation", "manifest", "registry", "tenancy", "tools", "upstream", "vault"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"docs/manual.md" = "config/manual.md"
+
 [tool.hatch.build.targets.sdist]
 only-include = ["access", "audit", "config", "connectors", "console", "core", "engine", "gateway", "installation", "manifest", "registry", "tenancy", "tools", "upstream", "vault"]
+
+[tool.hatch.build.targets.sdist.force-include]
+"docs/manual.md" = "docs/manual.md"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

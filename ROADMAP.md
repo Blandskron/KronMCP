@@ -2,7 +2,7 @@
 
 **La meta:** alguien necesita un MCP para su proyecto. Descarga la imagen, le dice a su agente «intégralo» y el agente lo deja funcionando con solo el [manual](docs/manual.md). La persona revisa un archivo y decide qué se puede usar.
 
-**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP, una API con OpenAPI o parte de una de las plantillas, y construyendo la imagen: `init`, `plan`, `apply`, `connect`, `doctor` y `backup` están hechos y probados, igual que el piloto contra KronFlow. La [E1](#e1-un-archivo-un-mcp) sigue abierta: faltan la prueba con agentes y publicarla.
+**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP, una API con OpenAPI o parte de una de las plantillas, y construyendo la imagen: `init`, `plan`, `apply`, `connect`, `doctor`, `backup` y `guide` están hechos y probados, igual que el piloto contra KronFlow. La [E1](#e1-un-archivo-un-mcp) sigue abierta: faltan repetir los 2 ensayos del segundo proveedor en `T1-19` y publicar la `0.1.0` (`T1-15`).
 
 Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de aquí: qué hay está en el [registro de cambios](CHANGELOG.md), y cómo encaja, en la [arquitectura](docs/arquitectura.md).
 
@@ -151,4 +151,4 @@ Un fallo se arregla o se escribe como límite; no se omite.
 | G7 Datos | Migra desde la versión anterior; copia y restauración probadas | Parcial: copia y restauración en CI (SQLite, contenedor y verificación en PostgreSQL); migración desde versión anterior, al existir la 0.1 |
 | G8 Interfaz | Teclado, contraste y axe, claro y oscuro, móvil y escritorio | Desde T1-10 |
 | G9 Rendimiento | No empeora lo publicado | Publicado en [arquitectura](docs/arquitectura.md#rendimiento-y-límites) (SQLite y PostgreSQL), repetible con [benchmark.py](tests/benchmark.py) |
-| G10 Documentación | Enlaces y tareas válidos; `CHANGELOG` al día. Un agente completa el manual sin ayuda, desde T1-19 | Parcial: enlaces y tareas, en CI |
+| G10 Documentación | Enlaces y tareas válidos; `CHANGELOG` al día. Un agente completa el manual sin ayuda, desde T1-19 | Parcial: enlaces y tareas en CI; `kronmcp guide` en la imagen y 4/6 ensayos reales en verde (3/3 Claude Code, 1/3 Codex; 2 pendientes de cuota externa en T1-19) |

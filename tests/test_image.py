@@ -77,6 +77,16 @@ def test_runs_without_privileges_network_nor_writable_root() -> None:
     assert "Read-only" in run("/opt/x", entrypoint="touch").stderr
 
 
+def test_guide_prints_manual_from_hardened_image() -> None:
+    result = run("guide")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    expected = (ROOT / "docs" / "manual.md").read_text(encoding="utf-8")
+    actual = result.stdout.replace("\r\n", "\n").rstrip("\n")
+    assert actual == expected.replace("\r\n", "\n").rstrip("\n")
+
+
 def test_serves_by_default_and_its_probe_follows_the_port() -> None:
     started = docker(
         *("run", "--detach", *HARDENED, "--volume=/data", "--env=KRONMCP_PORT=9191", IMAGE)

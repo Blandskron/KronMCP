@@ -2,7 +2,7 @@
 
 **¿Vienes a integrar KronMCP en otro proyecto?** Lee el [manual](docs/manual.md); esto es para cambiar KronMCP.
 
-**Estado:** un proyecto con MCP por HTTP u OpenAPI se integra de principio a fin con `kronmcp.toml`; no hay consola ni versión publicada. Lo que falta, en el [roadmap](ROADMAP.md). Lee también la [arquitectura](docs/arquitectura.md), con sus decisiones.
+**Estado:** un proyecto con MCP por HTTP, con OpenAPI o desde las [plantillas](templates) se integra de principio a fin con `kronmcp.toml`, con `guide`, `doctor`, `backup` y el piloto contra KronFlow ya probados; no hay consola ni versión publicada. Lo que falta, en el [roadmap](ROADMAP.md). Lee también la [arquitectura](docs/arquitectura.md), con sus decisiones.
 
 ## Trabajo
 

@@ -2,12 +2,12 @@
 
 Un gateway [MCP](https://modelcontextprotocol.io) que corre en tu equipo o tu servidor: conecta tu proyecto con cualquier cliente MCP y tú decides qué herramientas se pueden usar. **Powered by [Agnara](https://github.com/Blandskron/Agnara).**
 
-> **En construcción.** Ya funciona con servidores MCP por HTTP y con API que tengan OpenAPI, y está probado con Claude Code y Codex. Hay que construir la imagen: no hay versión para descargar ni para producción. Lo que falta está en el [roadmap](ROADMAP.md).
+> **En construcción.** Ya funciona con servidores MCP por HTTP, con API que tengan OpenAPI o partiendo de las plantillas de [Python](templates/python) y [TypeScript](templates/typescript); está probado con Claude Code, Codex y KronFlow. Hay que construir la imagen: no hay versión publicada ni lista para producción. Lo que falta está en el [roadmap](ROADMAP.md).
 
 ## La idea
 
 1. Descargas la imagen (hoy, la construyes).
-2. Le dices a tu agente: **«Integra KronMCP en este proyecto siguiendo su manual».**
+2. Le dices a tu agente: **«Integra KronMCP en este proyecto leyendo su manual con `docker run --rm kronmcp:0.0.0 guide`».**
 3. Revisas un archivo, decides qué se permite y tu cliente MCP ya lo usa.
 
 Sin nube, sin cuentas de nadie y sin otro producto Kron obligatorio.
@@ -16,7 +16,7 @@ Sin nube, sin cuentas de nadie y sin otro producto Kron obligatorio.
 
 | Quieres | Ve a |
 |---|---|
-| Integrarlo en un proyecto, tú o tu agente | [Manual](docs/manual.md): de cero a un cliente que llama, y qué no funciona todavía |
+| Integrarlo en un proyecto, tú o tu agente | [Manual](docs/manual.md) (también desde la imagen con `kronmcp guide`): de cero a un cliente que llama, y qué no funciona todavía |
 | Saber si un servidor MCP es publicable | La orden de abajo |
 | Saber qué viene y en qué orden | [Roadmap](ROADMAP.md) |
 
