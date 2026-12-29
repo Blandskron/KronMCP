@@ -19,6 +19,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 **Servir herramientas**
 
 - Gateway MCP sin sesiones, con motor sobre Agnara. Cada clave ve y usa solo lo concedido, y retirarlo se nota en la petición siguiente.
+- Paginación por cursor, salida estructurada (`outputSchema`) y cancelación por HTTP probadas en ambas eras con los SDK oficiales de Python (`mcp` 2.4) y TypeScript (`@modelcontextprotocol/client` 2.6); cifras de carga en SQLite y PostgreSQL publicadas en [arquitectura](docs/arquitectura.md#rendimiento-y-límites).
 - Claves de API que se enseñan una vez, caducan y se revocan al momento.
 - Límite de peticiones por clave, por minuto y a la vez: `KRONMCP_CALLS_PER_MINUTE` y `KRONMCP_CALLS_AT_ONCE`.
 - Un cambio de una herramienta ya aceptada se detecta y no altera lo que se sirve. Lo peligroso se bloquea.

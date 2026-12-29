@@ -111,20 +111,20 @@ Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el 
 
 ## Compatibilidad MCP
 
-**Probado** significa que hay una prueba con el SDK oficial de Python por HTTP real, en [test_end_to_end](../tests/test_end_to_end.py). Claude Code y Codex listan y llaman a una herramienta con [su propia prueba](../tests/test_connect.py), que se lanza a mano: la CI no los tiene.
+**Probado** significa que hay una prueba en CI por HTTP real con el SDK oficial de Python (`mcp` 2.4.1), en [test_end_to_end](../tests/test_end_to_end.py) y [test_compat](../tests/test_compat.py). El SDK oficial de TypeScript (`@modelcontextprotocol/client` 2.6.0) corre también en CI contra el gateway en ambas eras (`2026-07-28` y `2025-11-25`: paginación, salida estructurada, denegación y cancelación). Claude Code (2.1.220) y Codex (0.180.0-alpha.5.1) listan y llaman a una herramienta con [su propia prueba](../tests/test_connect.py), que se lanza a mano: la CI no los tiene.
 
 | Función | Hacia los clientes | Hacia los servidores |
 |---|---|---|
-| Versión 2026-07-28, sin estado | Probado | Probado |
-| Versión 2025-11-25, con `initialize` | Probado | Probado |
+| Versión 2026-07-28, sin estado | Probado (Python y TypeScript) | Probado |
+| Versión 2025-11-25, con `initialize` | Probado (Python y TypeScript) | Probado |
 | 2025-06-18, 2025-03-26 y 2024-11-05 | Las negocia el SDK; sin prueba propia | Igual |
 | Streamable HTTP | Probado | Probado |
 | STDIO | T3-01 | T3-01, solo en el runner |
 | HTTP+SSE antiguo | No: obsoleto | T2-14, si hay demanda |
 | `tools/list` y `tools/call` | Probado | Probado |
-| Contenido estructurado y `outputSchema` | Validado en el motor; sin prueba por HTTP | Igual |
-| Paginación | Escrita; T1-13 la prueba | Escrita y acotada; T1-13 |
-| Cancelación | Probada en el motor; T1-13 por HTTP | Igual |
+| Contenido estructurado y `outputSchema` | Probado por HTTP | Probado por HTTP |
+| Paginación | Probado por HTTP (cursor estable) | Probado por HTTP y acotado |
+| Cancelación | Probado por HTTP (ambas eras) | Probado por HTTP |
 | Autorización | Clave en `Authorization`. OAuth, T2-06 | Cabecera fija. OAuth, T2-07 |
 | Recursos, plantillas y prompts | T2-03 | T2-03 |
 | Avisos de cambios (`subscriptions/listen`) | T2-04 | T2-04 |
@@ -206,6 +206,44 @@ Una organización es un cliente y tiene proyectos. No hay ninguna por defecto: l
 - **Ninguna ruta nueva pasa la CI** hasta que se declare si enseña datos de una organización. Si los enseña, entra con su prueba de cruce.
 
 [Las pruebas](../tests/test_tenancy.py) lo comprueban en los dos motores.
+
+## Rendimiento y límites
+
+Medido el **29 de diciembre de 2026** con [benchmark.py](../tests/benchmark.py), sin otra carga paralela en el equipo:
+
+- **Equipo:** Intel Core i7-1165G7 (4 núcleos / 8 hilos), 31,7 GB de RAM, Windows 11 Pro, Python 3.14.4, `mcp` 2.4.1, Agnara 1.0.4.
+- **Montaje:** un solo proceso Uvicorn sirviendo el gateway completo (Django, comprobación de clave de API en base de datos, permisos, caché de definiciones, límites, Agnara y cliente upstream) frente a un servidor MCP local en Uvicorn, con **100 herramientas concedidas** a 16 claves y 160 peticiones por escenario (0 errores en las 2.240 peticiones). Para medir el techo del gateway se subieron los topes a 100.000/min y 1.000 a la vez.
+
+### SQLite (WAL, archivo local)
+
+| Escenario | Clientes a la vez | Peticiones/s | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---:|---:|---:|---:|---:|
+| `tools/list` (100 herramientas) | 1 | 43,0 | 22,1 | 35,0 | 52,0 |
+| `tools/list` (100 herramientas) | 8 | 53,0 | 147,3 | 206,4 | 235,9 |
+| `tools/list` (100 herramientas) | 16 | 48,9 | 314,9 | 450,8 | 557,0 |
+| `tools/call` (extremo a extremo) | 1 | 20,9 | 47,0 | 78,3 | 103,2 |
+| `tools/call` (extremo a extremo) | 8 | 22,8 | 339,9 | 460,3 | 489,6 |
+| `tools/call` (extremo a extremo) | 16 | 23,6 | 649,5 | 883,6 | 951,7 |
+| `tools/call` (extremo a extremo) | 32 | 23,6 | 1284,5 | 1736,4 | 1802,0 |
+
+### PostgreSQL 18 (contenedor Docker local)
+
+| Escenario | Clientes a la vez | Peticiones/s | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---:|---:|---:|---:|---:|
+| `tools/list` (100 herramientas) | 1 | 15,7 | 49,5 | 128,8 | 177,6 |
+| `tools/list` (100 herramientas) | 8 | 21,1 | 325,2 | 672,8 | 762,7 |
+| `tools/list` (100 herramientas) | 16 | 21,2 | 690,2 | 1077,8 | 1169,8 |
+| `tools/call` (extremo a extremo) | 1 | 9,9 | 86,0 | 188,6 | 221,9 |
+| `tools/call` (extremo a extremo) | 8 | 14,1 | 531,3 | 886,4 | 1085,1 |
+| `tools/call` (extremo a extremo) | 16 | 26,4 | 606,8 | 750,9 | 809,8 |
+| `tools/call` (extremo a extremo) | 32 | 34,8 | 877,7 | 1130,5 | 1216,0 |
+
+### Límites conocidos
+
+- **Un solo proceso:** en la 0.1 no hay réplicas ni contadores compartidos (llegan en T6-01).
+- **Sin pool de conexiones a PostgreSQL:** cada petición abre y cierra su conexión (`connection.close()`). Por eso con 1 cliente SQLite tiene menor latencia (22 ms frente a 50 ms), pero a 16–32 clientes simultáneos en `tools/call` PostgreSQL escala mejor (34,8 frente a 23,6 req/s).
+- **Sin sesiones compartidas hacia los servidores:** cada `tools/call` abre su conexión HTTP con IP fijada y compila un plan de Agnara (ADR-10 y ADR-21). Con un servidor remoto real hay que sumar su propia latencia.
+- **Límites de protección:** por defecto cada clave queda acotada a 600 peticiones/minuto y 20 a la vez (ADR-24); la memoria de definiciones aceptadas tiene tope de 32 MiB y una petición HTTP no puede pasar de 1 MiB.
 
 ## Decisiones
 
@@ -382,7 +420,7 @@ Es aleatoria, de 256 bits, y siempre caduca.
 - **Descartado:** guardar en memoria las claves ya comprobadas. Una revocada seguiría entrando un rato.
 - **Lo mismo vale para sus permisos:** se leen a la vez que ella y tampoco se guardan.
 - **Sí se guardan las definiciones aceptadas**, ya comprobadas y por organización, hasta 32 MiB de texto. Una revisión no cambia: aceptar otra versión o reclasificar es otra fila, así que se nota en la petición siguiente. El plan de Agnara se compila solo para la herramienta que se llama.
-- **Porque** al medirlo pesaba: con 100 herramientas concedidas, 250 ms por petición, y ahora 13. Con 16 clientes a la vez, de 5 a 21 peticiones por segundo. Medido el 27 de diciembre de 2026, con SQLite, en un portátil de 8 núcleos ocupado por otros programas: vale la comparación, no la cifra. La carga publicable es T1-13.
+- **Porque** al medirlo pesaba: con 100 herramientas concedidas bajó de 250 ms a 13 ms por petición en un portátil ocupado. La carga repetible y sus límites están en [Rendimiento y límites](#rendimiento-y-límites).
 - **Coste:** tres consultas a la base por petición, y sin base no entra nadie. Quien altere una revisión directamente en la base no lo verá hasta reiniciar.
 - **Revisar si** se miden más de 300 herramientas por clave.
 
