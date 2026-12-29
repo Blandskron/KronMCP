@@ -89,7 +89,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `access` | Cuentas, sesión, bloqueo de intentos y claves de API | `core`, `audit`, `tenancy` |
 | `registry` | Servidores, credenciales, herramientas, revisiones, publicaciones y permisos | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
 | `manifest` | `kronmcp.toml`: leerlo, comprobarlo y llevar la instancia a lo que dice | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
-| `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar y crear el primer administrador. Copia y restauración (E1) | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
+| `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar, crear el primer administrador, y copiar y restaurar la base | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
 | `console` | Páginas de alta y de entrada. Las demás pantallas (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 

@@ -328,7 +328,60 @@ Tras 5 fallos seguidos en una cuenta, o 50 desde una dirección, hay que esperar
 
 ### Copiar los datos
 
-Hacen falta **dos cosas**: la base de datos y la clave maestra, guardadas por separado. Sin la clave, las credenciales no se recuperan y KronMCP no arranca. El procedimiento probado llega con T1-14.
+Hacen falta **dos cosas**, guardadas por separado: la base de datos y la clave maestra (más tu `kronmcp.toml`, que suele ir en Git sin secretos). Sin la clave maestra, las credenciales cifradas no se recuperan y KronMCP no arranca; guardar la clave junto a la base entrega todo en un solo archivo.
+
+#### Hacer una copia
+
+- **Base de datos (SQLite, sin parar el servicio):** `kronmcp backup save` usa la copia en línea de SQLite (segura incluso en modo WAL) y nunca incluye la clave maestra. En Linux, macOS o Git Bash:
+
+```bash
+docker compose exec -T kronmcp kronmcp backup save - > kronmcp.sqlite3.bak
+```
+
+  No uses `>` en Windows PowerShell 5.1 para archivos binarios: escribe a un archivo montado o usa Bash.
+
+- **Base de datos (PostgreSQL):** usa `pg_dump` en formato personalizado contra tu servidor PostgreSQL:
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres --format=custom kronmcp > kronmcp.dump
+```
+
+- **Clave maestra (aparte, en tu gestor de secretos):** si la gestiona KronMCP, copia `/data/master.key` (por ejemplo `docker compose exec -T kronmcp cat /data/master.key`); si usas `KRONMCP_MASTER_KEY_FILE`, ya vive en tu gestor de secretos. **Nunca la subas a Git ni la guardes junto a la copia de la base.**
+
+#### Restaurar en otra máquina
+
+1. Prepara en la máquina nueva el `compose.yaml` y la carpeta `kronmcp/` con tu `kronmcp.toml`, **sin arrancar `kronmcp` todavía**.
+2. Coloca la clave maestra antes de restaurar: o bien móntala con `KRONMCP_MASTER_KEY_FILE`, o bien escríbela en `/data/master.key` con permisos `600` y dueño `10001:10001`:
+
+```bash
+docker compose run --rm -T --entrypoint sh kronmcp -c 'umask 077 && cat > /data/master.key' < master.key
+```
+
+3. Restaura la base de datos:
+   - **SQLite:** comprueba integridad y clave maestra, limpia cualquier `-wal`/`-shm` antiguo, aplica migraciones pendientes si la copia es anterior, verifica todos los secretos cifrados y deja rastro en auditoría:
+
+```bash
+docker compose run --rm -T kronmcp backup restore - < kronmcp.sqlite3.bak
+```
+
+     Si ya existe una base en esa carpeta, detén `kronmcp` antes y añade `--force`.
+
+   - **PostgreSQL:** restaura sobre una base vacía, migra y comprueba base, clave maestra y secretos:
+
+```bash
+docker compose exec -T postgres pg_restore -U postgres --clean --if-exists --no-owner -d kronmcp < kronmcp.dump
+docker compose run --rm -T kronmcp migrate
+docker compose run --rm -T kronmcp backup verify
+```
+
+4. Arranca y comprueba la integración:
+
+```bash
+docker compose up -d --wait kronmcp
+docker compose exec -T kronmcp kronmcp doctor
+```
+
+Las claves de API de tus clientes y las cuentas de administración siguen valiendo igual que en la máquina original.
 
 ### Rotar la clave maestra
 

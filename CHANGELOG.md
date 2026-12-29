@@ -31,4 +31,5 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 - Primer administrador con un código del registro, cuentas locales y bloqueo progresivo de intentos.
 - Organizaciones y proyectos con sus datos separados, y auditoría de administración. Aún no hay pantalla para leerla.
 - Secretos cifrados y rotación de la clave maestra sin parar: `kronmcp key`.
+- Copia y recuperación: `kronmcp backup save`, `restore` y `verify` (copia en línea de SQLite sin la clave maestra, restauración atómica con migración y comprobación de todos los secretos en SQLite y PostgreSQL), con procedimiento en el manual.
 - Salida de red protegida; `KRONMCP_PRIVATE_SERVERS` autoriza destinos de la red propia.

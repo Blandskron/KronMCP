@@ -141,6 +141,49 @@ def _retire_key() -> None:
         print(f"Solo queda la clave {done.key_id}.")
 
 
+def _backup_save(destination: str) -> None:
+    from django.conf import settings
+
+    from installation import backup
+
+    target: Path | Any = sys.stdout.buffer if destination == "-" else Path(destination)
+    size = backup.snapshot(settings.KRONMCP, target)
+    print(
+        f"Copia de la base guardada ({size} bytes). "
+        "La clave maestra va aparte y no está en este archivo.",
+        file=sys.stderr,
+    )
+
+
+def _backup_restore(source: str, *, force: bool) -> int:
+    from installation import backup
+
+    try:
+        kronmcp = load(os.environ)
+        incoming: Path | Any = sys.stdin.buffer if source == "-" else Path(source)
+        backup.stage_restore(kronmcp, incoming, force=force)
+    except (ConfigurationError, KronError) as error:
+        print(f"kronmcp: {error}", file=sys.stderr)
+        return 1
+
+    def finish() -> None:
+        from django.conf import settings
+
+        checked = backup.finish_restore(settings.KRONMCP)
+        print(f"Base restaurada y comprobada. Secretos verificados: {checked}.")
+
+    return _with_django(finish)
+
+
+def _backup_verify() -> None:
+    from django.conf import settings
+
+    from installation import backup
+
+    checked = backup.verify(settings.KRONMCP)
+    print(f"Base de datos y clave maestra correctas. Secretos verificados: {checked}.")
+
+
 def _ready() -> None:
     from django.conf import settings
 
@@ -558,6 +601,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     orders.add_parser("rotate", help="Pone una clave nueva y pasa a ella lo cifrado.")
     orders.add_parser("renew", help="Pasa lo cifrado a la primera clave del archivo.")
     orders.add_parser("retire", help="Quita las claves que ya no cifran nada.")
+    backups = commands.add_parser(
+        "backup", help="Copia, restaura y comprueba la base de datos (sin la clave maestra)."
+    )
+    backup_orders = backups.add_subparsers(dest="backup", required=True)
+    save_order = backup_orders.add_parser(
+        "save", help="Copia consistente de SQLite sin parar el servicio."
+    )
+    save_order.add_argument(
+        "target", metavar="DESTINO", help="Archivo nuevo, o «-» para la salida estándar."
+    )
+    restore_order = backup_orders.add_parser(
+        "restore", help="Restaura SQLite con su clave maestra y comprueba cada secreto."
+    )
+    restore_order.add_argument(
+        "source", metavar="ORIGEN", help="Archivo de copia, o «-» para la entrada estándar."
+    )
+    restore_order.add_argument(
+        "--force", action="store_true", help="Sustituye una base existente (con KronMCP detenido)."
+    )
+    backup_orders.add_parser(
+        "verify", help="Comprueba migraciones, clave maestra y todos los secretos cifrados."
+    )
     admin = commands.add_parser("admin", help="Crea o recupera a quien administra la instancia.")
     # Con abreviaturas, «--password X» valdría por «--password-file X».
     acts = admin.add_subparsers(dest="admin", required=True)
@@ -670,6 +735,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         case "key":
             return _with_django(KEY_ORDERS[args.key])
+        case "backup" if args.backup == "save":
+            return _with_django(lambda: _backup_save(args.target))
+        case "backup" if args.backup == "restore":
+            return _backup_restore(args.source, force=args.force)
+        case "backup" if args.backup == "verify":
+            return _with_django(_backup_verify)
     parser.print_help()
     return 0
 
