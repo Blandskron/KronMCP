@@ -2,13 +2,13 @@
 
 **La meta:** alguien necesita un MCP para su proyecto. Descarga la imagen, le dice a su agente «intégralo» y el agente lo deja funcionando con solo el [manual](docs/manual.md). La persona revisa un archivo y decide qué se puede usar.
 
-**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP, una API con OpenAPI o parte de una de las plantillas, y construyendo la imagen: `init`, `plan`, `apply`, `connect`, `doctor` y `backup` están hechos y probados. La [E1](#e1-un-archivo-un-mcp) sigue abierta: faltan el piloto con KronFlow, la prueba con agentes y publicarla.
+**Hoy se puede** si el proyecto tiene un servidor MCP por HTTP, una API con OpenAPI o parte de una de las plantillas, y construyendo la imagen: `init`, `plan`, `apply`, `connect`, `doctor` y `backup` están hechos y probados, igual que el piloto contra KronFlow. La [E1](#e1-un-archivo-un-mcp) sigue abierta: faltan la prueba con agentes y publicarla.
 
 Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de aquí: qué hay está en el [registro de cambios](CHANGELOG.md), y cómo encaja, en la [arquitectura](docs/arquitectura.md).
 
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
-| [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 13 |
+| [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 10 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 61 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
@@ -22,9 +22,9 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 
 ## Los tres casos que hay que resolver
 
-Si KronMCP sirve para estos tres proyectos, sirve para casi cualquiera. Cómo se conecta hoy cada uno, en el [manual](docs/manual.md#kronflow-krondocs-y-kronlearn). **Ninguno está integrado todavía.**
+Si KronMCP sirve para estos tres proyectos, sirve para casi cualquiera. Cómo se conecta hoy cada uno, en el [manual](docs/manual.md#kronflow-krondocs-y-kronlearn). **Solo KronFlow está probado en marcha.**
 
-- **KronFlow** tiene un servidor MCP con clave propia. Falta probarlo en marcha (T2-15): es el piloto de la 0.1.
+- **KronFlow** tiene un servidor MCP con clave propia. Piloto completado contra un KronFlow Operational real (consulta contactos y bloquea escrituras sin permiso); las mejoras recomendadas para KronFlow constan en el [manual](docs/manual.md#kronflow-krondocs-y-kronlearn).
 - **KronLearn** tiene diez servicios con OpenAPI y una sesión por persona. Faltan las credenciales por persona (T2-07) y su piloto (T2-16).
 - **KronDocs** tiene un servidor MCP que exige el token de cada persona. Falta lo mismo, con KronIAM (T2-06 y T2-17).
 
@@ -47,8 +47,7 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
 | T1-19 | Manual probado con agentes | P0 | — | `kronmcp guide` enseña el manual desde la imagen. Agentes de dos proveedores, con solo el manual, integran un proyecto con MCP, otro con OpenAPI y otro sin nada; se publica cuántos lo logran, cuánto tardan y dónde fallan | 5 |
-| T2-15 | Piloto con KronFlow | P0 | — | Contra un KronFlow en marcha: un cliente consulta un contacto, y lo que escribe no se ejecuta sin permiso. Lo que obligue a cambiar KronFlow se propone allí | 3 |
-| T1-15 | Publicar la 0.1.0 | P0 | T1-19, T2-15 | `amd64` y `arm64` firmadas, con SBOM y procedencia, desde CI y **con autorización** ([P-05](#pendientes-del-propietario)) | 5 |
+| T1-15 | Publicar la 0.1.0 | P0 | T1-19 | `amd64` y `arm64` firmadas, con SBOM y procedencia, desde CI y **con autorización** ([P-05](#pendientes-del-propietario)) | 5 |
 
 ## E2. Personas y equipos
 

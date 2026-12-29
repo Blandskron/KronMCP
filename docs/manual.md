@@ -288,9 +288,18 @@ No enseña lo que conteste, que puede llevar datos de personas; solo si contest�
 
 | Proyecto | Servidor | Cómo se entra | Estado |
 |---|---|---|---|
-| KronFlow | `/api/v1/mcp`, en Operational | Cabecera `X-KronFlow-Key`, con los alcances `mcp:read` y `mcp:invoke` | Probado el 26 de diciembre de 2026 con su código de MCP y sus herramientas, no con un KronFlow entero |
+| KronFlow | `/api/v1/mcp`, en Operational | Cabecera `X-KronFlow-Key`, con los alcances `mcp:read` y `mcp:invoke` | Piloto completado el 29 de diciembre de 2026 contra un KronFlow Operational real sobre PostgreSQL 18 (con Python SDK en ambas eras, Codex 0.180.0-alpha.5.1 y contenedor `kronmcp:0.0.0`): `crm.contact.lookup` consulta contactos y las herramientas de escritura/propuesta no se ven sin permiso ni se ejecutan con clasificación sensible/irreversible ([prueba](../tests/test_kronflow_pilot.py)) |
 | KronDocs | `/api/v1/mcp`, en Knowledge Studio, con `STUDIO_ENABLED=true` | Token de cada persona, de KronIAM | Con un token fijo todos verían lo mismo. Espera a T2-17 |
 | KronLearn | No tiene. OpenAPI por servicio, que varios desactivan en producción: usa un archivo | `X-API-KEY`, solo en las rutas `internal`. Las demás, con la sesión de cada persona | Las internas funcionan: probado con el servicio de evaluación el 26 de diciembre de 2026. Las de una persona esperan a T2-16 |
+
+**Mejoras propuestas para KronFlow** (detectadas en el piloto real; no bloquean la 0.1 de KronMCP):
+
+- Responder `202 Accepted` sin cuerpo a notificaciones JSON-RPC como `notifications/initialized` (hoy devuelve `200` con `-32601`).
+- Omitir campos nulos en `JsonRpcResponseOut` (`exclude_none=True`) para no devolver `result: null` y `error: null` a la vez.
+- Devolver `-32602` (`Invalid params`) o un resultado con `isError: true` ante argumentos inválidos (hoy devuelve `-32422`, que KronMCP clasifica por cautela como `upstream_uncertain`).
+- No atar la clave de idempotencia de herramientas `read_only` al `id` JSON-RPC (`mcp:<id>`), para no rechazar con `-32409` a clientes sin estado que empiezan en `id=1` (KronMCP ya lo sortea prefijando un UUID en cada petición).
+- Separar en `ScopedIntegrationCredential` un alcance para invocar herramientas `read_only` (p. ej. `mcp:invoke:read`) distinto de las de escritura o envío externo (`mcp:invoke`).
+- Añadir soporte de `ping`, `outputSchema` (ya envía `structuredContent`) y la era `2026-07-28` (`server/discover`).
 
 ## Configuración
 
