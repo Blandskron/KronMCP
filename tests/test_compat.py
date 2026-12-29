@@ -368,6 +368,9 @@ def test_http_cancellation_propagates_to_upstream_and_frees_slot(mode: Any) -> N
                     Client(
                         streamable_http_client(f"http://{gw_host}/mcp", http_client=http),
                         mode=mode,
+                        # Con tope 1 a la vez, una validación extra con tools/list justo al
+                        # terminar el stream SSE puede solaparse con el cierre de call_tool.
+                        validate_tool_results=False,
                     ) as client,
                 ):
                     return await client.call_tool("demo__fast", {})
