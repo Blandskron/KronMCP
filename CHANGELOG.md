@@ -14,8 +14,9 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 - Orígenes: servidores MCP por HTTP y API con OpenAPI 3.0 o 3.1 en JSON.
 - Plantillas mínimas de servidor MCP en [Python](templates/python) (`mcp` 2.4) y [TypeScript](templates/typescript) (`@modelcontextprotocol/server` 2.6), con `Dockerfile` y `compose.yaml` listos para arrancar junto a KronMCP.
 - `kronmcp inspect` enseña qué herramientas de un servidor MCP se podrían publicar.
+- `kronmcp guide` entrega el manual completo desde el paquete y desde la imagen endurecida sin red ni configuración ([test_guide.py](tests/test_guide.py), [test_image.py](tests/test_image.py)).
 - Piloto real contra KronFlow Operational (`/api/v1/mcp` sobre PostgreSQL 18): consulta de contactos desde clientes MCP (incl. Codex) y bloqueo de escritura sin permiso ni aprobación, con réplica de protocolo en CI y prueba opt-in contra servidor real ([test_kronflow_pilot.py](tests/test_kronflow_pilot.py)).
-- [Manual](docs/manual.md), pensado también para agentes.
+- [Manual](docs/manual.md), pensado también para agentes, con resultados publicados de [ensayos reales](docs/manual.md#ensayos-con-agentes).
 
 **Servir herramientas**
 

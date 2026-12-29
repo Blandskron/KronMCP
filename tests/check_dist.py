@@ -11,10 +11,20 @@ from pathlib import Path
 from architecture import packages
 
 ROOT = Path(__file__).parent.parent
-SDIST_METADATA = {"PKG-INFO", "pyproject.toml", ".gitignore", "README.md", "LICENSE", "NOTICE"}
+SDIST_METADATA = {
+    "PKG-INFO",
+    "pyproject.toml",
+    ".gitignore",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "docs/manual.md",
+}
 
 
 def _is_product(name: str) -> bool:
+    if name == "config/manual.md":
+        return True
     return name.partition("/")[0] in packages(ROOT) and name.endswith((".py", ".html", ".json"))
 
 

@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from importlib import resources
 from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -416,6 +417,23 @@ def _schema() -> None:
     print(json.dumps(SCHEMA, indent=2, ensure_ascii=False))
 
 
+def _guide() -> int:
+    """Escribe el manual empaquetado sin tocar red, disco ni base de datos."""
+    bundled = resources.files("config").joinpath("manual.md")
+    if bundled.is_file():
+        text = bundled.read_text(encoding="utf-8")
+    else:
+        source = Path(__file__).resolve().parent.parent / "docs" / "manual.md"
+        if not source.is_file():
+            print("kronmcp: no se encontró el manual empaquetado.", file=sys.stderr)
+            return 1
+        text = source.read_text(encoding="utf-8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    print(text, end="" if text.endswith("\n") else "\n")
+    return 0
+
+
 def _lifetime() -> str:
     from installation.setup import CODE_LIFETIME
 
@@ -694,6 +712,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     _add_file(check)
     commands.add_parser("schema", help="Escribe el esquema JSON de kronmcp.toml.")
+    commands.add_parser("guide", help="Escribe el manual de integración en la salida estándar.")
     look = commands.add_parser(
         "inspect", help="Conecta con un servidor MCP y enseña qué herramientas se podrían publicar."
     )
@@ -730,6 +749,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         case "schema":
             _schema()
             return 0
+        case "guide":
+            return _guide()
         case "key" if args.key == "new":
             print(new_line())
             return 0

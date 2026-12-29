@@ -15,6 +15,7 @@
 !tools
 !upstream
 !vault
+!docs/manual.md
 !pyproject.toml
 !uv.lock
 !LICENSE
