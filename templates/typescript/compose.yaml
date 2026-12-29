@@ -1,0 +1,21 @@
+services:
+  mi-mcp:
+    build: .
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+  kronmcp:
+    image: kronmcp:0.0.0
+    ports: ["127.0.0.1:8090:8090"]   # Solo este equipo.
+    environment:
+      KRONMCP_PRIVATE_SERVERS: mi-mcp:9000
+    volumes:
+      - kronmcp-data:/data
+      - ./kronmcp:/kronmcp:ro
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  kronmcp-data:

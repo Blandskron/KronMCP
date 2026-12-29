@@ -7,9 +7,14 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 WORKFLOWS = sorted((ROOT / ".github/workflows").glob("*.yml"))
-FILES = [*WORKFLOWS, ROOT / "Dockerfile", *sorted((ROOT / "deploy").glob("*.py"))]
+FILES = [
+    *WORKFLOWS,
+    ROOT / "Dockerfile",
+    *sorted((ROOT / "templates").glob("*/Dockerfile")),
+    *sorted((ROOT / "deploy").glob("*.py")),
+]
 IMAGE = re.compile(
-    r"(?:zricethezav/gitleaks|aquasec/trivy|ghcr\.io/astral-sh/uv|\bpython|\bpostgres):\d\S*"
+    r"(?:zricethezav/gitleaks|aquasec/trivy|ghcr\.io/astral-sh/uv|\bpython|\bnode|\bpostgres):\d\S*"
 )
 
 

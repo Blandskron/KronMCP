@@ -12,6 +12,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 - `kronmcp connect` da la configuración de Claude Code y de Codex, sin la clave: dice de qué variable la leen.
 - `kronmcp doctor` recorre la integración como un cliente real: por cada fallo, un código, la causa y qué hacer.
 - Orígenes: servidores MCP por HTTP y API con OpenAPI 3.0 o 3.1 en JSON.
+- Plantillas mínimas de servidor MCP en [Python](templates/python) (`mcp` 2.4) y [TypeScript](templates/typescript) (`@modelcontextprotocol/server` 2.6), con `Dockerfile` y `compose.yaml` listos para arrancar junto a KronMCP.
 - `kronmcp inspect` enseña qué herramientas de un servidor MCP se podrían publicar.
 - [Manual](docs/manual.md), pensado también para agentes.
 

@@ -60,7 +60,9 @@ docker compose up -d --wait kronmcp
 
 ### 3. Si el proyecto no tiene MCP
 
-Escribe un servidor pequeño con el [SDK oficial](https://modelcontextprotocol.io/docs/sdk) del lenguaje del proyecto. En Python, con `mcp` 2.4:
+Escribe un servidor pequeño con el [SDK oficial](https://modelcontextprotocol.io/docs/sdk) del lenguaje del proyecto. El repositorio incluye dos plantillas listas para copiar, con `Dockerfile`, dependencias fijadas y `compose.yaml` junto a KronMCP: [Python](../templates/python) (`mcp` 2.4) y [TypeScript](../templates/typescript) (`@modelcontextprotocol/server` 2.6 y `@modelcontextprotocol/node` 2.1, especificación 2026-07-28).
+
+En Python, con `mcp` 2.4:
 
 ```python
 from mcp.server import MCPServer
@@ -78,12 +80,58 @@ def buscar_pedido(numero: int) -> dict[str, str]:
 app = mcp.streamable_http_app(
     stateless_http=True,
     transport_security=TransportSecuritySettings(
-        allowed_hosts=["mi-mcp:9000", "localhost:9000", "127.0.0.1:9000"]
+        allowed_hosts=["mi-mcp:9000", "localhost:9000", "127.0.0.1:9000"],
+        allowed_origins=[],
     ),
 )
 ```
 
-Sírvelo con `uvicorn server:app --host 0.0.0.0 --port 9000`, como servicio `mi-mcp` del mismo Compose y con el puerto publicado solo en `127.0.0.1:9000`. **Este ejemplo no pide clave:** no lo abras a otra red.
+Sírvelo con `uvicorn server:app --host 0.0.0.0 --port 9000`.
+
+En TypeScript, con `@modelcontextprotocol/server` 2.6 y `@modelcontextprotocol/node` 2.1:
+
+```typescript
+import { createServer } from "node:http";
+import { hostHeaderValidation, originValidation, toNodeHandler } from "@modelcontextprotocol/node";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import * as z from "zod/v4";
+
+const handleMcp = toNodeHandler(
+  createMcpHandler(() => {
+    const server = new McpServer({ name: "mi-proyecto", version: "0.1.0" });
+    server.registerTool(
+      "buscar_pedido",
+      {
+        description: "Devuelve el estado de un pedido por su número.",
+        inputSchema: z.object({ numero: z.number().int() }),
+        outputSchema: z.object({ numero: z.string(), estado: z.string() }),
+      },
+      async ({ numero }) => {
+        const pedido = { numero: String(numero), estado: "enviado" }; // Aquí, tu código.
+        return {
+          content: [{ type: "text", text: JSON.stringify(pedido) }],
+          structuredContent: pedido,
+        };
+      },
+    );
+    return server;
+  }),
+);
+
+const validateHost = hostHeaderValidation(["mi-mcp", "localhost", "127.0.0.1"]);
+const validateOrigin = originValidation([]);
+
+createServer((req, res) => {
+  if (req.url !== "/mcp") {
+    res.writeHead(404).end();
+    return;
+  }
+  if (!validateHost(req, res) || !validateOrigin(req, res)) return;
+  void handleMcp(req, res);
+}).listen(9000, "0.0.0.0");
+```
+
+Arráncalo como servicio `mi-mcp` del mismo Compose, **sin publicar su puerto** (o solo en `127.0.0.1:9000` si lo pruebas aparte). **Estos ejemplos no piden clave:** no los abras a otra red sin exigir una credencial en `Authorization`.
 
 - Una herramienta por tarea de la persona, no una por ruta de la API.
 - La descripción dice qué hace y qué devuelve: es lo que lee el modelo.
