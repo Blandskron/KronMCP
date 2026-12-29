@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from collections.abc import Iterator
@@ -188,3 +189,64 @@ def test_metadata_identifies_the_build() -> None:
     assert labels["version"] == IMAGE.partition(":")[2]
     assert labels["licenses"] == "Apache-2.0"
     assert labels["revision"] != "unknown"
+
+
+@pytest.mark.parametrize("language", ["python", "typescript"])
+def test_starter_template_starts_with_kronmcp_and_passes_doctor(
+    language: str, tmp_path: Path
+) -> None:
+    """T1-22: cada plantilla arranca junto a KronMCP en Compose y pasa ``doctor``."""
+    folder = tmp_path / language
+    shutil.copytree(ROOT / "templates" / language, folder)
+    (folder / "kronmcp").mkdir()
+    override = (
+        f'services:\n  kronmcp:\n    image: {IMAGE}\n    ports: !override ["127.0.0.1::8090"]\n'
+    )
+    (folder / "compose.override.yaml").write_text(override, encoding="utf-8")
+    name = f"kronmcp-tpl-{language}-{uuid4().hex[:8]}"
+
+    def compose(*order: str) -> str:
+        return docker("compose", "--project-name", name, *order, cwd=folder).stdout
+
+    def kronmcp(*order: str) -> str:
+        return compose("exec", "-T", "kronmcp", "kronmcp", *order)
+
+    try:
+        compose("up", "--build", "--detach", "--wait")
+        draft = kronmcp(
+            "init", "mi-proyecto", "--server", "pedidos", "--mcp", "http://mi-mcp:9000/mcp"
+        )
+        text = decided(draft).replace("tools = []", 'tools = ["pedidos__buscar_pedido"]')
+        (folder / "kronmcp/kronmcp.toml").write_text(text, encoding="utf-8")
+        kronmcp("apply")
+        key = kronmcp("client-key", "editor").strip()
+        diagnosis = json.loads(
+            kronmcp(
+                "doctor",
+                "--json",
+                "--call",
+                "pedidos__buscar_pedido",
+                "--arguments",
+                '{"numero": 7}',
+            )
+        )
+        assert (diagnosis["ok"], diagnosis["findings"]) == (True, [])
+
+        url = f"http://{compose('port', 'kronmcp', '8090').strip()}/mcp"
+
+        async def call() -> Any:
+            async with (
+                httpx2.AsyncClient(headers={"Authorization": f"Bearer {key}"}, timeout=30) as http,
+                Client(streamable_http_client(url, http_client=http)) as client,
+            ):
+                return await client.call_tool("pedidos__buscar_pedido", {"numero": 7})
+
+        result = anyio.run(call)
+        assert result.structured_content == {"numero": "7", "estado": "enviado"}
+
+        container = compose("ps", "--quiet", "mi-mcp").strip()
+        assert state(container, "{{.HostConfig.ReadonlyRootfs}}") == "true"
+        assert state(container, "{{.State.Health.Status}}") == "healthy"
+        assert compose("exec", "-T", "mi-mcp", "id", "-u").strip() != "0"
+    finally:
+        compose("down", "--volumes", "--rmi", "local", "--timeout", "5")
