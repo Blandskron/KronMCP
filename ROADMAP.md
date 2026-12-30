@@ -11,7 +11,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 0 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 0 |
-| [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 62 |
+| [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 54 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
 | [E6](#e6-madurez) | 1.0 | Operarlo con réplicas y depender de un contrato estable | 45 |
 
@@ -63,8 +63,7 @@ Completada: todas las tareas de E3 están implementadas y probadas (véase el [r
 | T3-01 | Runner aislado y STDIO | P0 | — | Otro contenedor, sin red por defecto, sin root, con topes de CPU, memoria y tiempo. Pruebas de escape: ni archivos, ni secretos, ni red de KronMCP | 13 |
 | T3-05 | Funciones de Python | P1 | T3-01 | Solo en el runner, con dependencias fijadas y revisadas | 5 |
 | T3-04 | Constructor en la consola | P1 | — | Crear, versionar, clonar, exportar e importar; hacerlo público es un paso aparte | 8 |
-| T3-06 | Contrato de conectores | P0 | — | Paquete aparte que declara destinos, permisos y secretos; suite de conformidad y ejemplo de un tercero | 8 |
-| T3-07 | Bases de datos con control | P1 | T3-06 | PostgreSQL y MySQL: consultas aprobadas con parámetros, usuario de solo lectura, tope de filas | 5 |
+| T3-07 | Bases de datos con control | P1 | — | PostgreSQL y MySQL: consultas aprobadas con parámetros, usuario de solo lectura, tope de filas | 5 |
 | T3-10 | Webhooks | P1 | — | Salientes firmados y con reintento; entrantes con firma, fecha y sin repetición | 5 |
 | T4-01 | Trabajos y workers | P0 | — | Cola en la base de datos, cancelación, bandeja de fallidos; un worker muerto no pierde ni repite un trabajo con efectos | 8 |
 | T4-02 | Idempotencia | P0 | T4-01 | Repetir con la misma clave devuelve el primer resultado, también tras un reinicio | 5 |
@@ -103,14 +102,14 @@ Sin etapa ni puntos. Entra cuando un caso real lo pida; hasta entonces, no se co
 | ID | Tarea | Qué lo activaría |
 |---|---|---|
 | T2-14 | HTTP+SSE antiguo, hacia servidores | Un servidor que no se pueda actualizar: MCP lo declara obsoleto |
-| T3-09 | Conectores propios (MongoDB, S3, Google, Microsoft 365, CRM…) | Un servicio sin MCP ni OpenAPI. Uno por cambio, tras T3-06 |
+| T3-09 | Conectores propios (MongoDB, S3, Google, Microsoft 365, CRM…) | Un servicio sin MCP ni OpenAPI. Uno por cambio, sobre el contrato de conectores |
 | T3-11 | SOAP | Un cliente que lo traiga. Sin entidades XML externas |
 | T4-04 | Publicar un agente de Agnara como herramienta, con tope de gasto y de pasos | Un agente que se quiera publicar. Tras T4-01 |
 | T4-05 | Delegación entre agentes: nunca pueden más que quien los llama | T4-04, y el intercambio de tokens de KronIAM |
 | T4-06 | Agentes de Agnara que consumen el gateway | T4-04. Cualquier agente que hable MCP ya podrá usarlo desde la 0.1 |
 | T4-08 | KronLLM | Que tenga una versión utilizable |
 | T4-09 | Evaluar A2A | Un agente externo con el que probar |
-| T6-06 | Catálogo de conectores de terceros, firmado y con retirada | Que haya terceros. Tras T3-06 |
+| T6-06 | Catálogo de conectores de terceros, firmado y con retirada | Que haya terceros. Sobre el contrato de conectores |
 | T6-07 | SDK de administración | Que quien integra no tenga bastante con el archivo y la API |
 
 ## Quality gates

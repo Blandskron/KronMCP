@@ -2,6 +2,12 @@ version = 1
 revision = 3
 requires-python = "==3.14.*"
 
+[manifest]
+members = [
+    "kronmcp",
+    "kronmcp-connector",
+]
+
 [[package]]
 name = "agnara"
 version = "1.0.4"
@@ -480,6 +486,7 @@ dependencies = [
     { name = "drf-spectacular" },
     { name = "httpx2" },
     { name = "jsonschema-rs" },
+    { name = "kronmcp-connector" },
     { name = "mcp" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-sdk" },
@@ -511,6 +518,7 @@ requires-dist = [
     { name = "drf-spectacular", specifier = ">=0.30.0,<1" },
     { name = "httpx2", specifier = ">=2.18.2,<3" },
     { name = "jsonschema-rs", specifier = ">=0.40,<1" },
+    { name = "kronmcp-connector", editable = "packages/kronmcp-connector" },
     { name = "mcp", specifier = ">=2.4.1,<2.5" },
     { name = "opentelemetry-api", specifier = ">=1.46.2,<2" },
     { name = "opentelemetry-sdk", specifier = ">=1.46.2,<2" },
@@ -531,6 +539,11 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.8,<4" },
     { name = "ruff", specifier = ">=0.17.8,<0.18" },
 ]
+
+[[package]]
+name = "kronmcp-connector"
+version = "0.1.0"
+source = { editable = "packages/kronmcp-connector" }
 
 [[package]]
 name = "librt"

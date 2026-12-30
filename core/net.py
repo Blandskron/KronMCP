@@ -90,6 +90,18 @@ class Guard:
         # Primero IPv4: muchos contenedores resuelven IPv6 sin tener salida por ella.
         return str(min(found, key=lambda ip: ip.version))
 
+    async def resolve_host(self, host: str, port: int, *, tls: bool = True) -> str:
+        """Resuelve y comprueba ``host:port`` para conectores no HTTP (p. ej. bases de datos)."""
+        clean = host.strip("[]").lower().rstrip(".")
+        if not clean or not 1 <= port <= 65535:
+            raise BlockedAddress("Destino de red no válido.")
+        try:
+            found = await anyio.getaddrinfo(clean, port, type=socket.SOCK_STREAM)
+        except OSError, UnicodeError:
+            found = []
+        scheme = "https" if tls else "http"
+        return self.check(clean, port, scheme, [str(entry[4][0]) for entry in found])
+
     async def resolve(self, url: httpx2.URL) -> str:
         _well_formed(url)
         host = url.host.lower().rstrip(".")

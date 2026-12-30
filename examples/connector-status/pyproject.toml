@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "example-status-connector"
+version = "0.1.0"
+description = "Ejemplo de conector de terceros escrito solo contra el contrato kronmcp-connector"
+requires-python = ">=3.14,<3.15"
+license = "Apache-2.0"
+classifiers = [
+    "Programming Language :: Python :: 3.14",
+    "Private :: Do Not Upload",
+]
+dependencies = [
+    "kronmcp-connector>=0.1.0,<1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["status_connector"]

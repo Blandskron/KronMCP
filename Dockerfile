@@ -11,7 +11,8 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/kronmcp \
     UV_NO_CACHE=1
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-default-groups --no-install-project
+COPY packages/kronmcp-connector/pyproject.toml packages/kronmcp-connector/
+RUN uv sync --locked --no-default-groups --no-install-workspace
 COPY . .
 RUN uv sync --locked --no-default-groups --no-editable
 # Sin ella, con un «docker build» corriente, no hay nada que comprobar.

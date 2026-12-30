@@ -353,6 +353,14 @@ kronmcp presets show github --project mi-proyecto > kronmcp.toml
 
 La plantilla nace sin secretos literales y con todas las herramientas comentadas: revisa las huellas con `kronmcp inspect` y descomenta solo lo que apruebes. En la consola web también están disponibles en `/org/<id>/catalog/` para añadirlas al catálogo privado en estado `disabled`.
 
+### Conectores externos (`kronmcp-connector`)
+
+Si un servicio no tiene servidor MCP oficial ni API HTTP directa, se puede escribir un conector independiente contra el paquete `kronmcp-connector` ([packages/kronmcp-connector](../packages/kronmcp-connector)), sin depender de Django ni del núcleo de KronMCP:
+
+- **Declaración obligatoria (`ConnectorManifest`):** todo conector declara de antemano sus destinos exactos (`DestinationRule`, sin comodines), los permisos externos que necesita (`PermissionDeclaration`) y los secretos por nombre (`SecretRequirement`, nunca leídos de variables globales).
+- **Suite de conformidad:** el mismo paquete incluye `assert_conformance` y `run_conformance` para comprobar manifiesto, determinismo de `discover`, cumplimiento de destinos y secretos declarados, rechazo de herramientas desconocidas, fallo cerrado sin secretos obligatorios y ausencia de fugas de secretos.
+- **Ejemplo de tercero:** [examples/connector-status](../examples/connector-status) muestra un conector completo que depende únicamente de `kronmcp-connector`, pasa la suite de conformidad y se ejecuta a través de [ConnectorHost](../connectors/host.py) bajo `core.net.Guard` sin tocar el motor.
+
 ### KronFlow, KronDocs y KronLearn
 
 | Proyecto | Servidor | Cómo se entra | Estado |

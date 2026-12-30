@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kronmcp-connector"
+version = "0.1.0"
+description = "Contrato oficial y suite de conformidad para conectores de terceros de KronMCP"
+requires-python = ">=3.14,<3.15"
+license = "Apache-2.0"
+classifiers = [
+    "Programming Language :: Python :: 3.14",
+    "Private :: Do Not Upload",
+]
+dependencies = []
+
+[tool.hatch.build.targets.wheel]
+packages = ["kronmcp_connector"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["kronmcp_connector", "pyproject.toml"]
