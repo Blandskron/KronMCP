@@ -152,9 +152,9 @@ _definitions = Definitions()
 
 
 def materialize(
-    allowed: Iterable[tuple[str | None, UUID, UUID, list[str]]],
+    allowed: Iterable[tuple[str | None, UUID, UUID, list[str], bool]],
 ) -> tuple[Granted, ...]:
-    """Convierte filas ``(public_name, server_id, revision_id, effects)`` en publicaciones."""
+    """Convierte filas ``(public_name, server_id, revision_id, effects, repeatable)``."""
     rows = list(allowed)
     if not rows:
         return ()
@@ -168,7 +168,7 @@ def materialize(
     organization = next(iter(servers.values())).organization
     definitions = _definitions.get(organization, {row[2] for row in rows})
     found = []
-    for name, server_id, revision, effects in rows:
+    for name, server_id, revision, effects, repeatable in rows:
         server, definition = servers.get(server_id), definitions.get(revision)
         # Se retiró entre una consulta y otra, o ya no es admisible. Se deja de servir esa.
         if name is None or server is None or definition is None:
@@ -178,6 +178,7 @@ def materialize(
             server=server.slug,
             definition=definition,
             effects=frozenset(map(Effect, effects)),
+            repeatable=repeatable,
         )
         found.append(Granted(publication, server))
     return tuple(found)
@@ -197,7 +198,11 @@ def granted_to(key: UUID) -> tuple[Granted, ...]:
         .filter(tool__server__organization=F("key__organization"))
         .exclude(tool__offered="")
         .values_list(
-            "tool__public_name", "tool__server_id", "tool__accepted_id", "tool__accepted__effects"
+            "tool__public_name",
+            "tool__server_id",
+            "tool__accepted_id",
+            "tool__accepted__effects",
+            "tool__accepted__repeatable",
         )
     )
     return materialize(allowed)

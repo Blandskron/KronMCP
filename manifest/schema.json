@@ -90,6 +90,10 @@
                   "description": "Nombre público, detrás del prefijo del servidor. Hace falta si el original no cabe.",
                   "type": "string",
                   "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                },
+                "repeatable": {
+                  "description": "Si es seguro repetir la llamada ante un fallo de disponibilidad. Por defecto, falso.",
+                  "type": "boolean"
                 }
               }
             }

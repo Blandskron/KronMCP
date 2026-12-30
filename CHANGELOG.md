@@ -27,6 +27,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 - Límite de peticiones por clave, por minuto y a la vez: `KRONMCP_CALLS_PER_MINUTE` y `KRONMCP_CALLS_AT_ONCE`.
 - Un cambio de una herramienta ya aceptada se detecta y no altera lo que se sirve. Lo peligroso se bloquea.
 - Cada petición a un servidor lleva un identificador que no se repite.
+- Resiliencia por servidor: estado de salud, circuit breaker con recuperación controlada, tope de concurrencia independiente (un servidor lento no retrasa a los demás) y reintentos con espera exponencial **solo** para herramientas declaradas explícitamente como repetibles ([resilience.py](engine/resilience.py), [test_resilience.py](tests/test_resilience.py)).
 
 **Operar**
 

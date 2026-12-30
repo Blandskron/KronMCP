@@ -347,13 +347,15 @@ Cada petición se autentica y se decide sola, también para clientes antiguos.
 - **Coste:** los servidores antiguos que guardan estado entre llamadas no funcionan. Se dirá al registrarlos.
 - **Revisar si** servidores muy usados lo necesitan.
 
-### ADR-11. Una llamada se envía una vez
+### ADR-11. Una llamada se envía una vez, salvo declaración explícita
 
-No hay reintentos automáticos. El error dice si no llegó a enviarse o si **pudo ejecutarse**.
+Por defecto (`repeatable = false`), no hay reintentos automáticos y el error distingue si no llegó a enviarse (`upstream_unavailable`, `circuit_open`, `server_busy`) o si **pudo ejecutarse** (`upstream_uncertain`, `timeout`). Solo cuando una persona declara explícitamente una herramienta como repetible al aceptarla —nunca deducido de anotaciones ajenas ni admitido en herramientas `irreversible`— [resilience.py](../engine/resilience.py) reintenta fallos de disponibilidad con espera exponencial acotada.
 
-- **Porque** repetir un pago o un borrado es peor que un fallo.
-- **Coste:** un corte breve llega al cliente.
-- **Revisar si** alguien declara una herramienta como repetible: T2-09, solo con esa declaración.
+Además, cada servidor registrado tiene su propia salud (`healthy`, `degraded`, `unhealthy`), su propio cortocircuito (`closed`, `open`, `half_open` con una sola prueba de recuperación) y su propio tope de llamadas en curso identificados por el UUID del servidor: un servidor lento o caído no retrasa ni corta a los demás ni cruza organizaciones.
+
+- **Porque** repetir un pago o un borrado es peor que un fallo, pero una consulta idempotente declarada por una persona puede tolerar cortes breves de red sin romper el flujo.
+- **Coste:** el estado del cortocircuito vive en memoria de cada proceso hasta T6-01; marcar mal una herramienta con efectos como repetible queda bajo responsabilidad de quien la acepta.
+- **Revisar si** hace falta compartir el estado de salud entre réplicas en T6-01.
 
 ### ADR-12. El código ajeno no se ejecuta en KronMCP
 

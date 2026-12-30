@@ -28,7 +28,7 @@ ACTIONS: dict[str, frozenset[str]] = {
     "server.credential_replaced": frozenset({"credential"}),
     "server.checked": frozenset({"added", "changed", "removed", "rejected"}),
     "server.removed": frozenset(),
-    "tool.accepted": frozenset({"revision"}),
+    "tool.accepted": frozenset({"revision", "repeatable"}),
     "tool.published": frozenset(),
     "tool.unpublished": frozenset({"grants"}),
     "tool.granted": frozenset({"key"}),

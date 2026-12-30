@@ -16,6 +16,7 @@ from connectors.api import Api
 from core.net import Guard
 from core.settings import Settings
 from engine.engine import Engine, Identity, Invoke
+from engine.resilience import Policy, Resilience
 from gateway.app import (
     GATEWAY_PATH,
     Access,
@@ -74,14 +75,31 @@ def _invoke(servers: dict[str, McpServer], upstream: Upstream, api: Api) -> Invo
     return call
 
 
-def _access_for(key_id: UUID, granted: tuple[Granted, ...], upstream: Upstream, api: Api) -> Access:
+def _access_for(
+    key_id: UUID,
+    granted: tuple[Granted, ...],
+    upstream: Upstream,
+    api: Api,
+    resilience: Resilience,
+) -> Access:
     publications = [item.publication for item in granted]
     servers = {item.server.slug: item.server for item in granted}
     identity = Identity(str(key_id), frozenset(item.name for item in publications))
-    return Access(identity, Engine(publications, _invoke(servers, upstream, api)))
+    return Access(
+        identity,
+        Engine(
+            publications,
+            _invoke(servers, upstream, api),
+            resilience=resilience,
+            # Por identificador único: dos organizaciones con el mismo slug no se cortan entre sí.
+            server_key=lambda publication: str(servers[publication.server].id),
+        ),
+    )
 
 
-def _authenticate(upstream: Upstream, api: Api, limits: Limits) -> Authenticate:
+def _authenticate(
+    upstream: Upstream, api: Api, limits: Limits, resilience: Resilience
+) -> Authenticate:
     def read(key: str) -> Access | None:
         try:
             found = identify(key)
@@ -97,7 +115,7 @@ def _authenticate(upstream: Upstream, api: Api, limits: Limits) -> Authenticate:
             connection.close()
         if found is None:
             return None
-        return _access_for(found, granted, upstream, api)
+        return _access_for(found, granted, upstream, api, resilience)
 
     async def authenticate(key: str) -> Access | None:
         return await anyio.to_thread.run_sync(read, key)
@@ -105,7 +123,9 @@ def _authenticate(upstream: Upstream, api: Api, limits: Limits) -> Authenticate:
     return authenticate
 
 
-def _authenticate_gateway(upstream: Upstream, api: Api, limits: Limits) -> AuthenticateGateway:
+def _authenticate_gateway(
+    upstream: Upstream, api: Api, limits: Limits, resilience: Resilience
+) -> AuthenticateGateway:
     def read(key: str, gateway: str) -> Access | None:
         try:
             gateway_id = UUID(gateway)
@@ -127,7 +147,7 @@ def _authenticate_gateway(upstream: Upstream, api: Api, limits: Limits) -> Authe
             connection.close()
         if found is None or granted is None:
             return None
-        return _access_for(found, granted, upstream, api)
+        return _access_for(found, granted, upstream, api, resilience)
 
     async def authenticate(key: str, gateway: str) -> Access | None:
         return await anyio.to_thread.run_sync(read, key, gateway)
@@ -135,25 +155,27 @@ def _authenticate_gateway(upstream: Upstream, api: Api, limits: Limits) -> Authe
     return authenticate
 
 
-def _gateway(settings: Settings) -> Starlette:
+def _gateway(settings: Settings, resilience: Resilience) -> Starlette:
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
     guard = Guard(private=settings.private_servers)
     limits = Limits(settings.calls_per_minute, settings.calls_at_once)
     upstream, api = Upstream(guard), Api(guard)
     return build(
-        _authenticate(upstream, api, limits),
+        _authenticate(upstream, api, limits, resilience),
         hosts=hosts,
         limits=limits,
-        gateway_authenticate=_authenticate_gateway(upstream, api, limits),
+        gateway_authenticate=_authenticate_gateway(upstream, api, limits, resilience),
     )
 
 
-def create(settings: Settings) -> Starlette:
+def create(settings: Settings, *, resilience: Resilience | None = None) -> Starlette:
     routes: list[BaseRoute] = [Route("/livez", _live), Route("/readyz", _readiness())]
     lifespan = None
+    active_resilience: Resilience | None = None
     if settings.role.has_gateway:
-        gateway = _gateway(settings)
+        active_resilience = resilience or Resilience(Policy(max_concurrent=settings.calls_at_once))
+        gateway = _gateway(settings, active_resilience)
         routes.append(Route("/mcp", gateway))
         routes.append(Route(GATEWAY_PATH, gateway))
         # Starlette no arranca por su cuenta las aplicaciones que contiene.
@@ -161,4 +183,7 @@ def create(settings: Settings) -> Starlette:
     if settings.role.has_console:
         console: Any = get_asgi_application()
         routes.append(Mount("", console))
-    return Starlette(routes=routes, lifespan=lifespan)
+    app = Starlette(routes=routes, lifespan=lifespan)
+    if active_resilience is not None:
+        app.state.resilience = active_resilience
+    return app
