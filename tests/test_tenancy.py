@@ -111,6 +111,17 @@ ROUTES = {
     "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/credential/": (
         "cruce con 404 probado en test_api.py"
     ),
+    "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/oauth-credentials/": (
+        "cruce con 404 probado en test_upstream_oauth.py"
+    ),
+    (
+        "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/"
+        "oauth-credentials/<uuid:cred_id>/"
+    ): "cruce con 404 probado en test_upstream_oauth.py",
+    (
+        "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/"
+        "oauth-credentials/<uuid:cred_id>/refresh/"
+    ): "cruce con 404 probado en test_upstream_oauth.py",
     "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/tools/": (
         "cruce con 404 probado en test_api.py"
     ),

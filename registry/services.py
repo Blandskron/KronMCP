@@ -29,6 +29,7 @@ from registry.models import (
     Revision,
     ServerTool,
     State,
+    UpstreamOAuthCredential,
 )
 from tenancy.models import Organization
 from tools.model import SLUG, Definition, Difference, Effect, differences
@@ -157,6 +158,9 @@ def remove_server(server: McpServer, by: Author) -> None:
     Grant.objects.in_organization(server.organization).filter(tool__server=current).delete()
     OAuthGrant.objects.in_organization(server.organization).filter(tool__server=current).delete()
     PlaygroundRun.objects.in_organization(server.organization).filter(tool__server=current).delete()
+    UpstreamOAuthCredential.objects.in_organization(server.organization).filter(
+        server=current
+    ).delete()
     tools.update(accepted=None)
     Revision.objects.in_organization(server.organization).filter(tool__server=current).delete()
     tools.delete()

@@ -46,7 +46,15 @@ from registry.gateways import (
     unpublish_from_gateway,
     withdraw_from_gateway,
 )
-from registry.models import Gateway, GatewayTool, Grant, McpServer, OAuthGrant, ServerTool
+from registry.models import (
+    Gateway,
+    GatewayTool,
+    Grant,
+    McpServer,
+    OAuthGrant,
+    ServerTool,
+    UpstreamOAuthCredential,
+)
 from registry.oauth import grant_tool_oauth, withdraw_tool_oauth
 from registry.publishing import grant_tool, publish_tool, unpublish_tool, withdraw_tool
 from registry.services import (
@@ -57,6 +65,11 @@ from registry.services import (
     replace_credential,
 )
 from registry.testing import list_playground_history, run_tool_test, simulate_tool_test
+from registry.upstream_auth import (
+    refresh_upstream_oauth,
+    revoke_upstream_oauth,
+    save_upstream_oauth,
+)
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
 from tenancy.services import create_organization, create_project
@@ -751,6 +764,154 @@ class ToolOAuthGrantDetailView(AdminView):
         )
         withdraw_tool_oauth(grant, _user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _upstream_oauth_payload(cred: UpstreamOAuthCredential) -> dict[str, Any]:
+    return {
+        "id": cred.id,
+        "server_id": cred.server_id,
+        "scope": cred.scope,
+        "project_id": cred.project_id,
+        "principal_subject": cred.principal_subject,
+        "grant_type": cred.grant_type,
+        "token_endpoint": cred.token_endpoint,
+        "revocation_endpoint": cred.revocation_endpoint,
+        "client_id": cred.client_id,
+        "oauth_scope": cred.oauth_scope,
+        "resource": cred.resource,
+        "has_client_secret": bool(cred.client_secret),
+        "has_access_token": bool(cred.access_token),
+        "has_refresh_token": bool(cred.refresh_token),
+        "active": cred.revoked_at is None,
+        "expires_at": cred.expires_at,
+        "revoked_at": cred.revoked_at,
+        "updated_at": cred.updated_at,
+    }
+
+
+class ServerOAuthCredentialListView(AdminView):
+    @extend_schema(
+        operation_id="list_server_oauth_credentials",
+        summary=(
+            "Lista las credenciales OAuth hacia un servidor (por servidor, proyecto o persona) "
+            "sin mostrar secretos."
+        ),
+        responses={
+            200: s.UpstreamOAuthSerializer(many=True),
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def get(self, request: Request, org_id: UUID, server_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        server = get_object_or_404(McpServer.objects.in_organization(org), pk=server_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org, server_id=server.id)
+        rows = (
+            UpstreamOAuthCredential.objects.in_organization(org)
+            .filter(server=server)
+            .order_by("scope", "created_at")
+        )
+        return Response(
+            s.UpstreamOAuthSerializer(
+                [_upstream_oauth_payload(row) for row in rows], many=True
+            ).data
+        )
+
+    @extend_schema(
+        operation_id="save_server_oauth_credential",
+        summary="Guarda o sustituye una credencial OAuth cifrada hacia un servidor remoto.",
+        request=s.UpstreamOAuthSaveSerializer,
+        responses={
+            201: s.UpstreamOAuthSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, server_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        server = get_object_or_404(
+            McpServer.objects.in_organization(org).select_related("organization"), pk=server_id
+        )
+        body = s.UpstreamOAuthSaveSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        proj = None
+        if data["project_id"] is not None:
+            proj = get_object_or_404(Project.objects.in_organization(org), pk=data["project_id"])
+        cred = save_upstream_oauth(
+            server,
+            scope=data["scope"],
+            grant_type=data["grant_type"],
+            token_endpoint=data["token_endpoint"],
+            revocation_endpoint=data["revocation_endpoint"],
+            client_id=data["client_id"],
+            client_secret=Secret(data["client_secret"]) if data["client_secret"] else None,
+            access_token=Secret(data["access_token"]) if data["access_token"] else None,
+            refresh_token=Secret(data["refresh_token"]) if data["refresh_token"] else None,
+            expires_at=data["expires_at"],
+            oauth_scope=data["oauth_scope"],
+            resource=data["resource"],
+            project=proj,
+            principal_subject=data["principal_subject"],
+            by=_user(request),
+        )
+        return Response(
+            s.UpstreamOAuthSerializer(_upstream_oauth_payload(cred)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ServerOAuthCredentialDetailView(AdminView):
+    @extend_schema(
+        operation_id="revoke_server_oauth_credential",
+        summary="Revoca de inmediato una credencial OAuth hacia un servidor y borra sus secretos.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, server_id: UUID, cred_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        cred = get_object_or_404(
+            UpstreamOAuthCredential.objects.in_organization(org).select_related("organization"),
+            pk=cred_id,
+            server_id=server_id,
+        )
+        revoke_upstream_oauth(
+            cred,
+            _user(request),
+            installation_private=django_settings.KRONMCP.private_servers,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ServerOAuthCredentialRefreshView(AdminView):
+    @extend_schema(
+        operation_id="refresh_server_oauth_credential",
+        summary=(
+            "Renueva manualmente el token de acceso de una credencial OAuth pasando por "
+            "la salida protegida."
+        ),
+        request=None,
+        responses={
+            200: s.UpstreamOAuthSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, server_id: UUID, cred_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        cred = get_object_or_404(
+            UpstreamOAuthCredential.objects.in_organization(org).select_related("organization"),
+            pk=cred_id,
+            server_id=server_id,
+        )
+        refresh_upstream_oauth(
+            cred,
+            _user(request),
+            installation_private=django_settings.KRONMCP.private_servers,
+        )
+        cred.refresh_from_db()
+        return Response(s.UpstreamOAuthSerializer(_upstream_oauth_payload(cred)).data)
 
 
 class ToolGrantListView(AdminView):

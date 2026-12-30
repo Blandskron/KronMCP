@@ -430,6 +430,14 @@
         ],
         "type": "object"
       },
+      "GrantTypeEnum": {
+        "description": "* `client_credentials` - client_credentials\n* `refresh_token` - refresh_token",
+        "enum": [
+          "client_credentials",
+          "refresh_token"
+        ],
+        "type": "string"
+      },
       "MatchTypeEnum": {
         "description": "* `sub` - sub\n* `role` - role\n* `scope` - scope",
         "enum": [
@@ -859,6 +867,15 @@
           "operator",
           "reviewer",
           "viewer"
+        ],
+        "type": "string"
+      },
+      "ScopeEnum": {
+        "description": "* `server` - server\n* `project` - project\n* `person` - person",
+        "enum": [
+          "server",
+          "project",
+          "person"
         ],
         "type": "string"
       },
@@ -1317,6 +1334,175 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "UpstreamOAuth": {
+        "description": "Nunca incluye client_secret, access_token ni refresh_token (A-12).",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grant_type": {
+            "type": "string"
+          },
+          "has_access_token": {
+            "type": "boolean"
+          },
+          "has_client_secret": {
+            "type": "boolean"
+          },
+          "has_refresh_token": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "oauth_scope": {
+            "type": "string"
+          },
+          "principal_subject": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource": {
+            "type": "string"
+          },
+          "revocation_endpoint": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "server_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "token_endpoint": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "client_id",
+          "expires_at",
+          "grant_type",
+          "has_access_token",
+          "has_client_secret",
+          "has_refresh_token",
+          "id",
+          "oauth_scope",
+          "principal_subject",
+          "project_id",
+          "resource",
+          "revocation_endpoint",
+          "revoked_at",
+          "scope",
+          "server_id",
+          "token_endpoint",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "UpstreamOAuthSave": {
+        "properties": {
+          "access_token": {
+            "default": "",
+            "maxLength": 8000,
+            "type": "string"
+          },
+          "client_id": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "client_secret": {
+            "default": "",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grant_type": {
+            "$ref": "#/components/schemas/GrantTypeEnum"
+          },
+          "oauth_scope": {
+            "default": "",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "principal_subject": {
+            "default": "",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refresh_token": {
+            "default": "",
+            "maxLength": 8000,
+            "type": "string"
+          },
+          "resource": {
+            "default": "",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "revocation_endpoint": {
+            "default": "",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ScopeEnum"
+          },
+          "token_endpoint": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "grant_type",
+          "scope",
+          "token_endpoint"
+        ],
         "type": "object"
       }
     },
@@ -3353,6 +3539,316 @@
           }
         ],
         "summary": "Sustituye o borra la credencial cifrada de un servidor.",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/servers/{server_id}/oauth-credentials/": {
+      "get": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "list_server_oauth_credentials",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UpstreamOAuth"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Lista las credenciales OAuth hacia un servidor (por servidor, proyecto o persona) sin mostrar secretos.",
+        "tags": [
+          "organizations"
+        ]
+      },
+      "post": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "save_server_oauth_credential",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpstreamOAuthSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamOAuth"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Guarda o sustituye una credencial OAuth cifrada hacia un servidor remoto.",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/servers/{server_id}/oauth-credentials/{cred_id}/": {
+      "delete": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "revoke_server_oauth_credential",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cred_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No response body"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Revoca de inmediato una credencial OAuth hacia un servidor y borra sus secretos.",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/servers/{server_id}/oauth-credentials/{cred_id}/refresh/": {
+      "post": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "refresh_server_oauth_credential",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cred_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamOAuth"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Renueva manualmente el token de acceso de una credencial OAuth pasando por la salida protegida.",
         "tags": [
           "organizations"
         ]

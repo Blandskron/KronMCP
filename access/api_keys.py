@@ -89,3 +89,16 @@ def key_organization(key_id: UUID) -> UUID | None:
         .values_list("organization_id", flat=True)
         .first()
     )
+
+
+def key_context(key_id: UUID) -> tuple[UUID, UUID] | None:
+    """Organización y proyecto dueños de una clave ya comprobada."""
+    row = (
+        ApiKey.objects.across_organizations()
+        .filter(pk=key_id)
+        .values_list("organization_id", "project_id")
+        .first()
+    )
+    if row is None:
+        return None
+    return row[0], row[1]

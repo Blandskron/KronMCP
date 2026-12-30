@@ -29,6 +29,7 @@ class Purpose(StrEnum):
     """Lista cerrada: cada uso nuevo tiene su clave."""
 
     SERVER_CREDENTIAL = "server-credential"
+    UPSTREAM_OAUTH = "upstream-oauth"
     DJANGO = "django"  # firma las sesiones de la consola; no cifra nada
 
 
