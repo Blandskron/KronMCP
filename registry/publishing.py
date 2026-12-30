@@ -19,7 +19,7 @@ from access.services import Author
 from audit.services import record
 from core.errors import KronError
 from registry.definitions import Definitions
-from registry.models import Grant, McpServer, ServerTool, State
+from registry.models import Grant, McpServer, OAuthGrant, ServerTool, State
 from tools.model import Effect, Publication, namespaced
 
 
@@ -94,6 +94,9 @@ def unpublish_tool(tool: ServerTool, by: Author) -> None:
     if current is None or current.public_name is None:
         return
     grants, _ = Grant.objects.in_organization(tool.organization).filter(tool=current).delete()
+    OAuthGrant.objects.in_organization(tool.organization).filter(
+        tool=current, gateway__isnull=True
+    ).delete()
     current.public_name = None
     current.save(update_fields=["public_name"])
     record(

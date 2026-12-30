@@ -52,6 +52,9 @@ ACROSS = {
     "access/api_keys.py": "la clave dice de qué organización es; antes no se sabe",
     "manifest/services.py": "quien instala dice qué proyecto es; antes no hay organización",
     "registry/gateways.py": "lo mismo: lee lo concedido a una clave ya comprobada en su gateway",
+    "registry/oauth.py": (
+        "el token OAuth verificado busca sus concesiones; antes no se sabe de qué organización es"
+    ),
     "registry/publishing.py": "lo mismo: lee lo concedido a una clave ya comprobada",
     "vault/services.py": "rotar la clave maestra o comprobar una copia revisa lo de todas",
     "config/asgi.py": "pregunta si la base responde",
@@ -81,6 +84,16 @@ ROUTES = {
     "/readyz": "solo dice si la base responde",
     "/metrics": (
         "métricas agregadas de Prometheus sin secretos ni organizaciones; apagado por defecto"
+    ),
+    "/.well-known/oauth-protected-resource": (
+        "metadatos RFC 9728 de recurso protegido sin datos de clientes; 404 si OAuth está apagado"
+    ),
+    "/.well-known/oauth-protected-resource/mcp": (
+        "metadatos RFC 9728 para /mcp sin datos de clientes; 404 si OAuth está apagado"
+    ),
+    "/.well-known/oauth-protected-resource/g/{gateway}/mcp": (
+        "metadatos RFC 9728 para gateways sin consultar la base ni delatar existencia; "
+        "404 si OAuth está apagado"
     ),
     "/mcp": "entra una clave y ve solo lo concedido a ella; el cruce, en test_publishing.py",
     "/g/{gateway}/mcp": (
@@ -124,6 +137,12 @@ ROUTES = {
     ),
     "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/grants/<uuid:key_id>/": (
         "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/oauth-grants/": (
+        "cruce con 404 probado en test_oauth.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/oauth-grants/<uuid:grant_id>/": (
+        "cruce con 404 probado en test_oauth.py"
     ),
     "/api/v1/organizations/<uuid:org_id>/gateways/": "cruce con 404 probado en test_api.py",
     "/api/v1/organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/": (

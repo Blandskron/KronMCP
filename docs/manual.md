@@ -342,6 +342,11 @@ Todo por variables de entorno. Un valor inválido o un nombre desconocido impide
 | `KRONMCP_CALLS_AT_ONCE` | Peticiones a la vez de cada clave. Hasta 1000 | `20` |
 | `KRONMCP_METRICS` | Activa `/metrics` en formato Prometheus (`true` o `false`) | `false` |
 | `KRONMCP_OTEL_ENDPOINT` | Dirección OTLP/HTTP JSON para enviar trazas OpenTelemetry (p. ej. `http://otel:4318/v1/traces`) | Apagado |
+| `KRONMCP_OAUTH_ISSUER` | URL del emisor OAuth 2.1 / OIDC o KronIAM (p. ej. `https://id.example.org`). Activa RFC 9728 | Apagado |
+| `KRONMCP_OAUTH_AUDIENCE` | Audiencia (`aud`) / recurso RFC 8707 obligatorio cuando se activa `KRONMCP_OAUTH_ISSUER` | Ninguno |
+| `KRONMCP_OAUTH_CLIENT_ID` | Identificador de cliente confidencial para introspección RFC 7662 (p. ej. cliente `api` en KronIAM) | Ninguno |
+| `KRONMCP_OAUTH_CLIENT_SECRET` | Secreto del cliente de introspección RFC 7662 (debe ir junto a `KRONMCP_OAUTH_CLIENT_ID`) | Ninguno |
+| `KRONMCP_OAUTH_SCOPES` | Lista separada por comas de alcances anunciados en `scopes_supported` (RFC 9728) | `openid,roles` |
 
 Con el papel `all`, `kronmcp serve` prepara la base y, la primera vez, crea la clave maestra. Con los demás hay que ejecutar antes `kronmcp migrate`, una vez por despliegue; todos comparten base y clave. Fuera del propio equipo hace falta un proxy con HTTPS.
 

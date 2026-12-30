@@ -76,7 +76,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 
 | Módulo | Responsabilidad | Puede depender de |
 |---|---|---|
-| `core` | Configuración, clave maestra, cifrado, errores, secretos, telemetría y la única salida de red. Puro | — |
+| `core` | Configuración, clave maestra, cifrado, errores, secretos, telemetría, verificación OAuth/OIDC/RFC 7662 y la única salida de red. Puro | — |
 | `tools` | Definición, esquema, clasificación, huella y nombre público. Puro, sin red | `core` |
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |
@@ -102,7 +102,7 @@ Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` i
 | Contrato | Dónde | Quién lo cumple |
 |---|---|---|
 | `Invoke`: publicación y argumentos → resultado | [engine](../engine/engine.py) | `upstream` y `connectors`; `runner` en E4 |
-| `Authenticate`: clave → identidad con sus herramientas | [gateway](../gateway/app.py) | `access`; KronIAM en E3 |
+| `Authenticate`: clave → identidad con sus herramientas | [gateway](../gateway/app.py) | `access` (claves de API) y `core.oauth` + `registry.oauth` (OIDC / KronIAM opcional) |
 | `Guard`: destino → IP permitida | [core.net](../core/net.py) | Toda salida, sin excepción |
 | `Publication`: lo que una persona aceptó | [tools](../tools/model.py) | `registry` guarda ya lo aceptado; [publicarlo y concederlo](../registry/publishing.py), también |
 | `Discover`: servidor → lo que ofrece | [registry](../registry/services.py) | [config](../config/discovery.py), con `upstream` o `connectors` |
@@ -127,7 +127,7 @@ Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el 
 | Contenido estructurado y `outputSchema` | Probado por HTTP | Probado por HTTP |
 | Paginación | Probado por HTTP (cursor estable) | Probado por HTTP y acotado |
 | Cancelación | Probado por HTTP (ambas eras) | Probado por HTTP |
-| Autorización | Clave en `Authorization`. OAuth, T2-06 | Cabecera fija. OAuth, T2-07 |
+| Autorización | Clave de API o OAuth 2.1 / OIDC / KronIAM opcional con RFC 9728 (emisor y audiencia obligatorios) | Cabecera fija. OAuth, T2-07 |
 | Recursos, plantillas y prompts | T2-03 | T2-03 |
 | Avisos de cambios (`subscriptions/listen`) | T2-04 | T2-04 |
 | Progreso | T2-04 | T2-04 |
@@ -155,6 +155,14 @@ Con ellas entran los clientes MCP, en la cabecera `Authorization: Bearer kronmcp
 - **Es de un proyecto**, no de quien la creó. La gestiona quien administra la instancia o quien tiene `api_key.manage` en su organización.
 - **Tiene un límite** de peticiones por minuto y a la vez ([ADR-24](#adr-24-el-uso-se-limita-por-clave-en-memoria)). Al pasarse, 429 y no se ejecuta nada.
 - **401 y 503 no son lo mismo.** Una clave desconocida, caducada o revocada recibe el mismo 401. Si la base no responde, nadie entra y se contesta 503: la clave puede ser buena.
+
+### OAuth para clientes y KronIAM opcional
+
+OAuth 2.1 / OIDC es opcional y nace apagado (`KRONMCP_OAUTH_ISSUER` sin definir): sin configurarlo, los extremos `/.well-known/oauth-protected-resource*` devuelven `404` y las claves de API funcionan igual.
+
+- **Metadatos RFC 9728:** al activar `KRONMCP_OAUTH_ISSUER` y `KRONMCP_OAUTH_AUDIENCE` (ambos obligatorios, A-17), el gateway publica `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp` y `/.well-known/oauth-protected-resource/g/{gateway}/mcp`, e incluye `resource_metadata` y `scope` en el desafío `WWW-Authenticate` de los `401`.
+- **Verificación dual ([core/oauth.py](../core/oauth.py)):** admite tanto JWT asimétricos verificados por descubrimiento OIDC y JWKS (`PyJWT`, con rotación por `kid`, rechazando `alg: none` y `HS*`) como tokens opacos mediante introspección RFC 7662 (`KRONMCP_OAUTH_CLIENT_ID` y `KRONMCP_OAUTH_CLIENT_SECRET`, compatible con KronIAM 1.1.0, con caché SHA-256 de hasta 60 s sin cachear `active: false`). Toda petición hacia el proveedor pasa por `core.net.Guard`.
+- **Concesiones explícitas ([registry/oauth.py](../registry/oauth.py)):** sin una fila `OAuthGrant` coincidente (`sub`, `role` con `external_org` obligatorio o `scope`, opcionalmente filtrada por `subject_type`), una identidad OAuth no ve ni ejecuta herramientas. Probado en CI con un proveedor OIDC RS256/JWKS y con introspección RFC 7662, además de prueba opt-in ejecutada contra un KronIAM 1.1.0 real ([test_oauth.py](../tests/test_oauth.py)).
 
 ### Roles y permisos
 

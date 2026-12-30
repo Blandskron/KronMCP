@@ -167,6 +167,11 @@
         ],
         "type": "object"
       },
+      "BlankEnum": {
+        "enum": [
+          ""
+        ]
+      },
       "CredentialInput": {
         "properties": {
           "bearer": {
@@ -425,6 +430,15 @@
         ],
         "type": "object"
       },
+      "MatchTypeEnum": {
+        "description": "* `sub` - sub\n* `role` - role\n* `scope` - scope",
+        "enum": [
+          "sub",
+          "role",
+          "scope"
+        ],
+        "type": "string"
+      },
       "Member": {
         "properties": {
           "created_at": {
@@ -556,6 +570,100 @@
       },
       "NullEnum": {
         "type": "null"
+      },
+      "OAuthGrant": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "external_org": {
+            "type": "string"
+          },
+          "gateway_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "match_type": {
+            "type": "string"
+          },
+          "match_value": {
+            "type": "string"
+          },
+          "subject_type": {
+            "type": "string"
+          },
+          "tool_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "external_org",
+          "gateway_id",
+          "id",
+          "issuer",
+          "match_type",
+          "match_value",
+          "subject_type",
+          "tool_id"
+        ],
+        "type": "object"
+      },
+      "OAuthGrantCreate": {
+        "properties": {
+          "external_org": {
+            "default": "",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "gateway_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "match_type": {
+            "$ref": "#/components/schemas/MatchTypeEnum"
+          },
+          "match_value": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "subject_type": {
+            "default": "",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SubjectTypeEnum"
+              },
+              {
+                "$ref": "#/components/schemas/BlankEnum"
+              }
+            ]
+          }
+        },
+        "required": [
+          "issuer",
+          "match_type",
+          "match_value"
+        ],
+        "type": "object"
       },
       "Organization": {
         "properties": {
@@ -918,6 +1026,15 @@
           "credential"
         ],
         "type": "object"
+      },
+      "SubjectTypeEnum": {
+        "description": "* `` - \n* `person` - person\n* `service` - service\n* `agent` - agent",
+        "enum": [
+          "person",
+          "service",
+          "agent"
+        ],
+        "type": "string"
       },
       "ToolAccept": {
         "properties": {
@@ -3644,6 +3761,230 @@
           }
         ],
         "summary": "Retira a una clave el uso de una herramienta en /mcp.",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/tools/{tool_id}/oauth-grants/": {
+      "get": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "list_tool_oauth_grants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OAuthGrant"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Lista las concesiones OAuth/OIDC/KronIAM activas de una herramienta.",
+        "tags": [
+          "organizations"
+        ]
+      },
+      "post": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "grant_tool_oauth",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthGrantCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthGrant"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Concede una herramienta publicada a un principal OAuth (sub, role o scope).",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/tools/{tool_id}/oauth-grants/{grant_id}/": {
+      "delete": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "withdraw_tool_oauth",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No response body"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Retira una concesión OAuth/OIDC/KronIAM de una herramienta.",
         "tags": [
           "organizations"
         ]

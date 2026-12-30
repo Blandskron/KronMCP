@@ -41,6 +41,8 @@ ACTIONS: dict[str, frozenset[str]] = {
     "gateway.tool_unpublished": frozenset({"gateway", "grants"}),
     "gateway.tool_granted": frozenset({"gateway", "key"}),
     "gateway.tool_withdrawn": frozenset({"gateway", "key"}),
+    "oauth.granted": frozenset({"match_type", "gateway"}),
+    "oauth.withdrawn": frozenset({"match_type", "gateway"}),
     "manifest.created": frozenset(),
     "organization.created": frozenset(),
     "project.created": frozenset(),

@@ -24,6 +24,7 @@ from registry.models import (
     GatewayTool,
     Grant,
     McpServer,
+    OAuthGrant,
     PlaygroundRun,
     Revision,
     ServerTool,
@@ -154,6 +155,7 @@ def remove_server(server: McpServer, by: Author) -> None:
     ).delete()
     GatewayTool.objects.in_organization(server.organization).filter(tool__server=current).delete()
     Grant.objects.in_organization(server.organization).filter(tool__server=current).delete()
+    OAuthGrant.objects.in_organization(server.organization).filter(tool__server=current).delete()
     PlaygroundRun.objects.in_organization(server.organization).filter(tool__server=current).delete()
     tools.update(accepted=None)
     Revision.objects.in_organization(server.organization).filter(tool__server=current).delete()

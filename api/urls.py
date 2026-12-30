@@ -80,6 +80,16 @@ urlpatterns = [
         name="api-v1-tool-grant-detail",
     ),
     path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/oauth-grants/",
+        views.ToolOAuthGrantListView.as_view(),
+        name="api-v1-tool-oauth-grants",
+    ),
+    path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/oauth-grants/<uuid:grant_id>/",
+        views.ToolOAuthGrantDetailView.as_view(),
+        name="api-v1-tool-oauth-grant-detail",
+    ),
+    path(
         "organizations/<uuid:org_id>/gateways/",
         views.GatewayListView.as_view(),
         name="api-v1-gateways",

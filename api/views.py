@@ -46,7 +46,8 @@ from registry.gateways import (
     unpublish_from_gateway,
     withdraw_from_gateway,
 )
-from registry.models import Gateway, GatewayTool, Grant, McpServer, ServerTool
+from registry.models import Gateway, GatewayTool, Grant, McpServer, OAuthGrant, ServerTool
+from registry.oauth import grant_tool_oauth, withdraw_tool_oauth
 from registry.publishing import grant_tool, publish_tool, unpublish_tool, withdraw_tool
 from registry.services import (
     accept_tool,
@@ -660,6 +661,96 @@ class PlaygroundHistoryView(AdminView):
                 many=True,
             ).data
         )
+
+
+def _oauth_grant_payload(grant: OAuthGrant) -> dict[str, Any]:
+    return {
+        "id": grant.id,
+        "tool_id": grant.tool_id,
+        "gateway_id": grant.gateway_id,
+        "issuer": grant.issuer,
+        "external_org": grant.external_org,
+        "match_type": grant.match_type,
+        "match_value": grant.match_value,
+        "subject_type": grant.subject_type,
+        "created_at": grant.created_at,
+    }
+
+
+class ToolOAuthGrantListView(AdminView):
+    @extend_schema(
+        operation_id="list_tool_oauth_grants",
+        summary="Lista las concesiones OAuth/OIDC/KronIAM activas de una herramienta.",
+        responses={
+            200: s.OAuthGrantSerializer(many=True),
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def get(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(ServerTool.objects.in_organization(org), pk=tool_id)
+        authorize(
+            _user(request), Permission.SERVER_VIEW, org, server_id=tool.server_id, tool_id=tool.id
+        )
+        rows = OAuthGrant.objects.in_organization(org).filter(tool=tool).order_by("created_at")
+        return Response(
+            s.OAuthGrantSerializer([_oauth_grant_payload(row) for row in rows], many=True).data
+        )
+
+    @extend_schema(
+        operation_id="grant_tool_oauth",
+        summary="Concede una herramienta publicada a un principal OAuth (sub, role o scope).",
+        request=s.OAuthGrantCreateSerializer,
+        responses={
+            201: s.OAuthGrantSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related("organization"), pk=tool_id
+        )
+        body = s.OAuthGrantCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        gw = None
+        if data["gateway_id"] is not None:
+            gw = get_object_or_404(Gateway.objects.in_organization(org), pk=data["gateway_id"])
+        grant = grant_tool_oauth(
+            tool,
+            data["issuer"],
+            data["match_type"],
+            data["match_value"],
+            _user(request),
+            gateway=gw,
+            external_org=data["external_org"],
+            subject_type=data["subject_type"],
+        )
+        return Response(
+            s.OAuthGrantSerializer(_oauth_grant_payload(grant)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ToolOAuthGrantDetailView(AdminView):
+    @extend_schema(
+        operation_id="withdraw_tool_oauth",
+        summary="Retira una concesión OAuth/OIDC/KronIAM de una herramienta.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, tool_id: UUID, grant_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        grant = get_object_or_404(
+            OAuthGrant.objects.in_organization(org).select_related("organization", "tool"),
+            pk=grant_id,
+            tool_id=tool_id,
+        )
+        withdraw_tool_oauth(grant, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ToolGrantListView(AdminView):
