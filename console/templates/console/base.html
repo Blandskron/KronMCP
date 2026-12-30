@@ -1,14 +1,55 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" class="kron" data-theme="system" data-brand="blandskron">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ title }}</title>
+<title>{{ title }} · KronMCP</title>
+<link rel="stylesheet" href="{% url "console-asset" asset="kron.css" %}">
+<link rel="stylesheet" href="{% url "console-asset" asset="console.css" %}">
+<script defer src="{% url "console-asset" asset="interactions.js" %}"></script>
+<script defer src="{% url "console-asset" asset="console.js" %}"></script>
 </head>
 <body>
-<main>
-<h1>{{ title }}</h1>
-{% block content %}{% endblock %}
-</main>
+<a class="k-skip" href="#main-content">Ir al contenido principal</a>
+<header class="k-header-bar">
+  <a class="k-brand-link" href="{% url "home" %}">KronMCP</a>
+  <div class="k-header-actions">
+    <button type="button" class="k-button" data-variant="quiet" data-theme-toggle aria-pressed="false">Tema: sistema</button>
+    {% if user.is_authenticated %}
+    <span class="k-muted">{{ user.email }}</span>
+    <form method="post" action="{% url "logout" %}" class="k-inline-form">
+      {% csrf_token %}
+      <button type="submit" class="k-button" data-variant="secondary">Salir</button>
+    </form>
+    {% endif %}
+  </div>
+</header>
+<div class="{% if org %}k-layout{% else %}k-container{% endif %}">
+  {% if org %}
+  <aside class="k-sidebar" aria-label="Navegación de {{ org.name }}">
+    <div>
+      <p class="k-muted">Organización</p>
+      <strong>{{ org.name }}</strong>
+    </div>
+    <nav class="k-nav" aria-label="Secciones de la organización">
+      <a href="{% url "console-org" org_id=org.id %}"{% if section == "overview" %} aria-current="page"{% endif %}>Resumen</a>
+      <a href="{% url "console-servers" org_id=org.id %}"{% if section == "servers" %} aria-current="page"{% endif %}>Servidores</a>
+      <a href="{% url "console-gateways" org_id=org.id %}"{% if section == "gateways" %} aria-current="page"{% endif %}>Gateways</a>
+      <a href="{% url "console-keys" org_id=org.id %}"{% if section == "keys" %} aria-current="page"{% endif %}>Claves de API</a>
+      <a href="{% url "console-members" org_id=org.id %}"{% if section == "members" %} aria-current="page"{% endif %}>Personas y permisos</a>
+      <a href="{% url "console-network" org_id=org.id %}"{% if section == "network" %} aria-current="page"{% endif %}>Red</a>
+      <a href="{% url "console-audit" org_id=org.id %}"{% if section == "audit" %} aria-current="page"{% endif %}>Auditoría</a>
+    </nav>
+  </aside>
+  {% endif %}
+  <main id="main-content" class="k-stack">
+    <div role="status" aria-live="polite">
+      {% if notice %}<div class="k-alert" data-status="success">{{ notice }}</div>{% endif %}
+      {% if error %}<div class="k-alert" data-status="error">{{ error }}</div>{% endif %}
+    </div>
+    <h1>{{ title }}</h1>
+    {% block content %}{% endblock %}
+  </main>
+</div>
 </body>
 </html>

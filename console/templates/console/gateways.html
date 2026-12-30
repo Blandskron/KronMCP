@@ -1,0 +1,61 @@
+{% extends "console/base.html" %}
+{% block content %}
+<section class="k-card k-stack">
+  <h2>Gateways dedicados</h2>
+  {% if gateways %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Gateways de {{ org.name }}">
+    <table class="k-table">
+      <caption>Gateways MCP de {{ org.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Identificador</th>
+          <th scope="col">Nombre</th>
+          <th scope="col">Ámbito</th>
+          <th scope="col">Extremo MCP</th>
+          <th scope="col">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in gateways %}
+        <tr>
+          <td><a href="{% url "console-gateway-detail" org_id=org.id gateway_id=row.gateway.id %}"><code>{{ row.gateway.slug }}</code></a></td>
+          <td>{{ row.gateway.name|default:"—" }}</td>
+          <td>{% if row.gateway.project %}Proyecto {{ row.gateway.project.name }}{% else %}Organización{% endif %}</td>
+          <td><code>{{ row.path }}</code></td>
+          <td>
+            <div class="k-row">
+              <a class="k-button" data-variant="secondary" href="{% url "console-gateway-detail" org_id=org.id gateway_id=row.gateway.id %}" aria-label="Administrar gateway {{ row.gateway.slug }}">Administrar</a>
+              {% if can_manage %}
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="gateway_id" value="{{ row.gateway.id }}">
+                <button type="submit" class="k-button" data-variant="danger" aria-label="Eliminar gateway {{ row.gateway.slug }}">Eliminar</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">No hay gateways dedicados creados. Los clientes también pueden usar <code>/mcp</code>.</p>
+  {% endif %}
+</section>
+
+{% if can_manage %}
+<section class="k-card k-stack">
+  <h2>Nuevo gateway</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create">
+    {{ form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Crear gateway</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

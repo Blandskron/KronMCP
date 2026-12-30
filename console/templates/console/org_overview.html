@@ -1,0 +1,73 @@
+{% extends "console/base.html" %}
+{% block content %}
+{% if stats %}
+<section class="k-stats" aria-label="Resumen de la organización">
+  <div class="k-card">
+    <p class="k-muted">Proyectos</p>
+    <p class="k-stat-value">{{ stats.projects }}</p>
+  </div>
+  <div class="k-card">
+    <p class="k-muted">Servidores</p>
+    <p class="k-stat-value">{{ stats.servers }}</p>
+  </div>
+  <div class="k-card">
+    <p class="k-muted">Herramientas por revisar</p>
+    <p class="k-stat-value">{{ stats.pending_tools }}</p>
+  </div>
+  <div class="k-card">
+    <p class="k-muted">Gateways</p>
+    <p class="k-stat-value">{{ stats.gateways }}</p>
+  </div>
+  <div class="k-card">
+    <p class="k-muted">Claves activas</p>
+    <p class="k-stat-value">{{ stats.active_keys }}</p>
+  </div>
+  <div class="k-card">
+    <p class="k-muted">Personas</p>
+    <p class="k-stat-value">{{ stats.members }}</p>
+  </div>
+</section>
+
+<section class="k-card k-stack">
+  <h2>Proyectos</h2>
+  {% if projects %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Proyectos de {{ org.name }}">
+    <table class="k-table">
+      <caption>Proyectos de {{ org.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Nombre</th>
+          <th scope="col">Identificador</th>
+          <th scope="col">Creado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for project in projects %}
+        <tr>
+          <td>{{ project.name }}</td>
+          <td><code>{{ project.id }}</code></td>
+          <td>{{ project.created_at|date:"Y-m-d H:i" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">Aún no hay proyectos en esta organización.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if can_manage_projects %}
+<section class="k-card k-stack">
+  <h2>Nuevo proyecto</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    {{ project_form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Crear proyecto</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

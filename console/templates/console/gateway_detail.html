@@ -1,0 +1,126 @@
+{% extends "console/base.html" %}
+{% block content %}
+<p><a href="{% url "console-gateways" org_id=org.id %}">← Volver a gateways</a></p>
+
+<section class="k-card k-stack">
+  <h2>Extremo MCP</h2>
+  <dl class="k-form-grid">
+    <div>
+      <dt class="k-muted">Identificador</dt>
+      <dd><code>{{ gateway.slug }}</code></dd>
+    </div>
+    <div>
+      <dt class="k-muted">Ruta</dt>
+      <dd><code>{{ gw_path }}</code></dd>
+    </div>
+    <div>
+      <dt class="k-muted">Ámbito</dt>
+      <dd>{% if gateway.project %}Proyecto {{ gateway.project.name }}{% else %}Toda la organización{% endif %}</dd>
+    </div>
+  </dl>
+</section>
+
+{% if entries is not None %}
+<section class="k-card k-stack">
+  <h2>Herramientas publicadas en este gateway</h2>
+  {% if entries %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Herramientas publicadas en {{ gateway.slug }}">
+    <table class="k-table">
+      <caption>Herramientas y concesiones en {{ gateway.slug }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Nombre público</th>
+          <th scope="col">Servidor y herramienta</th>
+          <th scope="col">Claves con permiso</th>
+          <th scope="col">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td><code>{{ entry.item.public_name }}</code></td>
+          <td><code>{{ entry.item.tool.server.slug }}</code> · <code>{{ entry.item.tool.name }}</code></td>
+          <td>
+            {% if entry.grants %}
+            <div class="k-stack">
+              {% for grant in entry.grants %}
+              <div class="k-row">
+                <span>{{ grant.key.name }} (<code>{{ grant.key.hint }}</code>)</span>
+                {% if can_grant %}
+                <form method="post" class="k-inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="withdraw">
+                  <input type="hidden" name="tool_id" value="{{ entry.item.tool.id }}">
+                  <input type="hidden" name="key_id" value="{{ grant.key.id }}">
+                  <button type="submit" class="k-button" data-variant="quiet" aria-label="Retirar permiso de {{ grant.key.name }} en {{ entry.item.public_name }}">Retirar</button>
+                </form>
+                {% endif %}
+              </div>
+              {% endfor %}
+            </div>
+            {% else %}
+            <span class="k-muted">Sin claves concedidas</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="k-stack">
+              {% if can_grant and compatible_keys %}
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="grant">
+                <input type="hidden" name="tool_id" value="{{ entry.item.tool.id }}">
+                <label class="k-sr-only" for="grant-key-{{ entry.item.id }}">Clave para {{ entry.item.public_name }}</label>
+                <select id="grant-key-{{ entry.item.id }}" name="key_id" class="k-input">
+                  {% for key in compatible_keys %}
+                  <option value="{{ key.id }}">{{ key.name }} ({{ key.hint }})</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="k-button" data-variant="secondary" aria-label="Conceder {{ entry.item.public_name }}">Conceder</button>
+              </form>
+              {% endif %}
+              {% if can_publish %}
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="unpublish">
+                <input type="hidden" name="tool_id" value="{{ entry.item.tool.id }}">
+                <button type="submit" class="k-button" data-variant="danger" aria-label="Retirar {{ entry.item.public_name }} del gateway">Retirar del gateway</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">Aún no hay herramientas publicadas en este gateway.</p>
+  {% endif %}
+</section>
+
+{% if can_publish and accepted_tools %}
+<section class="k-card k-stack">
+  <h2>Publicar herramienta aceptada</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="publish">
+    <label class="k-field">
+      Herramienta aceptada
+      <select name="tool_id" class="k-input">
+        {% for tool in accepted_tools %}
+        <option value="{{ tool.id }}">{{ tool.server.slug }} · {{ tool.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="k-field">
+      Alias (opcional)
+      <input type="text" name="alias" class="k-input" maxlength="64" placeholder="Conserva el prefijo del servidor">
+    </label>
+    <div>
+      <button type="submit" class="k-button">Publicar en este gateway</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

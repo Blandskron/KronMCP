@@ -1,17 +1,180 @@
-"""Alta del primer administrador, entrada y salida. Sin diseño todavía: es de T1-10."""
+"""Pantallas de administración sobre KronDesignSystem y los mismos servicios de dominio (T1-10).
 
+Reglas invariables:
+- Ninguna vista escribe modelos directamente: todas llaman a los servicios de dominio.
+- Toda pantalla de organización comprueba pertenencia y devuelve el mismo 404 ante cualquier
+  organización o recurso ajeno (SECURITY.md, A-02).
+- Todo texto proveniente de servidores ajenos se escapa con el autoescape de Django y sin código
+  en línea (SECURITY.md, A-19).
+"""
+
+import json
+from importlib.resources import files
+from typing import Any
+from uuid import UUID
+
+from django.conf import settings as django_settings
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.http import Http404, HttpRequest, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from access.api_keys import create_key, revoke_key
 from access.limits import TooManyAttempts
-from access.services import InvalidCredentials, NewUser, log_in, log_out
-from console.forms import LoginForm, SetupForm
+from access.models import ApiKey, Membership, ScopedPermission, User
+from access.permissions import (
+    assign_role,
+    authorize,
+    decide,
+    remove_permission,
+    remove_role,
+    set_permission,
+)
+from access.policy import Permission, Role
+from access.services import (
+    InvalidCredentials,
+    NewUser,
+    NotAllowed,
+    create_account,
+    log_in,
+    log_out,
+)
+from audit.catalog import ACTIONS
+from audit.models import Event
+from audit.services import Actor
+from console.forms import (
+    ApiKeyCreateForm,
+    CredentialReplaceForm,
+    GatewayCreateForm,
+    LoginForm,
+    MemberCreateForm,
+    NameForm,
+    ScopedPermissionForm,
+    ServerCreateForm,
+    SetupForm,
+    ToolAcceptForm,
+    ToolPublishForm,
+)
+from core.errors import KronError
 from core.secret import Secret
 from installation.setup import InvalidCode, install_with_code, is_installed
+from registry.gateways import (
+    create_gateway,
+    gateway_path,
+    grant_in_gateway,
+    publish_to_gateway,
+    remove_gateway,
+    unpublish_from_gateway,
+    withdraw_from_gateway,
+)
+from registry.models import Gateway, GatewayGrant, GatewayTool, Grant, McpServer, ServerTool
+from registry.publishing import grant_tool, publish_tool, unpublish_tool, withdraw_tool
+from registry.services import (
+    accept_tool,
+    create_server,
+    pending_differences,
+    remove_server,
+    replace_credential,
+)
+from tenancy.models import Organization, Project
+from tenancy.network import effective_network, get_network_policy, set_network_policy
+from tenancy.services import create_organization, create_project
+from tools.model import NEEDS_APPROVAL, Definition, Effect
+from tools.server import Credential
+
+_ASSETS: dict[str, tuple[str, str]] = {
+    "kron.css": ("kron.css", "text/css; charset=utf-8"),
+    "console.css": ("console.css", "text/css; charset=utf-8"),
+    "interactions.js": ("interactions.js", "application/javascript; charset=utf-8"),
+    "console.js": ("console.js", "application/javascript; charset=utf-8"),
+}
+
+
+@login_not_required
+@require_GET
+def asset(request: HttpRequest, asset: str) -> HttpResponse:
+    """Sirve los activos estáticos fijados de KronDesignSystem sin CDN ni Node (ADR-13)."""
+    entry = _ASSETS.get(asset)
+    if entry is None:
+        raise Http404
+    filename, content_type = entry
+    data = files("console").joinpath("static", "console", filename).read_bytes()
+    response = HttpResponse(data, content_type=content_type)
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+def _user(request: HttpRequest) -> User:
+    user = request.user
+    if not isinstance(user, User) or not user.is_authenticated or not user.is_active:
+        raise Http404
+    return user
+
+
+def _organization(request: HttpRequest, org_id: UUID) -> Organization:
+    """Devuelve la organización si quien llama pertenece a ella o es admin; si no, 404."""
+    user = _user(request)
+    org = Organization.objects.filter(pk=org_id).first()
+    if org is None:
+        raise Http404
+    if user.is_admin:
+        return org
+    belongs = (
+        user.organization_id == org.id
+        or Membership.objects.in_organization(org).filter(user=user).exists()
+        or ScopedPermission.objects.in_organization(org).filter(user=user).exists()
+    )
+    if not belongs:
+        raise Http404
+    return org
+
+
+def _org_member(org: Organization, user_id: UUID) -> User:
+    member = (
+        User.objects.filter(pk=user_id)
+        .filter(
+            Q(organization_id=org.id)
+            | Q(memberships__organization_id=org.id)
+            | Q(scoped_permissions__organization_id=org.id)
+        )
+        .distinct()
+        .first()
+    )
+    if member is None:
+        raise Http404
+    return member
+
+
+def _credential_from(header: str, value: str, bearer: bool) -> Credential | None:
+    if not value:
+        return None
+    secret = Secret(value)
+    if bearer or not header.strip():
+        return Credential.bearer(secret)
+    return Credential(header.strip(), secret)
+
+
+def _ctx(
+    title: str,
+    *,
+    org: Organization | None = None,
+    section: str = "",
+    notice: str = "",
+    error: str = "",
+    **extra: Any,
+) -> dict[str, Any]:
+    return {
+        "title": title,
+        "org": org,
+        "section": section,
+        "notice": notice,
+        "error": error,
+        **extra,
+    }
 
 
 def _page(
@@ -19,6 +182,9 @@ def _page(
 ) -> HttpResponse:
     context = {"title": title, "form": form, "installed": is_installed()}
     return render(request, "console/form.html", context, status=status)
+
+
+# --- Alta inicial y sesión
 
 
 @login_not_required
@@ -71,7 +237,1048 @@ def logout(request: HttpRequest) -> HttpResponse:
     return redirect("login")
 
 
+# --- Inicio y organizaciones
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def home(request: HttpRequest) -> HttpResponse:
+    user = _user(request)
+    error = ""
+    notice = ""
+    form = NameForm(request.POST or None if request.method == "POST" else None)
+    status_code = 200
+    if request.method == "POST":
+        if not user.is_admin:
+            error = "Solo quien administra la instancia puede crear organizaciones."
+            status_code = 403
+        elif form.is_valid():
+            try:
+                created = create_organization(form.cleaned_data["name"], Actor.user(user.id))
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                return redirect("console-org", org_id=created.id)
+        else:
+            status_code = 400
+    if user.is_admin:
+        orgs = list(Organization.objects.order_by("created_at"))
+    else:
+        orgs = list(
+            Organization.objects.filter(
+                Q(pk=user.organization_id)
+                | Q(memberships__user=user)
+                | Q(scopedpermissions__user=user)
+            )
+            .distinct()
+            .order_by("created_at")
+        )
+    return render(
+        request,
+        "console/home.html",
+        _ctx("KronMCP", notice=notice, error=error, organizations=orgs, org_form=form),
+        status=status_code,
+    )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def org_overview(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    if not decide(user, Permission.ORG_VIEW, org).allowed:
+        return render(
+            request,
+            "console/org_overview.html",
+            _ctx(
+                org.name,
+                org=org,
+                section="overview",
+                error="No tienes permiso para ver esta organización.",
+                projects=[],
+                stats={},
+                project_form=NameForm(),
+                can_manage_projects=False,
+            ),
+            status=403,
+        )
+    error = ""
+    notice = ""
+    status_code = 200
+    project_form = NameForm(request.POST or None if request.method == "POST" else None)
+    if request.method == "POST":
+        if project_form.is_valid():
+            try:
+                actor = authorize(user, Permission.PROJECT_MANAGE, org)
+                create_project(org, project_form.cleaned_data["name"], actor)
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                notice = "Proyecto creado."
+                project_form = NameForm()
+        else:
+            status_code = 400
+    projects = list(Project.objects.in_organization(org).order_by("created_at"))
+    all_tools = list(ServerTool.objects.in_organization(org).select_related("accepted"))
+    pending_review = sum(1 for item in all_tools if item.state.value in {"new", "changed"})
+    active_keys = (
+        ApiKey.objects.in_organization(org)
+        .filter(revoked_at=None, expires_at__gt=timezone.now())
+        .count()
+    )
+    stats = {
+        "projects": len(projects),
+        "servers": McpServer.objects.in_organization(org).count(),
+        "pending_tools": pending_review,
+        "gateways": Gateway.objects.in_organization(org).count(),
+        "active_keys": active_keys,
+        "members": User.objects.filter(
+            Q(organization_id=org.id)
+            | Q(memberships__organization_id=org.id)
+            | Q(scoped_permissions__organization_id=org.id)
+        )
+        .distinct()
+        .count(),
+    }
+    return render(
+        request,
+        "console/org_overview.html",
+        _ctx(
+            org.name,
+            org=org,
+            section="overview",
+            notice=notice,
+            error=error,
+            projects=projects,
+            stats=stats,
+            project_form=project_form,
+            can_manage_projects=decide(user, Permission.PROJECT_MANAGE, org).allowed,
+        ),
+        status=status_code,
+    )
+
+
+# --- Servidores y revisión de herramientas
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def servers(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    if not decide(user, Permission.SERVER_VIEW, org).allowed:
+        return render(
+            request,
+            "console/servers.html",
+            _ctx(
+                "Servidores",
+                org=org,
+                section="servers",
+                error="No tienes permiso para ver los servidores.",
+                servers=[],
+                form=ServerCreateForm(),
+                can_manage=False,
+            ),
+            status=403,
+        )
+    error = ""
+    notice = ""
+    status_code = 200
+    form = ServerCreateForm()
+    if request.method == "POST":
+        action = request.POST.get("action", "create")
+        if action == "delete":
+            raw_id = request.POST.get("server_id", "")
+            try:
+                server = get_object_or_404(McpServer.objects.in_organization(org), pk=UUID(raw_id))
+            except ValueError:
+                raise Http404 from None
+            try:
+                remove_server(server, user)
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                notice = "Servidor eliminado."
+        else:
+            form = ServerCreateForm(request.POST)
+            if form.is_valid():
+                data = form.cleaned_data
+                try:
+                    cred = _credential_from(
+                        data["credential_header"],
+                        data["credential_value"],
+                        bool(data["credential_bearer"]),
+                    )
+                    create_server(org, data["slug"], data["url"], cred, user)
+                except NotAllowed as exc:
+                    error = str(exc)
+                    status_code = 403
+                except KronError as exc:
+                    error = str(exc)
+                    status_code = 400
+                else:
+                    notice = "Servidor registrado."
+                    form = ServerCreateForm()
+            else:
+                status_code = 400
+    rows = list(McpServer.objects.in_organization(org).order_by("slug"))
+    return render(
+        request,
+        "console/servers.html",
+        _ctx(
+            "Servidores",
+            org=org,
+            section="servers",
+            notice=notice,
+            error=error,
+            servers=rows,
+            form=form,
+            can_manage=decide(user, Permission.SERVER_MANAGE, org).allowed,
+        ),
+        status=status_code,
+    )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def server_detail(request: HttpRequest, org_id: UUID, server_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    server = get_object_or_404(McpServer.objects.in_organization(org), pk=server_id)
+    if not decide(user, Permission.SERVER_VIEW, org, server_id=server.id).allowed:
+        return render(
+            request,
+            "console/server_detail.html",
+            _ctx(
+                server.slug,
+                org=org,
+                section="servers",
+                error="No tienes permiso para ver este servidor.",
+                server=server,
+                tools=[],
+                cred_form=CredentialReplaceForm(),
+                can_manage=False,
+            ),
+            status=403,
+        )
+    error = ""
+    notice = ""
+    status_code = 200
+    cred_form = CredentialReplaceForm()
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        if action == "delete":
+            try:
+                remove_server(server, user)
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                return redirect("console-servers", org_id=org.id)
+        elif action == "credential":
+            cred_form = CredentialReplaceForm(request.POST)
+            if cred_form.is_valid():
+                data = cred_form.cleaned_data
+                try:
+                    cred = _credential_from(
+                        data["credential_header"],
+                        data["credential_value"],
+                        bool(data["credential_bearer"]),
+                    )
+                    replace_credential(server, cred, user)
+                except NotAllowed as exc:
+                    error = str(exc)
+                    status_code = 403
+                except KronError as exc:
+                    error = str(exc)
+                    status_code = 400
+                else:
+                    notice = "Credencial actualizada."
+                    cred_form = CredentialReplaceForm()
+            else:
+                status_code = 400
+    rows = list(
+        ServerTool.objects.in_organization(org)
+        .filter(server=server)
+        .select_related("accepted")
+        .order_by("name")
+    )
+    return render(
+        request,
+        "console/server_detail.html",
+        _ctx(
+            f"Servidor {server.slug}",
+            org=org,
+            section="servers",
+            notice=notice,
+            error=error,
+            server=server,
+            tools=rows,
+            cred_form=cred_form,
+            can_manage=decide(user, Permission.SERVER_MANAGE, org, server_id=server.id).allowed,
+        ),
+        status=status_code,
+    )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    tool = get_object_or_404(
+        ServerTool.objects.in_organization(org).select_related(
+            "server", "accepted", "organization"
+        ),
+        pk=tool_id,
+    )
+    if not decide(
+        user, Permission.SERVER_VIEW, org, server_id=tool.server_id, tool_id=tool.id
+    ).allowed:
+        return render(
+            request,
+            "console/tool_review.html",
+            _ctx(
+                tool.name,
+                org=org,
+                section="servers",
+                error="No tienes permiso para ver esta herramienta.",
+                tool=tool,
+            ),
+            status=403,
+        )
+    error = ""
+    notice = ""
+    status_code = 200
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            if action == "accept":
+                accept_form = ToolAcceptForm(request.POST)
+                if accept_form.is_valid():
+                    data = accept_form.cleaned_data
+                    accept_tool(
+                        tool,
+                        data["fingerprint"],
+                        [Effect(item) for item in data["effects"]],
+                        user,
+                        repeatable=bool(data["repeatable"]),
+                    )
+                    notice = "Definición aceptada."
+                else:
+                    error = "Selecciona al menos un efecto válido."
+                    status_code = 400
+            elif action == "publish":
+                pub_form = ToolPublishForm(request.POST)
+                if pub_form.is_valid():
+                    name = publish_tool(tool, user, alias=pub_form.cleaned_data["alias"])
+                    notice = f"Publicada en /mcp como {name}."
+                else:
+                    error = "Alias no válido."
+                    status_code = 400
+            elif action == "unpublish":
+                unpublish_tool(tool, user)
+                notice = "Herramienta retirada de /mcp."
+            elif action == "grant":
+                key_id = UUID(request.POST.get("key_id", ""))
+                key = get_object_or_404(ApiKey.objects.in_organization(org), pk=key_id)
+                grant_tool(tool, key, user)
+                notice = "Permiso concedido a la clave."
+            elif action == "withdraw":
+                key_id = UUID(request.POST.get("key_id", ""))
+                key = get_object_or_404(ApiKey.objects.in_organization(org), pk=key_id)
+                withdraw_tool(tool, key, user)
+                notice = "Permiso retirado a la clave."
+        except ValueError:
+            raise Http404 from None
+        except NotAllowed as exc:
+            error = str(exc)
+            status_code = 403
+        except KronError as exc:
+            error = str(exc)
+            status_code = 400
+        # Recarga el estado actualizado tras cualquier acción.
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related(
+                "server", "accepted", "organization"
+            ),
+            pk=tool_id,
+        )
+
+    offered_def = Definition.load(tool.offered) if tool.offered else None
+    input_json = (
+        json.dumps(offered_def.input.document, indent=2, ensure_ascii=False) if offered_def else ""
+    )
+    output_json = (
+        json.dumps(offered_def.output.document, indent=2, ensure_ascii=False)
+        if offered_def and offered_def.output
+        else ""
+    )
+    diffs = pending_differences(tool)
+    initial_effects = list(tool.accepted.effects) if tool.accepted else []
+    accept_form = ToolAcceptForm(
+        initial={
+            "fingerprint": tool.fingerprint,
+            "effects": initial_effects,
+            "repeatable": bool(tool.accepted and tool.accepted.repeatable),
+        }
+    )
+    publish_form = ToolPublishForm()
+    grants = list(
+        Grant.objects.in_organization(org)
+        .filter(tool=tool)
+        .select_related("key", "key__project")
+        .order_by("created_at")
+    )
+    active_keys = list(
+        ApiKey.objects.in_organization(org)
+        .filter(revoked_at=None, expires_at__gt=timezone.now())
+        .select_related("project")
+        .order_by("name")
+    )
+    return render(
+        request,
+        "console/tool_review.html",
+        _ctx(
+            f"Revisar {tool.name}",
+            org=org,
+            section="servers",
+            notice=notice,
+            error=error,
+            tool=tool,
+            offered_def=offered_def,
+            input_json=input_json,
+            output_json=output_json,
+            diffs=diffs,
+            accept_form=accept_form,
+            publish_form=publish_form,
+            grants=grants,
+            active_keys=active_keys,
+            approval_effects=sorted(e.value for e in NEEDS_APPROVAL),
+            can_accept=decide(
+                user, Permission.TOOL_ACCEPT, org, server_id=tool.server_id, tool_id=tool.id
+            ).allowed,
+            can_publish=decide(
+                user, Permission.TOOL_PUBLISH, org, server_id=tool.server_id, tool_id=tool.id
+            ).allowed,
+            can_grant=decide(
+                user, Permission.TOOL_GRANT, org, server_id=tool.server_id, tool_id=tool.id
+            ).allowed,
+        ),
+        status=status_code,
+    )
+
+
+# --- Gateways dedicados
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def gateways(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    if not decide(user, Permission.SERVER_VIEW, org).allowed:
+        return render(
+            request,
+            "console/gateways.html",
+            _ctx(
+                "Gateways",
+                org=org,
+                section="gateways",
+                error="No tienes permiso para ver los gateways.",
+                gateways=[],
+                form=GatewayCreateForm(),
+                can_manage=False,
+            ),
+            status=403,
+        )
+    projects = list(Project.objects.in_organization(org).order_by("name"))
+    project_choices = [("", "Toda la organización"), *((str(p.id), p.name) for p in projects)]
+    error = ""
+    notice = ""
+    status_code = 200
+    form = GatewayCreateForm()
+    form.fields["project_id"].widget = forms_select(project_choices)
+    if request.method == "POST":
+        action = request.POST.get("action", "create")
+        if action == "delete":
+            try:
+                gw = get_object_or_404(
+                    Gateway.objects.in_organization(org).select_related("organization"),
+                    pk=UUID(request.POST.get("gateway_id", "")),
+                )
+            except ValueError:
+                raise Http404 from None
+            try:
+                remove_gateway(gw, user)
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                notice = "Gateway retirado."
+        else:
+            form = GatewayCreateForm(request.POST)
+            form.fields["project_id"].widget = forms_select(project_choices)
+            if form.is_valid():
+                data = form.cleaned_data
+                proj = None
+                if data["project_id"]:
+                    try:
+                        proj = get_object_or_404(
+                            Project.objects.in_organization(org), pk=UUID(data["project_id"])
+                        )
+                    except ValueError:
+                        raise Http404 from None
+                try:
+                    create_gateway(org, data["slug"], user, project=proj, name=data["name"])
+                except NotAllowed as exc:
+                    error = str(exc)
+                    status_code = 403
+                except KronError as exc:
+                    error = str(exc)
+                    status_code = 400
+                else:
+                    notice = "Gateway creado."
+                    form = GatewayCreateForm()
+                    form.fields["project_id"].widget = forms_select(project_choices)
+            else:
+                status_code = 400
+    rows = [
+        {"gateway": gw, "path": gateway_path(gw)}
+        for gw in Gateway.objects.in_organization(org).select_related("project").order_by("slug")
+    ]
+    return render(
+        request,
+        "console/gateways.html",
+        _ctx(
+            "Gateways",
+            org=org,
+            section="gateways",
+            notice=notice,
+            error=error,
+            gateways=rows,
+            form=form,
+            can_manage=decide(user, Permission.TOOL_PUBLISH, org).allowed,
+        ),
+        status=status_code,
+    )
+
+
+def forms_select(choices: list[tuple[str, str]]) -> Any:
+    from django import forms
+
+    return forms.Select(choices=choices, attrs={"class": "k-input"})
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def gateway_detail(request: HttpRequest, org_id: UUID, gateway_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    gw = get_object_or_404(
+        Gateway.objects.in_organization(org).select_related("organization", "project"),
+        pk=gateway_id,
+    )
+    if not decide(user, Permission.SERVER_VIEW, org).allowed:
+        return render(
+            request,
+            "console/gateway_detail.html",
+            _ctx(
+                gw.slug,
+                org=org,
+                section="gateways",
+                error="No tienes permiso para ver este gateway.",
+                gateway=gw,
+                gw_path=gateway_path(gw),
+            ),
+            status=403,
+        )
+    error = ""
+    notice = ""
+    status_code = 200
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            if action == "publish":
+                tool = get_object_or_404(
+                    ServerTool.objects.in_organization(org).select_related("server"),
+                    pk=UUID(request.POST.get("tool_id", "")),
+                )
+                alias = request.POST.get("alias", "").strip()
+                public_name = publish_to_gateway(gw, tool, user, alias=alias)
+                notice = f"Publicada en este gateway como {public_name}."
+            elif action == "unpublish":
+                tool = get_object_or_404(
+                    ServerTool.objects.in_organization(org),
+                    pk=UUID(request.POST.get("tool_id", "")),
+                )
+                unpublish_from_gateway(gw, tool, user)
+                notice = "Herramienta retirada de este gateway."
+            elif action == "grant":
+                tool = get_object_or_404(
+                    ServerTool.objects.in_organization(org),
+                    pk=UUID(request.POST.get("tool_id", "")),
+                )
+                key = get_object_or_404(
+                    ApiKey.objects.in_organization(org), pk=UUID(request.POST.get("key_id", ""))
+                )
+                grant_in_gateway(gw, tool, key, user)
+                notice = "Concesión añadida en este gateway."
+            elif action == "withdraw":
+                tool = get_object_or_404(
+                    ServerTool.objects.in_organization(org),
+                    pk=UUID(request.POST.get("tool_id", "")),
+                )
+                key = get_object_or_404(
+                    ApiKey.objects.in_organization(org), pk=UUID(request.POST.get("key_id", ""))
+                )
+                withdraw_from_gateway(gw, tool, key, user)
+                notice = "Concesión retirada de este gateway."
+        except ValueError:
+            raise Http404 from None
+        except NotAllowed as exc:
+            error = str(exc)
+            status_code = 403
+        except KronError as exc:
+            error = str(exc)
+            status_code = 400
+
+    gw_tools = list(
+        GatewayTool.objects.in_organization(org)
+        .filter(gateway=gw)
+        .select_related("tool", "tool__server")
+        .order_by("public_name")
+    )
+    grants_by_tool: dict[UUID, list[GatewayGrant]] = {}
+    for grant in (
+        GatewayGrant.objects.in_organization(org)
+        .filter(gateway_tool__gateway=gw)
+        .select_related("key", "gateway_tool")
+        .order_by("created_at")
+    ):
+        grants_by_tool.setdefault(grant.gateway_tool_id, []).append(grant)
+    accepted_tools = list(
+        ServerTool.objects.in_organization(org)
+        .filter(accepted__isnull=False)
+        .exclude(offered="")
+        .select_related("server")
+        .order_by("server__slug", "name")
+    )
+    keys_qs = ApiKey.objects.in_organization(org).filter(
+        revoked_at=None, expires_at__gt=timezone.now()
+    )
+    if gw.project_id is not None:
+        keys_qs = keys_qs.filter(project_id=gw.project_id)
+    compatible_keys = list(keys_qs.select_related("project").order_by("name"))
+    return render(
+        request,
+        "console/gateway_detail.html",
+        _ctx(
+            f"Gateway {gw.slug}",
+            org=org,
+            section="gateways",
+            notice=notice,
+            error=error,
+            gateway=gw,
+            gw_path=gateway_path(gw),
+            entries=[{"item": gt, "grants": grants_by_tool.get(gt.id, [])} for gt in gw_tools],
+            accepted_tools=accepted_tools,
+            compatible_keys=compatible_keys,
+            can_publish=decide(user, Permission.TOOL_PUBLISH, org).allowed,
+            can_grant=decide(user, Permission.TOOL_GRANT, org).allowed,
+        ),
+        status=status_code,
+    )
+
+
+# --- Claves de API
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def keys(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    if not decide(user, Permission.API_KEY_VIEW, org).allowed:
+        return render(
+            request,
+            "console/keys.html",
+            _ctx(
+                "Claves de API",
+                org=org,
+                section="keys",
+                error="No tienes permiso para ver las claves de API.",
+                keys=[],
+                form=ApiKeyCreateForm(),
+                can_manage=False,
+            ),
+            status=403,
+        )
+    projects = list(Project.objects.in_organization(org).order_by("name"))
+    project_choices = [(str(p.id), p.name) for p in projects]
+    error = ""
+    notice = ""
+    created_secret = ""
+    status_code = 200
+    form = ApiKeyCreateForm()
+    form.fields["project_id"].widget = forms_select(project_choices)
+    if request.method == "POST":
+        action = request.POST.get("action", "create")
+        if action == "revoke":
+            try:
+                key = get_object_or_404(
+                    ApiKey.objects.in_organization(org).select_related("organization"),
+                    pk=UUID(request.POST.get("key_id", "")),
+                )
+            except ValueError:
+                raise Http404 from None
+            try:
+                revoke_key(key, user)
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                notice = "Clave revocada."
+        else:
+            form = ApiKeyCreateForm(request.POST)
+            form.fields["project_id"].widget = forms_select(project_choices)
+            if form.is_valid():
+                data = form.cleaned_data
+                project = get_object_or_404(
+                    Project.objects.in_organization(org).select_related("organization"),
+                    pk=data["project_id"],
+                )
+                try:
+                    _, secret = create_key(project, data["name"], data["days"], user)
+                except NotAllowed as exc:
+                    error = str(exc)
+                    status_code = 403
+                except KronError as exc:
+                    error = str(exc)
+                    status_code = 400
+                else:
+                    created_secret = secret.reveal()
+                    notice = "Clave creada. Cópiala ahora: no volverá a mostrarse."
+                    form = ApiKeyCreateForm()
+                    form.fields["project_id"].widget = forms_select(project_choices)
+            else:
+                status_code = 400
+    now = timezone.now()
+    rows = [
+        {
+            "key": k,
+            "active": k.revoked_at is None and k.expires_at > now,
+            "expired": k.revoked_at is None and k.expires_at <= now,
+        }
+        for k in ApiKey.objects.in_organization(org)
+        .select_related("project")
+        .order_by("-created_at")
+    ]
+    return render(
+        request,
+        "console/keys.html",
+        _ctx(
+            "Claves de API",
+            org=org,
+            section="keys",
+            notice=notice,
+            error=error,
+            created_secret=created_secret,
+            keys=rows,
+            projects=projects,
+            form=form,
+            can_manage=decide(user, Permission.API_KEY_MANAGE, org).allowed,
+        ),
+        status=status_code,
+    )
+
+
+# --- Personas, roles y permisos finos
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def members(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    if not decide(user, Permission.MEMBER_VIEW, org).allowed:
+        return render(
+            request,
+            "console/members.html",
+            _ctx(
+                "Personas y permisos",
+                org=org,
+                section="members",
+                error="No tienes permiso para ver las personas de esta organización.",
+                members=[],
+                rules=[],
+                can_manage=False,
+            ),
+            status=403,
+        )
+    error = ""
+    notice = ""
+    status_code = 200
+    create_form = MemberCreateForm()
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            if action == "create_member":
+                create_form = MemberCreateForm(request.POST)
+                if create_form.is_valid():
+                    data = create_form.cleaned_data
+                    create_account(
+                        NewUser(data["email"], Secret(data["password"]), data["name"]),
+                        org,
+                        user,
+                        role=data["role"] or None,
+                    )
+                    notice = "Cuenta creada."
+                    create_form = MemberCreateForm()
+                else:
+                    status_code = 400
+            elif action == "set_role":
+                member = _org_member(org, UUID(request.POST.get("user_id", "")))
+                role_value = request.POST.get("role", "")
+                if role_value:
+                    assign_role(member, org, role_value, user)
+                    notice = "Rol actualizado."
+                else:
+                    remove_role(member, org, user)
+                    notice = "Rol retirado."
+            elif action == "set_permission":
+                member = _org_member(org, UUID(request.POST.get("user_id", "")))
+                srv_raw = request.POST.get("server_id", "").strip()
+                tool_raw = request.POST.get("tool_id", "").strip()
+                srv_id = UUID(srv_raw) if srv_raw else None
+                tool_id = UUID(tool_raw) if tool_raw else None
+                if srv_id is not None:
+                    get_object_or_404(McpServer.objects.in_organization(org), pk=srv_id)
+                if tool_id is not None:
+                    tool_obj = get_object_or_404(
+                        ServerTool.objects.in_organization(org), pk=tool_id
+                    )
+                    if srv_id is None:
+                        srv_id = tool_obj.server_id
+                set_permission(
+                    member,
+                    org,
+                    request.POST.get("permission", ""),
+                    effect=request.POST.get("effect", "allow"),
+                    server_id=srv_id,
+                    tool_id=tool_id,
+                    by=user,
+                )
+                notice = "Permiso fino guardado."
+            elif action == "remove_permission":
+                rule = get_object_or_404(
+                    ScopedPermission.objects.in_organization(org).select_related("user"),
+                    pk=UUID(request.POST.get("rule_id", "")),
+                )
+                remove_permission(
+                    rule.user,
+                    org,
+                    rule.permission,
+                    server_id=rule.server_id,
+                    tool_id=rule.tool_id,
+                    by=user,
+                )
+                notice = "Permiso fino eliminado."
+        except ValueError:
+            raise Http404 from None
+        except NotAllowed as exc:
+            error = str(exc)
+            status_code = 403
+        except (KronError, ValidationError) as exc:
+            error = " ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc)
+            status_code = 400
+
+    memberships = {
+        m.user_id: m.role for m in Membership.objects.in_organization(org).only("user_id", "role")
+    }
+    org_users = list(
+        User.objects.filter(
+            Q(organization_id=org.id)
+            | Q(memberships__organization_id=org.id)
+            | Q(scoped_permissions__organization_id=org.id)
+        )
+        .distinct()
+        .order_by("created_at")
+    )
+    rules = list(
+        ScopedPermission.objects.in_organization(org).select_related("user").order_by("-created_at")
+    )
+    org_servers = list(McpServer.objects.in_organization(org).order_by("slug"))
+    org_tools = list(
+        ServerTool.objects.in_organization(org).select_related("server").order_by("name")
+    )
+    perm_form = ScopedPermissionForm()
+    perm_form.fields["user_id"].widget = forms_select([(str(u.id), u.email) for u in org_users])
+    perm_form.fields["server_id"].widget = forms_select(
+        [("", "Toda la organización"), *((str(s.id), s.slug) for s in org_servers)]
+    )
+    perm_form.fields["tool_id"].widget = forms_select(
+        [
+            ("", "Todas las herramientas"),
+            *((str(t.id), f"{t.server.slug}:{t.name}") for t in org_tools),
+        ]
+    )
+    return render(
+        request,
+        "console/members.html",
+        _ctx(
+            "Personas y permisos",
+            org=org,
+            section="members",
+            notice=notice,
+            error=error,
+            members=[{"user": u, "role": memberships.get(u.id, "")} for u in org_users],
+            roles=[r.value for r in Role],
+            rules=rules,
+            create_form=create_form,
+            perm_form=perm_form,
+            can_manage=decide(user, Permission.MEMBER_MANAGE, org).allowed,
+        ),
+        status=status_code,
+    )
+
+
+# --- Red por organización
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def network(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    if not decide(user, Permission.ORG_VIEW, org).allowed:
+        return render(
+            request,
+            "console/network.html",
+            _ctx(
+                "Red",
+                org=org,
+                section="network",
+                error="No tienes permiso para ver la política de red.",
+                can_manage=False,
+            ),
+            status=403,
+        )
+    cfg = django_settings.KRONMCP
+    error = ""
+    notice = ""
+    status_code = 200
+    if request.method == "POST":
+        try:
+            actor = authorize(user, Permission.PROJECT_MANAGE, org)
+            inherit = request.POST.get("inherit_private") == "on"
+            selected_private = None if inherit else request.POST.getlist("private_servers")
+            selected_origins = request.POST.getlist("allowed_origins")
+            set_network_policy(
+                org,
+                actor,
+                private_servers=selected_private,
+                allowed_origins=selected_origins,
+                installation_private=cfg.private_servers,
+                installation_origins=cfg.allowed_origins,
+            )
+        except NotAllowed as exc:
+            error = str(exc)
+            status_code = 403
+        except KronError as exc:
+            error = str(exc)
+            status_code = 400
+        else:
+            notice = "Política de red guardada."
+    stored = get_network_policy(org)
+    eff = effective_network(
+        org,
+        installation_private=cfg.private_servers,
+        installation_origins=cfg.allowed_origins,
+    )
+    return render(
+        request,
+        "console/network.html",
+        _ctx(
+            "Red por organización",
+            org=org,
+            section="network",
+            notice=notice,
+            error=error,
+            inherits_private=stored is None or stored.private_servers is None,
+            installation_private=sorted(cfg.private_servers),
+            installation_origins=sorted(cfg.allowed_origins),
+            effective_private=sorted(eff.private_servers),
+            effective_origins=sorted(eff.allowed_origins),
+            can_manage=decide(user, Permission.PROJECT_MANAGE, org).allowed,
+        ),
+        status=status_code,
+    )
+
+
+# --- Auditoría
+
+
 @never_cache
 @require_GET
-def home(request: HttpRequest) -> HttpResponse:
-    return render(request, "console/home.html", {"title": "KronMCP"})
+def audit_log(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    if not decide(user, Permission.AUDIT_VIEW, org).allowed:
+        return render(
+            request,
+            "console/audit.html",
+            _ctx(
+                "Auditoría",
+                org=org,
+                section="audit",
+                error="No tienes permiso para ver la auditoría.",
+                events=[],
+                selected_action="",
+                known_actions=sorted(ACTIONS),
+            ),
+            status=403,
+        )
+    selected = request.GET.get("action", "").strip()
+    qs = Event.objects.filter(organization_id=org.id).order_by("-id")
+    if selected:
+        qs = qs.filter(action=selected)
+    rows = [
+        {
+            "event": e,
+            "details_json": json.dumps(e.details, ensure_ascii=False, sort_keys=True)
+            if e.details
+            else "—",
+        }
+        for e in qs[:100]
+    ]
+    return render(
+        request,
+        "console/audit.html",
+        _ctx(
+            "Auditoría",
+            org=org,
+            section="audit",
+            events=rows,
+            selected_action=selected,
+            known_actions=sorted(ACTIONS),
+        ),
+    )

@@ -81,6 +81,7 @@ MIDDLEWARE = [
     # Toda página exige sesión salvo que diga lo contrario.
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "console.middleware.ConsoleSecurityHeadersMiddleware",
 ]
 
 LOGIN_URL = "login"

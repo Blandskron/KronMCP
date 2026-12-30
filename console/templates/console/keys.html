@@ -1,0 +1,81 @@
+{% extends "console/base.html" %}
+{% block content %}
+{% if created_secret %}
+<section class="k-alert" data-status="warning" role="alert">
+  <strong>Copia esta clave ahora: no volverá a mostrarse.</strong>
+  <code class="k-secret-value">{{ created_secret }}</code>
+</section>
+{% endif %}
+
+<section class="k-card k-stack">
+  <h2>Claves registradas</h2>
+  {% if keys %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Claves de API de {{ org.name }}">
+    <table class="k-table">
+      <caption>Claves de API de {{ org.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Nombre</th>
+          <th scope="col">Proyecto</th>
+          <th scope="col">Prefijo</th>
+          <th scope="col">Estado</th>
+          <th scope="col">Caduca</th>
+          <th scope="col">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in keys %}
+        <tr>
+          <td>{{ row.key.name }}</td>
+          <td>{{ row.key.project.name }}</td>
+          <td><code>{{ row.key.hint }}</code></td>
+          <td>
+            {% if row.active %}
+            <span class="k-badge" data-status="success">activa</span>
+            {% elif row.expired %}
+            <span class="k-badge" data-status="warning">caducada</span>
+            {% else %}
+            <span class="k-badge" data-status="error">revocada</span>
+            {% endif %}
+          </td>
+          <td>{{ row.key.expires_at|date:"Y-m-d H:i" }}</td>
+          <td>
+            {% if can_manage and row.active %}
+            <form method="post" class="k-inline-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="revoke">
+              <input type="hidden" name="key_id" value="{{ row.key.id }}">
+              <button type="submit" class="k-button" data-variant="danger" aria-label="Revocar clave {{ row.key.name }}">Revocar</button>
+            </form>
+            {% else %}
+            <span class="k-muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">No hay claves de API creadas en esta organización.</p>
+  {% endif %}
+</section>
+
+{% if can_manage %}
+<section class="k-card k-stack">
+  <h2>Crear clave de API</h2>
+  {% if projects %}
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create">
+    {{ form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Crear clave</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="k-muted">Crea primero un proyecto en la sección Resumen antes de emitir claves.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

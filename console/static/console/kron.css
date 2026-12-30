@@ -1,0 +1,493 @@
+@layer kron {
+.kron{--kron-space-1:4px;--kron-space-2:8px;--kron-space-3:12px;--kron-space-4:16px;--kron-space-6:24px;--kron-space-8:32px;--kron-radius:8px;--kron-border:1px;--kron-icon:20px;--kron-compact:36px;--kron-default:44px;--kron-comfortable:52px;--kron-breakpoint:48rem;--kron-small:.875rem;--kron-body:1rem;--kron-title:2rem;--kron-weight:450;--kron-bold:650;--kron-line:1.5;--kron-overlay:100;--kron-disabled:0.65;--kron-sans:Inter, system-ui, sans-serif;--kron-mono:JetBrains Mono, monospace;--kron-motion:160ms;--kron-shadow:none;--kron-ease:ease-out;--kron-black:#000000;--kron-white:#ffffff;--kron-bg:#ffffff;--kron-canvas:#fafafa;--kron-surface:#f5f5f5;--kron-raised:#ffffff;--kron-divider:#e5e5e5;--kron-text:#171717;--kron-secondary:#525252;--kron-tertiary:#6b6b6b;--kron-control:#696969;--kron-success:#166534;--kron-error:#b91c1c;--kron-warning:#92400e;--kron-info:#1e40af;--kron-series-a:#115e59;--kron-series-b:#6b21a8;--kron-button-radius:8px;--kron-field-gap:8px;--kron-button-bg:#000000;--kron-button-text:#ffffff;--kron-field-border:#696969;--kron-success-subtle:#e8f0eb;--kron-warning-subtle:#f4ece7;--kron-error-subtle:#f8e8e8;--kron-info-subtle:#e9ecf7;}
+.kron[data-theme=dark]{--kron-space-1:4px;--kron-space-2:8px;--kron-space-3:12px;--kron-space-4:16px;--kron-space-6:24px;--kron-space-8:32px;--kron-radius:8px;--kron-border:1px;--kron-icon:20px;--kron-compact:36px;--kron-default:44px;--kron-comfortable:52px;--kron-breakpoint:48rem;--kron-small:.875rem;--kron-body:1rem;--kron-title:2rem;--kron-weight:450;--kron-bold:650;--kron-line:1.5;--kron-overlay:100;--kron-disabled:0.65;--kron-sans:Inter, system-ui, sans-serif;--kron-mono:JetBrains Mono, monospace;--kron-motion:160ms;--kron-shadow:none;--kron-ease:ease-out;--kron-black:#000000;--kron-white:#ffffff;--kron-bg:#0d0d0d;--kron-canvas:#141414;--kron-surface:#1c1c1c;--kron-raised:#262626;--kron-divider:#303030;--kron-text:#f5f5f5;--kron-secondary:#a3a3a3;--kron-tertiary:#919191;--kron-control:#a3a3a3;--kron-success:#86efac;--kron-error:#fca5a5;--kron-warning:#fcd34d;--kron-info:#93c5fd;--kron-series-a:#5eead4;--kron-series-b:#c4b5fd;--kron-button-radius:8px;--kron-field-gap:8px;--kron-button-bg:#ffffff;--kron-button-text:#000000;--kron-field-border:#a3a3a3;--kron-success-subtle:#203126;--kron-warning-subtle:#332d17;--kron-error-subtle:#332525;--kron-info-subtle:#222a33;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system]{--kron-space-1:4px;--kron-space-2:8px;--kron-space-3:12px;--kron-space-4:16px;--kron-space-6:24px;--kron-space-8:32px;--kron-radius:8px;--kron-border:1px;--kron-icon:20px;--kron-compact:36px;--kron-default:44px;--kron-comfortable:52px;--kron-breakpoint:48rem;--kron-small:.875rem;--kron-body:1rem;--kron-title:2rem;--kron-weight:450;--kron-bold:650;--kron-line:1.5;--kron-overlay:100;--kron-disabled:0.65;--kron-sans:Inter, system-ui, sans-serif;--kron-mono:JetBrains Mono, monospace;--kron-motion:160ms;--kron-shadow:none;--kron-ease:ease-out;--kron-black:#000000;--kron-white:#ffffff;--kron-bg:#0d0d0d;--kron-canvas:#141414;--kron-surface:#1c1c1c;--kron-raised:#262626;--kron-divider:#303030;--kron-text:#f5f5f5;--kron-secondary:#a3a3a3;--kron-tertiary:#919191;--kron-control:#a3a3a3;--kron-success:#86efac;--kron-error:#fca5a5;--kron-warning:#fcd34d;--kron-info:#93c5fd;--kron-series-a:#5eead4;--kron-series-b:#c4b5fd;--kron-button-radius:8px;--kron-field-gap:8px;--kron-button-bg:#ffffff;--kron-button-text:#000000;--kron-field-border:#a3a3a3;--kron-success-subtle:#203126;--kron-warning-subtle:#332d17;--kron-error-subtle:#332525;--kron-info-subtle:#222a33;}}
+.kron{--kron-brand-base:#171717;--kron-brand-foreground:#171717;--kron-brand-hover:#131313;--kron-brand-active:#0f0f0f;--kron-brand-focus:#171717;--kron-brand-selected:#dfdfdf;--kron-brand-subtle:#ececec;--kron-brand-disabled:#a2a2a2;}
+.kron[data-theme=dark]{--kron-brand-base:#171717;--kron-brand-foreground:#f5f5f5;--kron-brand-hover:#f7f7f7;--kron-brand-active:#f9f9f9;--kron-brand-focus:#f5f5f5;--kron-brand-selected:#2d2d2d;--kron-brand-subtle:#202020;--kron-brand-disabled:#6a6a6a;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system]{--kron-brand-base:#171717;--kron-brand-foreground:#f5f5f5;--kron-brand-hover:#f7f7f7;--kron-brand-active:#f9f9f9;--kron-brand-focus:#f5f5f5;--kron-brand-selected:#2d2d2d;--kron-brand-subtle:#202020;--kron-brand-disabled:#6a6a6a;}}
+}
+@font-face{font-family:"Inter";src:url("./assets/inter.woff2") format("woff2");font-display:swap;font-weight:100 800}
+@font-face{font-family:"JetBrains Mono";src:url("./assets/jetbrains-mono.woff2") format("woff2");font-display:swap;font-weight:100 800}
+@layer kron {
+.kron {
+  --kron-size: var(--kron-default);
+  font: var(--kron-weight) var(--kron-body)/var(--kron-line) var(--kron-sans);
+  color: var(--kron-text);
+  background: var(--kron-bg);
+  color-scheme: light;
+  overflow-wrap: anywhere;
+  accent-color: var(--kron-brand-foreground);
+}
+.kron[data-theme="dark"] {
+  color-scheme: dark;
+}
+.kron[data-theme="system"] {
+  color-scheme: light dark;
+}
+.kron[data-density="compact"] {
+  --kron-size: var(--kron-compact);
+}
+.kron[data-density="comfortable"] {
+  --kron-size: var(--kron-comfortable);
+}
+.kron :where(*) {
+  box-sizing: border-box;
+}
+.kron :focus-visible {
+  outline: 3px solid var(--kron-brand-focus);
+  outline-offset: 3px;
+}
+.kron :where(code, pre, kbd) {
+  font-family: var(--kron-mono);
+  font-size: var(--kron-small);
+}
+.kron a {
+  color: var(--kron-brand-foreground);
+  text-underline-offset: 0.2em;
+}
+/* :where keeps the specificity low, so a link styled as a button keeps its own color. */
+.kron a:where(:not(.k-button)):hover {
+  color: var(--kron-brand-hover);
+}
+.kron a:where(:not(.k-button)):active {
+  color: var(--kron-brand-active);
+}
+.kron .k-stack,
+.kron .k-grid {
+  display: grid;
+  gap: var(--kron-space-4);
+  min-width: 0;
+}
+/* Without a zero minimum, a wide table inside would widen the whole stack. */
+.kron .k-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.kron .k-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.kron .k-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--kron-space-3);
+}
+.kron .k-container {
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: var(--kron-space-6);
+}
+.kron .k-muted {
+  color: var(--kron-secondary);
+  font-size: var(--kron-small);
+}
+.kron .k-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* It overlays the page. Pushing the content down would make the next click miss its target. */
+.kron .k-skip {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: -100vw;
+  z-index: var(--kron-overlay);
+  padding: var(--kron-space-3);
+  background: var(--kron-bg);
+}
+.kron .k-skip:focus {
+  inset-inline-start: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kron {
+    --kron-motion: 0ms;
+  }
+}
+@media (forced-colors: active) {
+  .kron :focus-visible {
+    outline-color: Highlight;
+  }
+}
+}
+@layer kron {
+.kron :is(.k-button, .k-input) {
+  font: inherit;
+  font-size: var(--kron-small);
+  min-block-size: var(--kron-size);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0.5em 1em;
+  border: 1px solid var(--kron-field-border);
+  border-radius: var(--kron-button-radius);
+  background: var(--kron-bg);
+  color: inherit;
+}
+.kron .k-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  background: var(--kron-button-bg);
+  color: var(--kron-button-text);
+  border-color: transparent;
+  font-weight: var(--kron-bold);
+  cursor: pointer;
+  text-decoration: none;
+  overflow-wrap: break-word;
+  transition: transform var(--kron-motion) var(--kron-ease);
+}
+.kron textarea.k-input {
+  inline-size: 100%;
+  min-block-size: calc(var(--kron-size) * 2);
+  resize: vertical;
+}
+.kron .k-button[data-variant="secondary"] {
+  color: var(--kron-text);
+  background: var(--kron-bg);
+  border-color: var(--kron-control);
+}
+.kron .k-button[data-variant="quiet"] {
+  color: var(--kron-brand-foreground);
+  background: var(--kron-brand-subtle);
+}
+.kron .k-button[data-variant="danger"] {
+  color: var(--kron-error);
+  background: var(--kron-bg);
+  border-color: currentcolor;
+}
+.kron .k-button:enabled:hover,
+.kron a.k-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.kron .k-button:enabled:active {
+  transform: translateY(1px);
+}
+.kron .k-button[aria-pressed="true"] {
+  background: var(--kron-brand-selected);
+  color: var(--kron-brand-active);
+  border-color: currentcolor;
+}
+.kron .k-button[aria-busy="true"] {
+  cursor: progress;
+}
+.kron :is(.k-button, .k-input):disabled {
+  opacity: var(--kron-disabled);
+  cursor: not-allowed;
+}
+.kron .k-input[aria-invalid="true"] {
+  border: 2px solid var(--kron-error);
+}
+.kron .k-icon {
+  width: var(--kron-icon);
+  height: var(--kron-icon);
+}
+.kron[data-theme="dark"] .k-icon {
+  filter: invert(1);
+}
+@media (prefers-color-scheme: dark) {
+  .kron[data-theme="system"] .k-icon {
+    filter: invert(1);
+  }
+}
+.kron .k-badge,
+.kron .k-avatar {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 99px;
+  font-size: var(--kron-small);
+  background: var(--kron-brand-subtle);
+  color: var(--kron-brand-foreground);
+  padding: 0.25em 0.75em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kron .k-avatar {
+  inline-size: var(--kron-size);
+  block-size: var(--kron-size);
+  padding: 0;
+}
+.kron .k-divider {
+  border: 0;
+  border-block-start: 1px solid var(--kron-divider);
+  width: 100%;
+}
+.kron .k-check {
+  width: 1.2rem;
+  height: 1.2rem;
+  vertical-align: middle;
+}
+/* A switch applies at once and a checkbox waits for the form, so they must look different. */
+.kron .k-check[role="switch"] {
+  appearance: none;
+  display: inline-grid;
+  align-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 1.5rem;
+  padding: 2px;
+  border: 2px solid var(--kron-control);
+  border-radius: 99px;
+  background: var(--kron-bg);
+}
+.kron .k-check[role="switch"]::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--kron-control);
+}
+.kron .k-check[role="switch"]:checked {
+  justify-content: end;
+  border-color: var(--kron-brand-foreground);
+  background: var(--kron-brand-foreground);
+}
+.kron .k-check[role="switch"]:checked::before {
+  background: var(--kron-bg);
+}
+.kron .k-check[role="switch"]:disabled {
+  opacity: var(--kron-disabled);
+  cursor: not-allowed;
+}
+@media (forced-colors: active) {
+  .kron .k-check[role="switch"]::before {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+  .kron .k-check[role="switch"]:checked {
+    border-color: Highlight;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .kron .k-check[role="switch"]:checked::before {
+    background: HighlightText;
+  }
+}
+.kron .k-skeleton {
+  display: block;
+  background: var(--kron-surface);
+  height: 1em;
+  border-radius: var(--kron-radius);
+}
+.kron .k-spinner,
+.kron .k-button[aria-busy="true"]::before {
+  content: "";
+  box-sizing: border-box;
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: k-spin 0.8s linear infinite;
+}
+.kron .k-button:has(.k-spinner)::before {
+  content: none;
+}
+@keyframes k-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kron .k-spinner,
+  .kron .k-button[aria-busy="true"]::before {
+    animation: none;
+  }
+}
+.kron .k-button[hidden] {
+  display: none;
+}
+}
+@layer kron {
+.kron .k-field {
+  display: grid;
+  align-content: start;
+  gap: var(--kron-field-gap);
+  font-size: var(--kron-small);
+  min-width: 0;
+}
+.kron .k-error {
+  color: var(--kron-error);
+  font-size: var(--kron-small);
+  font-weight: var(--kron-bold);
+}
+.kron .k-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-block-size: 1.5rem;
+}
+.kron .k-choice > .k-check {
+  flex: none;
+  margin: 0;
+}
+.kron .k-card,
+.kron .k-alert {
+  border: 1px solid var(--kron-divider);
+  border-radius: calc(var(--kron-radius) * 1.5);
+  padding: var(--kron-space-6);
+  background: var(--kron-bg);
+  min-width: 0;
+}
+.kron .k-alert {
+  color: var(--kron-info);
+  border-inline-start: 4px solid;
+  padding: var(--kron-space-4);
+}
+.kron [data-status="success"] {
+  color: var(--kron-success);
+}
+.kron [data-status="warning"] {
+  color: var(--kron-warning);
+}
+.kron [data-status="error"] {
+  color: var(--kron-error);
+}
+.kron [data-status="info"] {
+  color: var(--kron-info);
+}
+.kron .k-badge[data-status="success"] {
+  background: var(--kron-success-subtle);
+}
+.kron .k-badge[data-status="warning"] {
+  background: var(--kron-warning-subtle);
+}
+.kron .k-badge[data-status="error"] {
+  background: var(--kron-error-subtle);
+}
+.kron .k-badge[data-status="info"] {
+  background: var(--kron-info-subtle);
+}
+.kron .k-nav {
+  display: flex;
+  gap: var(--kron-space-1);
+  flex-wrap: wrap;
+}
+.kron .k-nav a {
+  padding: 0.6em 0.85em;
+  border-radius: var(--kron-radius);
+  font-size: var(--kron-small);
+  text-decoration: none;
+  overflow-wrap: break-word;
+  color: var(--kron-secondary);
+}
+.kron .k-nav a:hover {
+  text-decoration: underline;
+}
+.kron .k-nav [aria-current] {
+  background: var(--kron-brand-selected);
+  font-weight: 700;
+  color: var(--kron-brand-foreground);
+}
+.kron .k-nav [aria-selected="true"] {
+  color: var(--kron-brand-foreground);
+  background: var(--kron-brand-selected);
+  font-weight: 700;
+}
+}
+@layer kron {
+.kron .k-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 48rem) {
+  .kron .k-shell {
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+}
+.kron .k-toolbar {
+  display: flex;
+  gap: var(--kron-space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--kron-space-4);
+  border-block-end: 1px solid var(--kron-divider);
+}
+.kron .k-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: var(--kron-small);
+}
+.kron .k-table :is(th, td) {
+  text-align: start;
+  border-bottom: 1px solid var(--kron-divider);
+  padding: 0.75em;
+}
+.kron .k-table th {
+  background: var(--kron-surface);
+}
+/* It is also the containing block, so text hidden inside a cell cannot widen the page. */
+.kron .k-scroll {
+  position: relative;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+.kron .k-scroll:focus-visible {
+  outline-offset: -3px;
+}
+.kron .k-scroll > .k-table {
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+.kron .k-scroll > .k-table :is(th, td) {
+  max-inline-size: 22rem;
+  overflow-wrap: break-word;
+}
+/* Without the container nothing can scroll, so long words break instead of widening the page. */
+.kron :where(:not(.k-scroll)) > .k-table :is(.k-button, .k-badge) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.kron .k-dialog {
+  background: var(--kron-raised);
+  color: var(--kron-text);
+  border: 1px solid var(--kron-control);
+  padding: var(--kron-space-6);
+  border-radius: var(--kron-radius);
+  max-inline-size: min(90%, 32rem);
+}
+.kron .k-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+}
+@layer kron {
+.kron[data-brand=krondesignsystem]{--kron-brand-base:#171717;--kron-brand-foreground:#171717;--kron-brand-hover:#131313;--kron-brand-active:#0f0f0f;--kron-brand-focus:#171717;--kron-brand-selected:#dfdfdf;--kron-brand-subtle:#ececec;--kron-brand-disabled:#a2a2a2;}
+.kron[data-theme=dark][data-brand=krondesignsystem]{--kron-brand-base:#171717;--kron-brand-foreground:#f5f5f5;--kron-brand-hover:#f7f7f7;--kron-brand-active:#f9f9f9;--kron-brand-focus:#f5f5f5;--kron-brand-selected:#2d2d2d;--kron-brand-subtle:#202020;--kron-brand-disabled:#6a6a6a;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=krondesignsystem]{--kron-brand-base:#171717;--kron-brand-foreground:#f5f5f5;--kron-brand-hover:#f7f7f7;--kron-brand-active:#f9f9f9;--kron-brand-focus:#f5f5f5;--kron-brand-selected:#2d2d2d;--kron-brand-subtle:#202020;--kron-brand-disabled:#6a6a6a;}}
+.kron[data-brand=kronflow]{--kron-brand-base:#0D9488;--kron-brand-foreground:#0b786e;--kron-brand-hover:#09625a;--kron-brand-active:#074e48;--kron-brand-focus:#0b786e;--kron-brand-selected:#ddf0ee;--kron-brand-subtle:#ecf6f5;--kron-brand-disabled:#9ed4cf;}
+.kron[data-theme=dark][data-brand=kronflow]{--kron-brand-base:#0D9488;--kron-brand-foreground:#209d92;--kron-brand-hover:#48afa6;--kron-brand-active:#6ebfb8;--kron-brand-focus:#209d92;--kron-brand-selected:#0d201e;--kron-brand-subtle:#0d1817;--kron-brand-disabled:#0d433e;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=kronflow]{--kron-brand-base:#0D9488;--kron-brand-foreground:#209d92;--kron-brand-hover:#48afa6;--kron-brand-active:#6ebfb8;--kron-brand-focus:#209d92;--kron-brand-selected:#0d201e;--kron-brand-subtle:#0d1817;--kron-brand-disabled:#0d433e;}}
+.kron[data-brand=kroncode]{--kron-brand-base:#C66B40;--kron-brand-foreground:#a05734;--kron-brand-hover:#83472b;--kron-brand-active:#683922;--kron-brand-focus:#a05734;--kron-brand-selected:#f7eae4;--kron-brand-subtle:#faf3f0;--kron-brand-disabled:#e8c4b3;}
+.kron[data-theme=dark][data-brand=kroncode]{--kron-brand-base:#C66B40;--kron-brand-foreground:#cb774f;--kron-brand-hover:#d48f6f;--kron-brand-active:#dda78d;--kron-brand-focus:#cb774f;--kron-brand-selected:#271a14;--kron-brand-subtle:#1c1511;--kron-brand-disabled:#573321;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=kroncode]{--kron-brand-base:#C66B40;--kron-brand-foreground:#cb774f;--kron-brand-hover:#d48f6f;--kron-brand-active:#dda78d;--kron-brand-focus:#cb774f;--kron-brand-selected:#271a14;--kron-brand-subtle:#1c1511;--kron-brand-disabled:#573321;}}
+.kron[data-brand=krondocs]{--kron-brand-base:#2563EB;--kron-brand-foreground:#245fe2;--kron-brand-hover:#1e4eb9;--kron-brand-active:#173e93;--kron-brand-focus:#245fe2;--kron-brand-selected:#e0e9fc;--kron-brand-subtle:#eef3fd;--kron-brand-disabled:#a8c1f7;}
+.kron[data-theme=dark][data-brand=krondocs]{--kron-brand-base:#2563EB;--kron-brand-foreground:#5c8af0;--kron-brand-hover:#799ff3;--kron-brand-active:#95b3f5;--kron-brand-focus:#5c8af0;--kron-brand-selected:#10192c;--kron-brand-subtle:#0f141f;--kron-brand-disabled:#172f66;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=krondocs]{--kron-brand-base:#2563EB;--kron-brand-foreground:#5c8af0;--kron-brand-hover:#799ff3;--kron-brand-active:#95b3f5;--kron-brand-focus:#5c8af0;--kron-brand-selected:#10192c;--kron-brand-subtle:#0f141f;--kron-brand-disabled:#172f66;}}
+.kron[data-brand=kronshield]{--kron-brand-base:#DC2626;--kron-brand-foreground:#c82323;--kron-brand-hover:#a41d1d;--kron-brand-active:#821717;--kron-brand-focus:#c82323;--kron-brand-selected:#fae1e1;--kron-brand-subtle:#fceeee;--kron-brand-disabled:#f1a8a8;}
+.kron[data-theme=dark][data-brand=kronshield]{--kron-brand-base:#DC2626;--kron-brand-foreground:#e66363;--kron-brand-hover:#eb7f7f;--kron-brand-active:#ef9a9a;--kron-brand-focus:#e66363;--kron-brand-selected:#2a1111;--kron-brand-subtle:#1e0f0f;--kron-brand-disabled:#601717;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=kronshield]{--kron-brand-base:#DC2626;--kron-brand-foreground:#e66363;--kron-brand-hover:#eb7f7f;--kron-brand-active:#ef9a9a;--kron-brand-focus:#e66363;--kron-brand-selected:#2a1111;--kron-brand-subtle:#1e0f0f;--kron-brand-disabled:#601717;}}
+.kron[data-brand=kronlearn]{--kron-brand-base:#7C3AED;--kron-brand-foreground:#7C3AED;--kron-brand-hover:#6630c2;--kron-brand-active:#51269a;--kron-brand-focus:#7C3AED;--kron-brand-selected:#ede3fc;--kron-brand-subtle:#f5effe;--kron-brand-disabled:#cbb0f8;}
+.kron[data-theme=dark][data-brand=kronlearn]{--kron-brand-base:#7C3AED;--kron-brand-foreground:#a273f2;--kron-brand-hover:#b38cf4;--kron-brand-active:#c3a4f7;--kron-brand-focus:#a273f2;--kron-brand-selected:#1d132c;--kron-brand-subtle:#16111f;--kron-brand-disabled:#391f67;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=kronlearn]{--kron-brand-base:#7C3AED;--kron-brand-foreground:#a273f2;--kron-brand-hover:#b38cf4;--kron-brand-active:#c3a4f7;--kron-brand-focus:#a273f2;--kron-brand-selected:#1d132c;--kron-brand-subtle:#16111f;--kron-brand-disabled:#391f67;}}
+.kron[data-brand=kronplan]{--kron-brand-base:#D97706;--kron-brand-foreground:#a35905;--kron-brand-hover:#864904;--kron-brand-active:#6a3a03;--kron-brand-focus:#a35905;--kron-brand-selected:#faecdc;--kron-brand-subtle:#fcf4eb;--kron-brand-disabled:#f0c99b;}
+.kron[data-theme=dark][data-brand=kronplan]{--kron-brand-base:#D97706;--kron-brand-foreground:#D97706;--kron-brand-hover:#e08f33;--kron-brand-active:#e6a75d;--kron-brand-focus:#D97706;--kron-brand-selected:#2a1c0c;--kron-brand-subtle:#1d150c;--kron-brand-disabled:#5f370a;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=kronplan]{--kron-brand-base:#D97706;--kron-brand-foreground:#D97706;--kron-brand-hover:#e08f33;--kron-brand-active:#e6a75d;--kron-brand-focus:#D97706;--kron-brand-selected:#2a1c0c;--kron-brand-subtle:#1d150c;--kron-brand-disabled:#5f370a;}}
+.kron[data-brand=kronforge]{--kron-brand-base:#DB2777;--kron-brand-foreground:#c3236a;--kron-brand-hover:#a01d57;--kron-brand-active:#7f1745;--kron-brand-focus:#c3236a;--kron-brand-selected:#fae1ec;--kron-brand-subtle:#fceef4;--kron-brand-disabled:#f1a9c9;}
+.kron[data-theme=dark][data-brand=kronforge]{--kron-brand-base:#DB2777;--kron-brand-foreground:#e45b98;--kron-brand-hover:#e979ab;--kron-brand-active:#ed94bc;--kron-brand-focus:#e45b98;--kron-brand-selected:#2a111c;--kron-brand-subtle:#1d0f15;--kron-brand-disabled:#5f1737;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=kronforge]{--kron-brand-base:#DB2777;--kron-brand-foreground:#e45b98;--kron-brand-hover:#e979ab;--kron-brand-active:#ed94bc;--kron-brand-focus:#e45b98;--kron-brand-selected:#2a111c;--kron-brand-subtle:#1d0f15;--kron-brand-disabled:#5f1737;}}
+.kron[data-brand=kroniam]{--kron-brand-base:#0891B2;--kron-brand-foreground:#067590;--kron-brand-hover:#056076;--kron-brand-active:#044c5e;--kron-brand-focus:#067590;--kron-brand-selected:#dcf0f4;--kron-brand-subtle:#ebf6f9;--kron-brand-disabled:#9cd3e0;}
+.kron[data-theme=dark][data-brand=kroniam]{--kron-brand-base:#0891B2;--kron-brand-foreground:#1999b7;--kron-brand-hover:#42abc4;--kron-brand-active:#6abdd0;--kron-brand-focus:#1999b7;--kron-brand-selected:#0c1f24;--kron-brand-subtle:#0d181a;--kron-brand-disabled:#0b424f;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=kroniam]{--kron-brand-base:#0891B2;--kron-brand-foreground:#1999b7;--kron-brand-hover:#42abc4;--kron-brand-active:#6abdd0;--kron-brand-focus:#1999b7;--kron-brand-selected:#0c1f24;--kron-brand-subtle:#0d181a;--kron-brand-disabled:#0b424f;}}
+.kron[data-brand=blandskron]{--kron-brand-base:#171717;--kron-brand-foreground:#171717;--kron-brand-hover:#131313;--kron-brand-active:#0f0f0f;--kron-brand-focus:#171717;--kron-brand-selected:#dfdfdf;--kron-brand-subtle:#ececec;--kron-brand-disabled:#a2a2a2;}
+.kron[data-theme=dark][data-brand=blandskron]{--kron-brand-base:#171717;--kron-brand-foreground:#f5f5f5;--kron-brand-hover:#f7f7f7;--kron-brand-active:#f9f9f9;--kron-brand-focus:#f5f5f5;--kron-brand-selected:#2d2d2d;--kron-brand-subtle:#202020;--kron-brand-disabled:#6a6a6a;}
+@media (prefers-color-scheme:dark){.kron[data-theme=system][data-brand=blandskron]{--kron-brand-base:#171717;--kron-brand-foreground:#f5f5f5;--kron-brand-hover:#f7f7f7;--kron-brand-active:#f9f9f9;--kron-brand-focus:#f5f5f5;--kron-brand-selected:#2d2d2d;--kron-brand-subtle:#202020;--kron-brand-disabled:#6a6a6a;}}
+}

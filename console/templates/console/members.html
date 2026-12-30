@@ -1,0 +1,128 @@
+{% extends "console/base.html" %}
+{% block content %}
+<section class="k-card k-stack">
+  <h2>Miembros y roles</h2>
+  {% if members %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Miembros de {{ org.name }}">
+    <table class="k-table">
+      <caption>Personas con cuenta o rol en {{ org.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Correo</th>
+          <th scope="col">Nombre</th>
+          <th scope="col">Rol en la organización</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in members %}
+        <tr>
+          <td>{{ row.user.email }}</td>
+          <td>{{ row.user.name|default:"—" }}</td>
+          <td>
+            {% if can_manage %}
+            <form method="post" class="k-inline-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="set_role">
+              <input type="hidden" name="user_id" value="{{ row.user.id }}">
+              <label class="k-sr-only" for="role-{{ row.user.id }}">Rol para {{ row.user.email }}</label>
+              <select id="role-{{ row.user.id }}" name="role" class="k-input">
+                <option value=""{% if not row.role %} selected{% endif %}>Sin rol</option>
+                {% for role_name in roles %}
+                <option value="{{ role_name }}"{% if row.role == role_name %} selected{% endif %}>{{ role_name }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="k-button" data-variant="secondary" aria-label="Guardar rol de {{ row.user.email }}">Guardar</button>
+            </form>
+            {% else %}
+            {{ row.role|default:"Sin rol" }}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">No hay personas listadas.</p>
+  {% endif %}
+</section>
+
+{% if user.is_admin %}
+<section class="k-card k-stack">
+  <h2>Crear cuenta en la organización</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create_member">
+    {{ create_form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Crear cuenta</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section class="k-card k-stack">
+  <h2>Permisos finos</h2>
+  <p class="k-muted">Una denegación explícita prevalece sobre cualquier rol o concesión.</p>
+  {% if rules %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Permisos finos de {{ org.name }}">
+    <table class="k-table">
+      <caption>Reglas de permisos finos en {{ org.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Persona</th>
+          <th scope="col">Efecto</th>
+          <th scope="col">Permiso</th>
+          <th scope="col">Ámbito</th>
+          <th scope="col">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rule in rules %}
+        <tr>
+          <td>{{ rule.user.email }}</td>
+          <td>
+            {% if rule.effect == "deny" %}
+            <span class="k-badge" data-status="error">deny</span>
+            {% else %}
+            <span class="k-badge" data-status="success">allow</span>
+            {% endif %}
+          </td>
+          <td><code>{{ rule.permission }}</code></td>
+          <td><code>{{ rule.scope_key }}</code></td>
+          <td>
+            {% if can_manage %}
+            <form method="post" class="k-inline-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="remove_permission">
+              <input type="hidden" name="rule_id" value="{{ rule.id }}">
+              <button type="submit" class="k-button" data-variant="danger" aria-label="Eliminar permiso {{ rule.permission }} de {{ rule.user.email }}">Eliminar</button>
+            </form>
+            {% else %}
+            <span class="k-muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">No hay reglas de permisos finos registradas.</p>
+  {% endif %}
+</section>
+
+{% if can_manage and members %}
+<section class="k-card k-stack">
+  <h2>Añadir permiso fino</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="set_permission">
+    {{ perm_form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Guardar permiso</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

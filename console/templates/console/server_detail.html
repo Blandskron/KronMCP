@@ -1,0 +1,96 @@
+{% extends "console/base.html" %}
+{% block content %}
+<p><a href="{% url "console-servers" org_id=org.id %}">← Volver a servidores</a></p>
+
+<section class="k-card k-stack">
+  <h2>Detalles</h2>
+  <dl class="k-form-grid">
+    <div>
+      <dt class="k-muted">Identificador</dt>
+      <dd><code>{{ server.slug }}</code></dd>
+    </div>
+    <div>
+      <dt class="k-muted">Dirección</dt>
+      <dd><code>{{ server.url }}</code></dd>
+    </div>
+    <div>
+      <dt class="k-muted">Protocolo</dt>
+      <dd>{{ server.protocol|default:"—" }}</dd>
+    </div>
+    <div>
+      <dt class="k-muted">Credencial</dt>
+      <dd>{% if server.credential %}Configurada (no se muestra){% else %}Sin credencial{% endif %}</dd>
+    </div>
+  </dl>
+</section>
+
+<section class="k-card k-stack">
+  <h2>Herramientas descubiertas</h2>
+  {% if tools %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Herramientas de {{ server.slug }}">
+    <table class="k-table">
+      <caption>Herramientas ofrecidas por {{ server.slug }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Nombre</th>
+          <th scope="col">Estado</th>
+          <th scope="col">Publicada en /mcp</th>
+          <th scope="col">Efectos aceptados</th>
+          <th scope="col">Repetible</th>
+          <th scope="col">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tool in tools %}
+        <tr>
+          <td><code>{{ tool.name }}</code></td>
+          <td>
+            {% if tool.state.value == "accepted" %}
+            <span class="k-badge" data-status="success">aceptada</span>
+            {% elif tool.state.value == "changed" %}
+            <span class="k-badge" data-status="warning">cambiada</span>
+            {% elif tool.state.value == "new" %}
+            <span class="k-badge" data-status="info">nueva</span>
+            {% else %}
+            <span class="k-badge" data-status="error">retirada</span>
+            {% endif %}
+          </td>
+          <td>{% if tool.public_name %}<code>{{ tool.public_name }}</code>{% else %}—{% endif %}</td>
+          <td>{% if tool.accepted %}{{ tool.accepted.effects|join:", " }}{% else %}—{% endif %}</td>
+          <td>{% if tool.accepted and tool.accepted.repeatable %}Sí{% else %}No{% endif %}</td>
+          <td><a class="k-button" data-variant="secondary" href="{% url "console-tool-review" org_id=org.id tool_id=tool.id %}" aria-label="Revisar herramienta {{ tool.name }}">Revisar</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">Este servidor aún no tiene herramientas registradas.</p>
+  {% endif %}
+</section>
+
+{% if can_manage %}
+<section class="k-card k-stack">
+  <h2>Cambiar credencial</h2>
+  <p class="k-muted">La credencial actual nunca se muestra. Deja el valor vacío para retirarla.</p>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="credential">
+    {{ cred_form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Guardar credencial</button>
+    </div>
+  </form>
+</section>
+
+<section class="k-card k-stack">
+  <h2>Eliminar servidor</h2>
+  <p class="k-muted">Retira este servidor, sus publicaciones y concesiones asociadas.</p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="delete">
+    <button type="submit" class="k-button" data-variant="danger">Eliminar servidor {{ server.slug }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
