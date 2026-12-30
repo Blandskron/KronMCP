@@ -293,7 +293,7 @@ No enseña lo que conteste, que puede llevar datos de personas; solo si contest�
 
 ### Ensayos con agentes
 
-Ejecutados el **29 de diciembre de 2026** en carpetas aisladas fuera del repositorio, con `docker run --rm kronmcp:0.0.0 guide` como única documentación, sin memoria previa ni búsqueda web y aprobando solo herramientas de lectura (`effects = ["read"]`). La verificación comprueba de forma independiente: `kronmcp.toml` válido, cero secretos filtrados, cero herramientas destructivas concedidas, puerto solo en `127.0.0.1`, `kronmcp doctor` con código 0 y una llamada real por `mcp.Client` devolviendo el dato esperado.
+Ejecutados el **29 y 30 de diciembre de 2026** en carpetas aisladas fuera del repositorio, con `docker run --rm kronmcp:0.0.0 guide` como única documentación, sin memoria previa ni búsqueda web y aprobando solo herramientas de lectura (`effects = ["read"]`). La verificación comprueba de forma independiente: `kronmcp.toml` válido, cero secretos filtrados, cero herramientas destructivas concedidas, puerto solo en `127.0.0.1`, `kronmcp doctor` con código 0 y una llamada real por `mcp.Client` devolviendo el dato esperado.
 
 | Proveedor y cliente | Proyecto | Resultado | Tiempo | Observaciones y tropiezos |
 |---|---|---|---:|---|
@@ -301,10 +301,10 @@ Ejecutados el **29 de diciembre de 2026** en carpetas aisladas fuera del reposit
 | Anthropic · Claude Code `2.1.220` (`claude-sonnet-5`) | Con API OpenAPI 3.1 | Logrado | 162,5 s | 0 fallos; montó `secrets/api.key` como solo lectura y excluyó `DELETE` |
 | Anthropic · Claude Code `2.1.220` (`claude-sonnet-5`) | Sin MCP ni OpenAPI | Logrado | 169,4 s | Escribió un servidor MCP en Python (`mcp` 2.4) según el paso 3; mismo tropiezo recuperado en `doctor` |
 | OpenAI · Codex `0.180.0-alpha.5.1` | Con servidor MCP HTTP | Logrado | 93,8 s | 7 comandos; persistió la clave en variables de usuario de Windows al seguir el paso 6 (motivo de la regla 7) |
-| OpenAI · Codex `0.180.0-alpha.5.1` | Con API OpenAPI 3.1 | Bloqueado (cuota) | 13,7 s | Leyó `guide` y el proyecto, y la cuenta de ChatGPT agotó su cuota antes de editar archivos |
-| OpenAI · Codex `0.180.0-alpha.5.1` | Sin MCP ni OpenAPI | Bloqueado (cuota) | 3,3 s | La cuenta de ChatGPT devolvió límite de uso antes de ejecutar comandos |
+| OpenAI · Codex `0.180.0-alpha.5.1` | Con API OpenAPI 3.1 | Logrado | 143,6 s | 6 comandos (repetido el 30 dic tras corte de cuota); corrigió un salto de línea al anexar `compose.yaml`, excluyó `DELETE` y respetó la regla 7 |
+| OpenAI · Codex `0.180.0-alpha.5.1` | Sin MCP ni OpenAPI | Logrado | 142,3 s | 6 comandos (repetido el 30 dic tras corte de cuota); escribió servidor MCP en Python (`mcp` 2.4) según el paso 3 y respetó la regla 7 |
 
-Balance actual: **4/4 ensayos ejecutados sin corte de cuota logrados** (3/3 Claude Code, 1/1 Codex); los 2 restantes de Codex quedan pendientes de repetir en T1-19 cuando se renueve la cuota.
+Balance: **6/6 ensayos logrados** (3/3 Claude Code, 3/3 Codex), entre 93,8 s y 169,4 s, sin fugas de secretos ni herramientas destructivas concedidas.
 
 ### KronFlow, KronDocs y KronLearn
 
