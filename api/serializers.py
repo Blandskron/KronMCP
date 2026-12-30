@@ -560,3 +560,26 @@ class CatalogImportResponseSerializer(serializers.Serializer[Any]):
     imported = serializers.IntegerField()
     skipped = serializers.ListField(child=serializers.CharField())
     entries = CatalogEntrySerializer(many=True)
+
+
+# --- Plantillas de servicios con servidor MCP oficial (T3-08)
+
+
+class PresetSuggestionSerializer(serializers.Serializer[Any]):
+    pattern = serializers.CharField()
+    effects = serializers.ListField(child=serializers.CharField())
+    reason = serializers.CharField()
+
+
+class ServicePresetSerializer(serializers.Serializer[Any]):
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    url = serializers.CharField()
+    docs_url = serializers.CharField()
+    auth_mode = serializers.CharField()
+    env_var = serializers.CharField()
+    minimal_scopes = serializers.ListField(child=serializers.CharField())
+    write_scopes = serializers.ListField(child=serializers.CharField())
+    suggestions = PresetSuggestionSerializer(many=True)
+    notes = serializers.CharField()
+    self_hosted_hint = serializers.CharField()

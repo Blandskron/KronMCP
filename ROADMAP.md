@@ -10,7 +10,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 0 |
-| [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 20 |
+| [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 15 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
 | [E6](#e6-madurez) | 1.0 | Operarlo con réplicas y depender de un contrato estable | 45 |
@@ -59,7 +59,6 @@ Completada: todas las tareas de E2 están implementadas y probadas (véase el [r
 | T2-16 | Piloto con KronLearn | P0 | — | Un estudiante consulta sus cursos y su progreso desde un cliente MCP, y no ve los de otro | 5 |
 | T2-17 | Piloto con KronDocs | P0 | — | Dos personas hacen la misma búsqueda y cada una recibe solo sus documentos | 5 |
 | T4-07 | KronRAG opcional | P1 | — | Sus búsquedas como herramientas, con los permisos de la persona | 5 |
-| T3-08 | Servicios con servidor MCP propio | P1 | — | Plantillas probadas para los que lo tengan (GitHub, GitLab, Slack, Notion, Atlassian…): dirección, permisos mínimos y clasificación sugerida | 5 |
 
 ## E4. Más orígenes
 

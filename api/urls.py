@@ -8,6 +8,7 @@ from api import views
 
 urlpatterns = [
     path("schema/", login_not_required(SpectacularJSONAPIView.as_view()), name="api-v1-schema"),
+    path("presets/", views.ServicePresetListView.as_view(), name="api-v1-presets"),
     path("organizations/", views.OrganizationListView.as_view(), name="api-v1-organizations"),
     path(
         "organizations/<uuid:org_id>/",

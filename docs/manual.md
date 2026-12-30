@@ -306,6 +306,17 @@ Ejecutados el **29 y 30 de diciembre de 2026** en carpetas aisladas fuera del re
 
 Balance: **6/6 ensayos logrados** (3/3 Claude Code, 3/3 Codex), entre 93,8 s y 169,4 s, sin fugas de secretos ni herramientas destructivas concedidas.
 
+### Servicios con servidor MCP oficial
+
+Si el servicio ya ofrece un servidor MCP remoto por Streamable HTTP, se registra directamente en lugar de escribir un conector propio. KronMCP incluye plantillas con la dirección oficial, los permisos mínimos recomendados y la clasificación sugerida por patrón de herramienta (GitHub, GitLab, Slack, Notion, Atlassian, Linear, Stripe y Sentry):
+
+```bash
+kronmcp presets
+kronmcp presets show github --project mi-proyecto > kronmcp.toml
+```
+
+La plantilla nace sin secretos literales y con todas las herramientas comentadas: revisa las huellas con `kronmcp inspect` y descomenta solo lo que apruebes. En la consola web también están disponibles en `/org/<id>/catalog/` para añadirlas al catálogo privado en estado `disabled`.
+
 ### KronFlow, KronDocs y KronLearn
 
 | Proyecto | Servidor | Cómo se entra | Estado |
