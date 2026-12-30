@@ -400,3 +400,37 @@ def resolve_server_for_caller(
     else:
         token = open_(chosen, "access_token")
     return Server(server.slug, server.url, Credential.bearer(token), server.protocol or None)
+
+
+def resolve_person_oauth_token(
+    server: McpServer,
+    *,
+    principal_subject: str | None,
+    installation_private: frozenset[str] = frozenset(),
+) -> Secret[str] | None:
+    """Devuelve solo el token OAuth personal de ``principal_subject`` para ``server``.
+
+    Nunca cae a credenciales de proyecto, servidor ni estáticas: si la credencial personal existe
+    y fue revocada, falla cerrado; si no existe, devuelve ``None``.
+    """
+    if not principal_subject:
+        return None
+    chosen = (
+        UpstreamOAuthCredential.objects.in_organization(server.organization)
+        .select_related("organization")
+        .filter(server=server, scope_key=f"person:{principal_subject}")
+        .first()
+    )
+    if chosen is None:
+        return None
+    if chosen.revoked_at is not None:
+        raise UpstreamCredentialUnavailable(
+            "La credencial OAuth personal para este servidor ha sido revocada."
+        )
+    now = timezone.now()
+    needs_refresh = not chosen.access_token or (
+        chosen.expires_at is not None and chosen.expires_at <= now + _REFRESH_MARGIN
+    )
+    if needs_refresh:
+        return refresh_upstream_oauth(chosen, SERVER, installation_private=installation_private)
+    return open_(chosen, "access_token")

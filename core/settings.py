@@ -33,6 +33,9 @@ OAUTH_CLIENT_ID = "KRONMCP_OAUTH_CLIENT_ID"
 OAUTH_CLIENT_SECRET = "KRONMCP_OAUTH_CLIENT_SECRET"  # noqa: S105
 OAUTH_SCOPES = "KRONMCP_OAUTH_SCOPES"
 REGISTRY_URL = "KRONMCP_REGISTRY_URL"
+KRONRAG_URL = "KRONMCP_KRONRAG_URL"
+KRONRAG_API_KEY = "KRONMCP_KRONRAG_API_KEY"
+KRONRAG_KNOWLEDGE_BASES = "KRONMCP_KRONRAG_KNOWLEDGE_BASES"
 KNOWN = {
     DATA_DIR,
     MASTER_KEY_FILE,
@@ -53,6 +56,9 @@ KNOWN = {
     OAUTH_CLIENT_SECRET,
     OAUTH_SCOPES,
     REGISTRY_URL,
+    KRONRAG_URL,
+    KRONRAG_API_KEY,
+    KRONRAG_KNOWLEDGE_BASES,
 }
 HOST = re.compile(r"[0-9a-z_-][0-9a-z._-]*|[0-9a-f:.]*:[0-9a-f:.]*")
 POSTGRES_OPTIONS = {"sslmode", "sslrootcert", "sslcert", "sslkey", "connect_timeout"}
@@ -100,6 +106,15 @@ class OAuthSettings:
 
 
 @dataclass(frozen=True)
+class KronRagSettings:
+    """Integración opcional de KronRAG (T4-07). Nace apagada si no se configura."""
+
+    url: str
+    api_key: Secret[str]
+    knowledge_base_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path
     master_key_file: Path
@@ -124,6 +139,7 @@ class Settings:
     allowed_origins: frozenset[str] = frozenset()
     oauth: OAuthSettings | None = None
     registry_url: str | None = None
+    kronrag: KronRagSettings | None = None
 
     @property
     def local_host(self) -> str:
@@ -384,6 +400,47 @@ def _registry_url(value: str | None) -> str | None:
     return raw.rstrip("/")
 
 
+_UUID_RE = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+
+
+def _kronrag(environment: Mapping[str, str]) -> KronRagSettings | None:
+    raw_url = environment.get(KRONRAG_URL)
+    raw_key = environment.get(KRONRAG_API_KEY)
+    raw_kbs = environment.get(KRONRAG_KNOWLEDGE_BASES)
+    if raw_url is None and raw_key is None and raw_kbs is None:
+        return None
+    if not raw_url or not raw_url.strip():
+        raise ConfigurationError(f"{KRONRAG_URL}: obligatorio cuando se configura KronRAG")
+    parts = urlsplit(raw_url.strip())
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ConfigurationError(f"{KRONRAG_URL}: debe ser una dirección http:// o https://")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise ConfigurationError(f"{KRONRAG_URL}: no admite credenciales, consulta ni fragmentos")
+    if not raw_key or not raw_key.strip():
+        raise ConfigurationError(f"{KRONRAG_API_KEY}: obligatorio cuando se activa {KRONRAG_URL}")
+    if len(raw_key) > 4000 or any(ord(ch) < 32 for ch in raw_key):
+        raise ConfigurationError(f"{KRONRAG_API_KEY}: formato de clave no válido")
+    kbs: list[str] = []
+    if raw_kbs is not None:
+        for item in raw_kbs.split(","):
+            cleaned = item.strip()
+            if not cleaned:
+                continue
+            if not _UUID_RE.fullmatch(cleaned):
+                raise ConfigurationError(
+                    f"{KRONRAG_KNOWLEDGE_BASES}: cada base debe ser un UUID válido"
+                )
+            if cleaned not in kbs:
+                kbs.append(cleaned)
+    return KronRagSettings(
+        url=raw_url.strip().rstrip("/"),
+        api_key=Secret(raw_key.strip()),
+        knowledge_base_ids=tuple(kbs),
+    )
+
+
 def load(environment: Mapping[str, str]) -> Settings:
     unknown = sorted(name for name in environment if name.startswith(PREFIX) and name not in KNOWN)
     if unknown:
@@ -415,4 +472,5 @@ def load(environment: Mapping[str, str]) -> Settings:
         allowed_origins=allowed_origins(environment.get(ALLOWED_ORIGINS)),
         oauth=_oauth(environment),
         registry_url=_registry_url(environment.get(REGISTRY_URL)),
+        kronrag=_kronrag(environment),
     )
