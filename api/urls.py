@@ -124,4 +124,9 @@ urlpatterns = [
         views.AuditEventListView.as_view(),
         name="api-v1-audit",
     ),
+    path(
+        "organizations/<uuid:org_id>/network/",
+        views.NetworkPolicyView.as_view(),
+        name="api-v1-network",
+    ),
 ]

@@ -253,3 +253,27 @@ class AuditEventSerializer(serializers.Serializer[Any]):
     target_id = serializers.CharField()
     details = serializers.DictField(child=serializers.JSONField())
     created_at = serializers.DateTimeField()
+
+
+# --- Red por organización
+
+
+class NetworkPolicyInputSerializer(serializers.Serializer[Any]):
+    private_servers = serializers.ListField(
+        child=serializers.CharField(max_length=260),
+        allow_null=True,
+        required=False,
+        default=None,
+    )
+    allowed_origins = serializers.ListField(
+        child=serializers.CharField(max_length=500),
+        required=False,
+        default=list,
+    )
+
+
+class NetworkPolicySerializer(serializers.Serializer[Any]):
+    private_servers = serializers.ListField(child=serializers.CharField(), allow_null=True)
+    allowed_origins = serializers.ListField(child=serializers.CharField())
+    effective_private_servers = serializers.ListField(child=serializers.CharField())
+    effective_allowed_origins = serializers.ListField(child=serializers.CharField())

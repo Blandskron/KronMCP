@@ -42,4 +42,5 @@ ACTIONS: dict[str, frozenset[str]] = {
     "manifest.created": frozenset(),
     "organization.created": frozenset(),
     "project.created": frozenset(),
+    "network_policy.updated": frozenset({"private_count", "origins_count", "inherits_private"}),
 }

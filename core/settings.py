@@ -22,6 +22,7 @@ ROLE = "KRONMCP_ROLE"
 LISTEN_HOST = "KRONMCP_HOST"
 LISTEN_PORT = "KRONMCP_PORT"
 PRIVATE_SERVERS = "KRONMCP_PRIVATE_SERVERS"
+ALLOWED_ORIGINS = "KRONMCP_ALLOWED_ORIGINS"
 CALLS_PER_MINUTE = "KRONMCP_CALLS_PER_MINUTE"
 CALLS_AT_ONCE = "KRONMCP_CALLS_AT_ONCE"
 METRICS = "KRONMCP_METRICS"
@@ -35,6 +36,7 @@ KNOWN = {
     LISTEN_HOST,
     LISTEN_PORT,
     PRIVATE_SERVERS,
+    ALLOWED_ORIGINS,
     CALLS_PER_MINUTE,
     CALLS_AT_ONCE,
     METRICS,
@@ -93,9 +95,10 @@ class Settings:
     # Lo que puede pedir cada clave. No se pueden quitar: MCP exige limitar las llamadas.
     calls_per_minute: int
     calls_at_once: int
-    # Lo opcional nace apagado: /metrics y exportación OTLP solo si se activan aquí.
+    # Lo opcional nace apagado: /metrics, OTLP y orígenes de navegador solo si se activan.
     metrics_enabled: bool = False
     otel_endpoint: str | None = None
+    allowed_origins: frozenset[str] = frozenset()
 
     @property
     def local_host(self) -> str:
@@ -126,6 +129,36 @@ def private_servers(value: str | None) -> frozenset[str]:
     except ValueError:
         raise ConfigurationError(
             f"{PRIVATE_SERVERS}: debe ser una lista como servidor:puerto,servidor:puerto"
+        ) from None
+
+
+def allowed_origin(value: str) -> str:
+    """Un solo origen HTTP (``https://app.example`` o ``http://localhost:3000``). Sin comodines."""
+    raw = value.strip()
+    if not raw or len(raw) > 500 or "*" in raw or "@" in raw or "?" in raw or "#" in raw:
+        raise ValueError("debe tener la forma https://servidor o https://servidor:puerto")
+    try:
+        parts = urlsplit(raw)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        raise ValueError("debe tener la forma https://servidor o https://servidor:puerto") from None
+    if parts.scheme not in {"http", "https"} or not host or not HOST.fullmatch(host.lower()):
+        raise ValueError("debe tener la forma https://servidor o https://servidor:puerto")
+    if parts.path not in {""} or (port is not None and not 0 < port < 65536):
+        raise ValueError("debe tener la forma https://servidor o https://servidor:puerto")
+    lowered = host.lower()
+    host_text = f"[{lowered}]" if ":" in lowered else lowered
+    return f"{parts.scheme.lower()}://{host_text}{f':{port}' if port else ''}"
+
+
+def allowed_origins(value: str | None) -> frozenset[str]:
+    if value is None:
+        return frozenset()
+    try:
+        return frozenset(map(allowed_origin, value.split(",")))
+    except ValueError:
+        raise ConfigurationError(
+            f"{ALLOWED_ORIGINS}: debe ser una lista de orígenes como https://app.example"
         ) from None
 
 
@@ -259,4 +292,5 @@ def load(environment: Mapping[str, str]) -> Settings:
         calls_at_once=_amount(CALLS_AT_ONCE, environment.get(CALLS_AT_ONCE, "20"), 1000),
         metrics_enabled=_flag(METRICS, environment.get(METRICS, "false")),
         otel_endpoint=_otel_endpoint(environment.get(OTEL_ENDPOINT)),
+        allowed_origins=allowed_origins(environment.get(ALLOWED_ORIGINS)),
     )

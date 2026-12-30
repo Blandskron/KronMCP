@@ -142,6 +142,36 @@ class _Observe:
                     )
 
 
+class _OriginGuard:
+    """Comprueba el ``Origin`` por organización cuando el acceso declara sus orígenes admitidos."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        user = scope.get("user")
+        if isinstance(user, AuthenticatedUser):
+            access = (user.access_token.claims or {}).get("access")
+            if isinstance(access, Access) and access.origins is not None:
+                origin = next(
+                    (
+                        v.decode("latin-1").strip().lower()
+                        for k, v in scope.get("headers", ())
+                        if k.lower() == b"origin"
+                    ),
+                    None,
+                )
+                if origin is not None and origin not in access.origins:
+                    await PlainTextResponse("Invalid Origin header", status_code=403)(
+                        scope, receive, send
+                    )
+                    return
+        await self._app(scope, receive, send)
+
+
 class _AtOnce:
     """Un sitio por petición hasta que termina su respuesta, también si el cliente se va."""
 
@@ -168,6 +198,8 @@ class Access:
 
     identity: Identity
     engine: Engine
+    # ``None`` delega en ``TransportSecuritySettings``; un conjunto aplica los orígenes de esa org.
+    origins: frozenset[str] | None = None
 
 
 class Authenticate(Protocol):
@@ -368,6 +400,7 @@ def build(
                 ),
                 on_error=_refuse,
             ),
+            Middleware(_OriginGuard),
             Middleware(_AtOnce, limits=limits),
             Middleware(AuthContextMiddleware),
         ],

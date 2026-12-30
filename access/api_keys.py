@@ -79,3 +79,13 @@ def identify(value: str) -> UUID | None:
         digest=_digest(value), revoked_at=None, expires_at__gt=timezone.now()
     )
     return keys.values_list("id", flat=True).first()
+
+
+def key_organization(key_id: UUID) -> UUID | None:
+    """Identificador de la organización dueña de una clave ya comprobada."""
+    return (
+        ApiKey.objects.across_organizations()
+        .filter(pk=key_id)
+        .values_list("organization_id", flat=True)
+        .first()
+    )

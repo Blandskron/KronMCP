@@ -9,7 +9,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
-| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 24 |
+| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 21 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
@@ -55,7 +55,6 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | T1-10 | Consola | P0 | — | Todo lo que hace el archivo, en pantalla: servidores, revisión con sus diferencias, permisos, claves, personas y auditoría. Con KronDesignSystem, claro y oscuro, teclado y móvil. Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404 | 13 |
 | T1-11 | Probar una herramienta | P0 | T1-10 | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
 | T2-08 | Playground | P1 | T1-11 | Formularios desde el esquema, simulación frente a ejecución real, tiempos e historial sin secretos | 5 |
-| T2-13 | Red por organización | P1 | — | Destinos y orígenes admitidos por organización, dentro de lo que permita la instalación | 3 |
 
 ## E3. Identidad y ecosistema
 

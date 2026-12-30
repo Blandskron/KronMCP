@@ -10,6 +10,7 @@ Reglas invariables:
 from typing import Any
 from uuid import UUID
 
+from django.conf import settings as django_settings
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -55,6 +56,7 @@ from registry.services import (
     replace_credential,
 )
 from tenancy.models import Organization, Project
+from tenancy.network import effective_network, get_network_policy, set_network_policy
 from tenancy.services import create_organization, create_project
 from tools.model import Effect
 from tools.server import Credential
@@ -1039,3 +1041,76 @@ class AuditEventListView(AdminView):
             for e in rows
         ]
         return Response(s.AuditEventSerializer(data, many=True).data)
+
+
+# --- Red por organización
+
+
+class NetworkPolicyView(AdminView):
+    @extend_schema(
+        operation_id="get_network_policy",
+        summary="Devuelve la política de red declarada y efectiva de la organización.",
+        responses={200: s.NetworkPolicySerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.ORG_VIEW, org)
+        stored = get_network_policy(org)
+        cfg = django_settings.KRONMCP
+        eff = effective_network(
+            org,
+            installation_private=cfg.private_servers,
+            installation_origins=cfg.allowed_origins,
+        )
+        return Response(
+            s.NetworkPolicySerializer(
+                {
+                    "private_servers": stored.private_servers if stored is not None else None,
+                    "allowed_origins": list(stored.allowed_origins) if stored is not None else [],
+                    "effective_private_servers": sorted(eff.private_servers),
+                    "effective_allowed_origins": sorted(eff.allowed_origins),
+                }
+            ).data
+        )
+
+    @extend_schema(
+        operation_id="update_network_policy",
+        summary="Actualiza destinos privados y orígenes admitidos dentro del techo de instalación.",
+        request=s.NetworkPolicyInputSerializer,
+        responses={
+            200: s.NetworkPolicySerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def put(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        actor = authorize(_user(request), Permission.PROJECT_MANAGE, org)
+        body = s.NetworkPolicyInputSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        cfg = django_settings.KRONMCP
+        stored = set_network_policy(
+            org,
+            actor,
+            private_servers=data["private_servers"],
+            allowed_origins=data["allowed_origins"],
+            installation_private=cfg.private_servers,
+            installation_origins=cfg.allowed_origins,
+        )
+        eff = effective_network(
+            org,
+            installation_private=cfg.private_servers,
+            installation_origins=cfg.allowed_origins,
+        )
+        return Response(
+            s.NetworkPolicySerializer(
+                {
+                    "private_servers": stored.private_servers,
+                    "allowed_origins": list(stored.allowed_origins),
+                    "effective_private_servers": sorted(eff.private_servers),
+                    "effective_allowed_origins": sorted(eff.allowed_origins),
+                }
+            ).data
+        )
