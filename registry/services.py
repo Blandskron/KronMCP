@@ -13,6 +13,7 @@ from access.permissions import authorize, clear_server_permissions
 from access.policy import Permission
 from access.services import Author
 from audit.services import record
+from core.changes import ChangeEvent, ChangeKind, emit_change
 from core.cipher import CannotOpen
 from core.errors import KronError
 from core.net import address
@@ -180,6 +181,17 @@ def remove_server(server: McpServer, by: Author) -> None:
     clear_server_permissions(server.organization, current.pk, actor)
     current.delete()
     record("server.removed", actor, target=str(server.pk), organization=server.organization_id)
+    org_id = str(server.organization_id)
+    transaction.on_commit(
+        lambda: [
+            emit_change(ChangeEvent(kind, org_id, gateway_id=None))
+            for kind in (
+                ChangeKind.TOOLS_LIST_CHANGED,
+                ChangeKind.RESOURCES_LIST_CHANGED,
+                ChangeKind.PROMPTS_LIST_CHANGED,
+            )
+        ]
+    )
 
 
 def check_server(server: McpServer, by: Author, discover: Discover) -> Discovery:
@@ -258,6 +270,30 @@ def check_server(server: McpServer, by: Author, discover: Discover) -> Discovery
             removed=len(gone),
             rejected=len(found.rejected),
         )
+        org_id = str(server.organization_id)
+        events: list[ChangeEvent] = []
+        if any(tool.public_name for tool in gone):
+            events.append(ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id, gateway_id=None))
+        for cap in changed_caps:
+            if not cap.public_id:
+                continue
+            if not cap.offered:
+                kind = (
+                    ChangeKind.PROMPTS_LIST_CHANGED
+                    if cap.kind == CapabilityKind.PROMPT.value
+                    else ChangeKind.RESOURCES_LIST_CHANGED
+                )
+                events.append(ChangeEvent(kind, org_id))
+            elif cap.kind == CapabilityKind.RESOURCE.value:
+                events.append(ChangeEvent(ChangeKind.RESOURCE_UPDATED, org_id, uri=cap.public_id))
+        if events:
+            batch = tuple(events)
+
+            def _notify_checked() -> None:
+                for ev in batch:
+                    emit_change(ev)
+
+            transaction.on_commit(_notify_checked)
     return found
 
 

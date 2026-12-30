@@ -5,13 +5,14 @@ servidor; la de quien llama a KronMCP **nunca** se reenvía, como exige la espec
 """
 
 import logging
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx2
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
+from mcp.shared.subscriptions import ResourceUpdated
 from mcp_types import (
     INVALID_PARAMS,
     INVALID_REQUEST,
@@ -38,6 +39,7 @@ from core.errors import (
     UpstreamUnavailable,
     UpstreamUncertain,
 )
+from core.progress import current_reporter
 from tools.capabilities import (
     PromptArg,
     PromptDefinition,
@@ -333,10 +335,14 @@ class Upstream:
             },
         ) as current_span:
             try:
+                reporter = current_reporter()
                 async with self._connect(server) as client:
                     sent = True
                     answer = await client.session.call_tool(
-                        tool, arguments, allow_input_required=True
+                        tool,
+                        arguments,
+                        progress_callback=reporter,
+                        allow_input_required=True,
                     )
             except Exception as error:
                 translated = _translate(error, sent=sent)
@@ -424,3 +430,26 @@ class Upstream:
                 dumped.pop("_meta", None)
                 messages.append(PromptMessageData(role=msg.role, content=dumped))
             return PromptGetResult(description=answer.description, messages=tuple(messages))
+
+    async def listen_resources(
+        self,
+        server: Server,
+        uris: Sequence[str],
+        on_update: Callable[[str], Awaitable[None]],
+    ) -> None:
+        """Escucha avisos de recursos actualizados en servidores MCP 2026-07-28."""
+        allowed = frozenset(uris)
+        if not allowed:
+            return
+        try:
+            async with (
+                self._connect(server) as client,
+                client.listen(resource_subscriptions=list(allowed)) as sub,
+            ):
+                async for event in sub:
+                    if isinstance(event, ResourceUpdated) and event.uri in allowed:
+                        await on_update(event.uri)
+        except Exception:
+            # Si el servidor remoto no soporta subscriptions/listen o corta el flujo,
+            # la suscripción local de cambios en KronMCP continúa sin romperse.
+            return

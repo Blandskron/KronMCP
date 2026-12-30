@@ -129,8 +129,8 @@ Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el 
 | Cancelación | Probado por HTTP (ambas eras) | Probado por HTTP |
 | Autorización | Clave de API o OAuth 2.1 / OIDC / KronIAM opcional con RFC 9728 (emisor y audiencia obligatorios) | Cabecera fija u OAuth cifrado por servidor, proyecto o persona (renovación y revocación por `core.net`) |
 | Recursos, plantillas y prompts | Probado por HTTP (`resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get`) | Probado por HTTP (misma revisión, permiso, límite y registro) |
-| Avisos de cambios (`subscriptions/listen`) | T2-04 | T2-04 |
-| Progreso | T2-04 | T2-04 |
+| Avisos de cambios (`subscriptions/listen`) | Probado por HTTP (`2026-07-28`, por identidad/organización/gateway y con memoria acotada) | Probado por HTTP (recursos actualizados traducidos a URI pública) |
+| Progreso | Probado por HTTP (solo al cliente solicitante, saneado y acotado) | Probado por HTTP |
 | Pedir datos a la persona (elicitation) | T2-05 | Se rechaza; T2-05 |
 | Sampling, roots y logging | No: obsoletos en MCP | No se anuncian |
 | Tareas (extensión) | T4-03 | T4-03 |

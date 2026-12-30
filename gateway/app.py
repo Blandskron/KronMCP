@@ -4,8 +4,11 @@ Lo lista y lo ejecuta el motor; aquí solo se habla el protocolo. Atiende la ver
 por el SDK oficial, a los clientes anteriores que abren con ``initialize``.
 """
 
+import asyncio
+import contextlib
 import re
 import time
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
@@ -20,6 +23,7 @@ from mcp.server.auth.middleware.bearer_auth import (
 from mcp.server.auth.provider import AccessToken
 from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.subscriptions import SUBSCRIPTION_ID_META_KEY
 from mcp_types import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -32,18 +36,29 @@ from mcp_types import (
     ListResourcesResult,
     ListResourceTemplatesResult,
     ListToolsResult,
+    NotificationParams,
     PaginatedRequestParams,
     Prompt,
     PromptArgument,
+    PromptListChangedNotification,
     PromptMessage,
     ReadResourceRequestParams,
     ReadResourceResult,
     Resource,
+    ResourceListChangedNotification,
     ResourceTemplate,
+    ResourceUpdatedNotification,
+    ResourceUpdatedNotificationParams,
+    SubscriptionFilter,
+    SubscriptionsAcknowledgedNotification,
+    SubscriptionsAcknowledgedNotificationParams,
+    SubscriptionsListenRequestParams,
+    SubscriptionsListenResult,
     TextContent,
     TextResourceContents,
     Tool,
     ToolAnnotations,
+    ToolListChangedNotification,
 )
 from starlette.applications import Starlette
 from starlette.authentication import AuthCredentials, AuthenticationBackend, AuthenticationError
@@ -55,7 +70,16 @@ from starlette.routing import Match, Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from core import telemetry
+from core.changes import (
+    ChangeEvent,
+    ChangeHub,
+    ChangeKind,
+    SubscriptionLimitExceeded,
+    SubscriptionSpec,
+    default_hub,
+)
 from core.errors import UnknownTool
+from core.progress import BoundedProgress, progress_scope
 from core.telemetry import Metrics
 from engine.engine import Engine, Identity, Outcome
 from gateway.limits import Limited, Limits
@@ -218,6 +242,16 @@ class _AtOnce:
             await _wait(limited)(scope, receive, send)
 
 
+class WatchResources(Protocol):
+    """Escucha avisos de recursos remotos agrupados por servidor y traduce a URI pública."""
+
+    async def __call__(
+        self,
+        targets: Mapping[str, Mapping[str, str]],
+        on_update: Callable[[str], Awaitable[None]],
+    ) -> None: ...
+
+
 @dataclass(frozen=True)
 class Access:
     """Quién llama y el motor con lo suyo. Se leen a la vez: no pueden contradecirse."""
@@ -226,6 +260,9 @@ class Access:
     engine: Engine
     # ``None`` delega en ``TransportSecuritySettings``; un conjunto aplica los orígenes de esa org.
     origins: frozenset[str] | None = None
+    organization_id: str | None = None
+    gateway_id: str = ""
+    watch_resources: WatchResources | None = None
 
 
 class Authenticate(Protocol):
@@ -387,10 +424,12 @@ def build(
     gateway_path: str = GATEWAY_PATH,
     metrics: Metrics | None = None,
     oauth: ProtectedResource | None = None,
+    changes: ChangeHub | None = None,
 ) -> Starlette:
     """``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
     navegador no puede usar el extremo desde otra página.
     """
+    hub = changes or default_hub()
 
     async def list_tools(
         ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
@@ -416,13 +455,16 @@ def build(
             raise MCPError(code=INVALID_PARAMS, message="Ni tareas ni reanudaciones se admiten")
         access = _access()
         request = str(ctx.request_id)
+        wants_progress = ctx.meta is not None and ctx.meta.get("progress_token") is not None
+        reporter = BoundedProgress(ctx.session.report_progress) if wants_progress else None
         try:
-            outcome = await access.engine.call(
-                access.identity,
-                params.name,
-                params.arguments or {},
-                request=request if _REQUEST.fullmatch(request) else None,
-            )
+            with progress_scope(reporter):
+                outcome = await access.engine.call(
+                    access.identity,
+                    params.name,
+                    params.arguments or {},
+                    request=request if _REQUEST.fullmatch(request) else None,
+                )
         except UnknownTool:
             raise MCPError(code=INVALID_PARAMS, message="Unknown tool") from None
         return _answer(outcome)
@@ -527,6 +569,132 @@ def build(
         ]
         return GetPromptResult(description=outcome.result.description, messages=messages)
 
+    async def subscriptions_listen(
+        ctx: ServerRequestContext[Any], params: SubscriptionsListenRequestParams
+    ) -> SubscriptionsListenResult:
+        access = _access()
+        req = params.notifications
+        raw_uris = list(req.resource_subscriptions or ())
+        if len(raw_uris) > hub.max_uris:
+            raise MCPError(
+                code=INVALID_PARAMS,
+                message=f"Como mucho {hub.max_uris} recursos por suscripción.",
+            )
+        visible_resources = {
+            item.uri: item for item in access.engine.visible_resources(access.identity)
+        }
+        # Solo se confirman y vigilan URIs concedidas a esta identidad (A-01).
+        honored_uris = tuple(dict.fromkeys(uri for uri in raw_uris if uri in visible_resources))
+        wants_tools = bool(req.tools_list_changed)
+        wants_resources = bool(req.resources_list_changed)
+        wants_prompts = bool(req.prompts_list_changed)
+        honored = SubscriptionFilter(
+            tools_list_changed=True if wants_tools else None,
+            resources_list_changed=True if wants_resources else None,
+            prompts_list_changed=True if wants_prompts else None,
+            resource_subscriptions=list(honored_uris) or None,
+        )
+        org_id = access.organization_id or ""
+        spec = SubscriptionSpec(
+            organization_id=org_id,
+            identity_id=access.identity.id,
+            gateway_id=access.gateway_id,
+            tools_list_changed=wants_tools,
+            resources_list_changed=wants_resources,
+            prompts_list_changed=wants_prompts,
+            resource_subscriptions=frozenset(honored_uris),
+        )
+        meta: dict[str, Any] = (
+            {SUBSCRIPTION_ID_META_KEY: ctx.request_id} if ctx.request_id is not None else {}
+        )
+        try:
+            with hub.subscribe(spec) as handle:
+                await ctx.session.send_notification(
+                    SubscriptionsAcknowledgedNotification(
+                        params=SubscriptionsAcknowledgedNotificationParams.model_validate(
+                            {
+                                "notifications": honored.model_dump(
+                                    by_alias=True, exclude_none=True
+                                ),
+                                "_meta": meta,
+                            }
+                        )
+                    ),
+                    related_request_id=ctx.request_id,
+                )
+                watcher: asyncio.Task[None] | None = None
+                if honored_uris and access.watch_resources is not None:
+                    targets: dict[str, dict[str, str]] = {}
+                    for pub_uri in honored_uris:
+                        pub = visible_resources[pub_uri]
+                        targets.setdefault(pub.server, {})[pub.definition.uri] = pub_uri
+
+                    async def _on_remote_update(public_uri: str) -> None:
+                        handle.enqueue(
+                            ChangeEvent(
+                                kind=ChangeKind.RESOURCE_UPDATED,
+                                organization_id=org_id,
+                                gateway_id=access.gateway_id,
+                                identity_id=access.identity.id,
+                                uri=public_uri,
+                            )
+                        )
+
+                    watcher = asyncio.create_task(
+                        access.watch_resources(targets, _on_remote_update)
+                    )
+                deadline = time.monotonic() + hub.max_seconds
+                try:
+                    while True:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        try:
+                            async with asyncio.timeout(remaining):
+                                event = await handle.next_event()
+                        except TimeoutError:
+                            break
+                        if event is None:
+                            break
+                        if event.kind is ChangeKind.TOOLS_LIST_CHANGED:
+                            await ctx.session.send_notification(
+                                ToolListChangedNotification(
+                                    params=NotificationParams.model_validate({"_meta": meta})
+                                ),
+                                related_request_id=ctx.request_id,
+                            )
+                        elif event.kind is ChangeKind.RESOURCES_LIST_CHANGED:
+                            await ctx.session.send_notification(
+                                ResourceListChangedNotification(
+                                    params=NotificationParams.model_validate({"_meta": meta})
+                                ),
+                                related_request_id=ctx.request_id,
+                            )
+                        elif event.kind is ChangeKind.PROMPTS_LIST_CHANGED:
+                            await ctx.session.send_notification(
+                                PromptListChangedNotification(
+                                    params=NotificationParams.model_validate({"_meta": meta})
+                                ),
+                                related_request_id=ctx.request_id,
+                            )
+                        elif event.kind is ChangeKind.RESOURCE_UPDATED and event.uri is not None:
+                            await ctx.session.send_notification(
+                                ResourceUpdatedNotification(
+                                    params=ResourceUpdatedNotificationParams.model_validate(
+                                        {"uri": event.uri, "_meta": meta}
+                                    )
+                                ),
+                                related_request_id=ctx.request_id,
+                            )
+                finally:
+                    if watcher is not None:
+                        watcher.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await watcher
+        except SubscriptionLimitExceeded as limited:
+            raise MCPError(code=_LIMITED, message=str(limited)) from None
+        return SubscriptionsListenResult.model_validate({"_meta": meta})
+
     server: Server[Any] = Server(
         "kronmcp",
         on_list_tools=list_tools,
@@ -536,6 +704,7 @@ def build(
         on_read_resource=read_resource,
         on_list_prompts=list_prompts,
         on_get_prompt=get_prompt,
+        on_subscriptions_listen=subscriptions_listen,
     )
     manager = StreamableHTTPSessionManager(
         server,

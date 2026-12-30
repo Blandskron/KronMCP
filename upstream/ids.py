@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from mcp.client import Transport
 from mcp.shared.message import SessionMessage
+from mcp.shared.subscriptions import SUBSCRIPTION_ID_META_KEY
 from mcp_types import JSONRPCError, JSONRPCNotification, JSONRPCRequest, JSONRPCResponse
 
 
@@ -67,7 +68,28 @@ class _Incoming(_Stream):
             return item
         message = item.message
         if isinstance(message, JSONRPCResponse | JSONRPCError) and isinstance(message.id, str):
-            message = message.model_copy(update={"id": message.id.removeprefix(self.prefix)})
+            updates: dict[str, Any] = {"id": message.id.removeprefix(self.prefix)}
+            if isinstance(message, JSONRPCResponse) and isinstance(message.result, dict):
+                meta = message.result.get("_meta")
+                if isinstance(meta, dict) and isinstance(meta.get(SUBSCRIPTION_ID_META_KEY), str):
+                    new_meta = dict(meta)
+                    new_meta[SUBSCRIPTION_ID_META_KEY] = new_meta[
+                        SUBSCRIPTION_ID_META_KEY
+                    ].removeprefix(self.prefix)
+                    new_result = dict(message.result)
+                    new_result["_meta"] = new_meta
+                    updates["result"] = new_result
+            message = message.model_copy(update=updates)
+        elif isinstance(message, JSONRPCNotification) and isinstance(message.params, dict):
+            meta = message.params.get("_meta")
+            if isinstance(meta, dict) and isinstance(meta.get(SUBSCRIPTION_ID_META_KEY), str):
+                new_meta = dict(meta)
+                new_meta[SUBSCRIPTION_ID_META_KEY] = new_meta[
+                    SUBSCRIPTION_ID_META_KEY
+                ].removeprefix(self.prefix)
+                new_params = dict(message.params)
+                new_params["_meta"] = new_meta
+                message = message.model_copy(update={"params": new_params})
         return replace(item, message=message)
 
 

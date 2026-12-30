@@ -19,6 +19,7 @@ from access.permissions import authorize
 from access.policy import Permission
 from access.services import Author
 from audit.services import record
+from core.changes import ChangeEvent, ChangeKind, emit_change
 from core.errors import KronError
 from registry.models import (
     CapabilityGrant,
@@ -54,6 +55,12 @@ class GrantedCapabilities:
     templates: tuple[TemplatePublication, ...] = ()
     prompts: tuple[PromptPublication, ...] = ()
     servers: tuple[McpServer, ...] = ()
+
+
+def _list_change_kind(cap_kind: str) -> ChangeKind:
+    if cap_kind == CapabilityKind.PROMPT.value:
+        return ChangeKind.PROMPTS_LIST_CHANGED
+    return ChangeKind.RESOURCES_LIST_CHANGED
 
 
 def pending_capability_differences(cap: ServerCapability) -> tuple[Difference, ...]:
@@ -148,6 +155,8 @@ def publish_capability(cap: ServerCapability, by: Author, alias: str = "") -> st
                     organization=current.organization_id,
                     kind=current.kind,
                 )
+                org_id, change_kind = str(current.organization_id), _list_change_kind(current.kind)
+                transaction.on_commit(lambda: emit_change(ChangeEvent(change_kind, org_id)))
     except IntegrityError:
         raise NameInUse("Ya hay otro elemento publicado con ese identificador.") from None
     return public_id
@@ -180,6 +189,8 @@ def unpublish_capability(cap: ServerCapability, by: Author) -> None:
         kind=current.kind,
         grants=grants,
     )
+    org_id, change_kind = str(current.organization_id), _list_change_kind(current.kind)
+    transaction.on_commit(lambda: emit_change(ChangeEvent(change_kind, org_id)))
 
 
 @transaction.atomic
@@ -211,6 +222,9 @@ def grant_capability(cap: ServerCapability, key: ApiKey, by: Author) -> None:
         kind=current.kind,
         key=str(key.pk),
     )
+    org_id, key_id = str(cap.organization_id), str(key.pk)
+    change_kind = _list_change_kind(current.kind)
+    transaction.on_commit(lambda: emit_change(ChangeEvent(change_kind, org_id, identity_id=key_id)))
 
 
 @transaction.atomic
@@ -226,6 +240,11 @@ def withdraw_capability(cap: ServerCapability, key: ApiKey, by: Author) -> None:
             organization=cap.organization_id,
             kind=cap.kind,
             key=str(key.pk),
+        )
+        org_id, key_id = str(cap.organization_id), str(key.pk)
+        change_kind = _list_change_kind(cap.kind)
+        transaction.on_commit(
+            lambda: emit_change(ChangeEvent(change_kind, org_id, identity_id=key_id))
         )
 
 

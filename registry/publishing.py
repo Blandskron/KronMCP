@@ -17,6 +17,7 @@ from access.permissions import authorize
 from access.policy import Permission
 from access.services import Author
 from audit.services import record
+from core.changes import ChangeEvent, ChangeKind, emit_change
 from core.errors import KronError
 from registry.definitions import Definitions
 from registry.models import Grant, McpServer, OAuthGrant, ServerTool, State
@@ -79,6 +80,10 @@ def publish_tool(tool: ServerTool, by: Author, alias: str = "") -> str:
                     target=str(tool.pk),
                     organization=tool.organization_id,
                 )
+                org_id = str(tool.organization_id)
+                transaction.on_commit(
+                    lambda: emit_change(ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id))
+                )
     except IntegrityError:
         raise NameInUse("Ya hay otra herramienta publicada con ese nombre.") from None
     return name
@@ -106,6 +111,8 @@ def unpublish_tool(tool: ServerTool, by: Author) -> None:
         organization=tool.organization_id,
         grants=grants,
     )
+    org_id = str(tool.organization_id)
+    transaction.on_commit(lambda: emit_change(ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id)))
 
 
 @transaction.atomic
@@ -133,6 +140,10 @@ def grant_tool(tool: ServerTool, key: ApiKey, by: Author) -> None:
         organization=tool.organization_id,
         key=str(key.pk),
     )
+    org_id, key_id = str(tool.organization_id), str(key.pk)
+    transaction.on_commit(
+        lambda: emit_change(ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id, identity_id=key_id))
+    )
 
 
 @transaction.atomic
@@ -148,6 +159,12 @@ def withdraw_tool(tool: ServerTool, key: ApiKey, by: Author) -> None:
             target=str(tool.pk),
             organization=tool.organization_id,
             key=str(key.pk),
+        )
+        org_id, key_id = str(tool.organization_id), str(key.pk)
+        transaction.on_commit(
+            lambda: emit_change(
+                ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id, identity_id=key_id)
+            )
         )
 
 
