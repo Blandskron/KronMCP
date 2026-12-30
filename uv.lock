@@ -493,6 +493,7 @@ dependencies = [
     { name = "prometheus-client" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyjwt" },
+    { name = "pymysql" },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
@@ -506,6 +507,7 @@ dev = [
     { name = "pytest-django" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "types-pymysql" },
 ]
 
 [package.metadata]
@@ -525,6 +527,7 @@ requires-dist = [
     { name = "prometheus-client", specifier = ">=0.27.0,<1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10,<3.4" },
     { name = "pyjwt", specifier = ">=2.15.1,<3" },
+    { name = "pymysql", specifier = ">=1.1.1,<2" },
     { name = "starlette", specifier = ">=1.11.2,<2" },
     { name = "uvicorn", specifier = ">=0.58,<0.59" },
 ]
@@ -538,6 +541,7 @@ dev = [
     { name = "pytest-django", specifier = ">=4.14,<5" },
     { name = "pytest-xdist", specifier = ">=3.8,<4" },
     { name = "ruff", specifier = ">=0.17.8,<0.18" },
+    { name = "types-pymysql", specifier = ">=1.1.0,<2" },
 ]
 
 [[package]]
@@ -863,6 +867,15 @@ crypto = [
 ]
 
 [[package]]
+name = "pymysql"
+version = "1.2.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c8/69/808dc3d9bcc7d2841cdc2909b978c64eb1c450b7cd7b42d5907f7de7567d/pymysql-1.2.4.tar.gz", hash = "sha256:491558165b8e11f3644c5f9cfb30cc9c9111ffd54e53d3aa91b9a0a20be2294f", size = 51598, upload-time = "2026-11-09T09:37:09.356Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a3/60/acffa1e7261fdc68fadf6f196b66058e03dcb3df239f2c0acbfd11165845/pymysql-1.2.4-py3-none-any.whl", hash = "sha256:e169bed906168fffd0088925f45b3df024c2775c6fd128da0df773d47c458840", size = 46892, upload-time = "2026-11-09T09:37:07.987Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1065,6 +1078,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/ee/9f/c5201d42a484c061e528825fc8e2d565f5abd50a4ced6fb7d29c4ec99b2b/truststore-0.10.5.tar.gz", hash = "sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd", size = 28091, upload-time = "2026-10-12T22:27:31.808Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl", hash = "sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c", size = 19017, upload-time = "2026-10-12T22:27:30.377Z" },
+]
+
+[[package]]
+name = "types-pymysql"
+version = "1.2.4.20261229"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/e3/659af06b83b2f9d2477b51056997f7baddc0d40e3ce33f44cc85b8166191/types_pymysql-1.2.4.20261229.tar.gz", hash = "sha256:152c75d9ea5a38d6d58e5a5d0e76818f91823f7e8b915e47bb746576961c3832", size = 23460, upload-time = "2026-12-29T08:54:45.598Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/14/bb/db60267fe55cf4dac11e50b0ea67f84b2a196bc4ef92fcb8961a78f041e8/types_pymysql-1.2.4.20261229-py3-none-any.whl", hash = "sha256:096866799ff0a77d640a7db781de559fae9d19dab25a17747ccf485551cc7298", size = 23590, upload-time = "2026-12-29T08:54:44.851Z" },
 ]
 
 [[package]]
