@@ -19,6 +19,7 @@ from starlette.routing import Route
 from test_end_to_end import Fake
 
 from access.models import User
+from access.policy import Role
 from access.services import NewUser, NotAllowed, create_account, create_admin
 from audit.models import Event
 from audit.services import SERVER
@@ -338,8 +339,10 @@ def test_a_server_is_removed_with_everything_it_had(server: McpServer, admin: Us
 
 def test_nobody_touches_the_servers_of_another_organization(server: McpServer, admin: User) -> None:
     other = create_organization("Otra", SERVER)
-    mine = create_account(NewUser("eva@example.com", PASSWORD), server.organization, admin)
-    stranger = create_account(NewUser("leo@example.com", PASSWORD), other, admin)
+    mine = create_account(
+        NewUser("eva@example.com", PASSWORD), server.organization, admin, role=Role.OPERATOR
+    )
+    stranger = create_account(NewUser("leo@example.com", PASSWORD), other, admin, role=Role.OWNER)
     remote = Remote(definition("echo"))
     check_server(server, mine, remote)
     echo = tools(server)["echo"]

@@ -9,7 +9,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from access.models import ApiKey
-from access.services import Author, manager_of
+from access.permissions import authorize
+from access.policy import Permission
+from access.services import Author
 from audit.services import record
 from core.errors import KronError
 from core.secret import Secret
@@ -36,7 +38,7 @@ def _digest(key: str) -> str:
 
 def create_key(project: Project, name: str, days: int, by: Author) -> tuple[ApiKey, Secret[str]]:
     """La clave que devuelve no se puede volver a obtener."""
-    actor = manager_of(by, project.organization_id)
+    actor = authorize(by, Permission.API_KEY_MANAGE, project.organization)
     if not 1 <= days <= MAX_DAYS:
         raise InvalidDuration
     value = PREFIX + secrets.token_urlsafe(32)
@@ -62,7 +64,7 @@ def create_key(project: Project, name: str, days: int, by: Author) -> tuple[ApiK
 @transaction.atomic
 def revoke_key(key: ApiKey, by: Author) -> None:
     """Para siempre: la petición siguiente ya no entra. Lo que esté en marcha termina."""
-    actor = manager_of(by, key.organization_id)
+    actor = authorize(by, Permission.API_KEY_MANAGE, key.organization)
     valid = ApiKey.objects.in_organization(key.organization).filter(pk=key.pk, revoked_at=None)
     if valid.update(revoked_at=timezone.now()):
         record("api_key.revoked", actor, target=str(key.pk), organization=key.organization_id)

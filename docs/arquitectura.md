@@ -86,7 +86,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
 | `tenancy` | Organización y proyecto: de quién es cada dato | `core`, `audit` |
-| `access` | Cuentas, sesión, bloqueo de intentos y claves de API | `core`, `audit`, `tenancy` |
+| `access` | Cuentas, sesión, bloqueo de intentos, claves de API, roles y permisos finos | `core`, `audit`, `tenancy` |
 | `registry` | Servidores, credenciales, herramientas, revisiones, publicaciones y permisos | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
 | `manifest` | `kronmcp.toml`: leerlo, comprobarlo y llevar la instancia a lo que dice | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
 | `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar, crear el primer administrador, y copiar y restaurar la base | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
@@ -151,9 +151,17 @@ Con ellas entran los clientes MCP, en la cabecera `Authorization: Bearer kronmcp
 - **Se enseña una vez.** Se guardan su resumen y sus cuatro primeros caracteres aleatorios, para reconocerla.
 - **Caduca siempre**, entre 1 y 365 días después.
 - **Revocar es inmediato y definitivo.** Cada petición consulta la base, sin caché. Una llamada que ya estaba en marcha termina.
-- **Es de un proyecto**, no de quien la creó. La gestiona quien administra la instancia o, hasta que haya roles (T2-02), cualquier persona de su organización.
+- **Es de un proyecto**, no de quien la creó. La gestiona quien administra la instancia o quien tiene `api_key.manage` en su organización.
 - **Tiene un límite** de peticiones por minuto y a la vez ([ADR-24](#adr-24-el-uso-se-limita-por-clave-en-memoria)). Al pasarse, 429 y no se ejecuta nada.
 - **401 y 503 no son lo mismo.** Una clave desconocida, caducada o revocada recibe el mismo 401. Si la base no responde, nadie entra y se contesta 503: la clave puede ser buena.
+
+### Roles y permisos
+
+Toda acción administrativa pasa por una sola decisión ([permissions.py](../access/permissions.py)) que **deniega por defecto**. Una cuenta nueva nace sin permisos en ninguna organización hasta recibir un rol o una regla explícita.
+
+- **Roles por organización** (`Membership`, una persona puede tener roles distintos en organizaciones distintas): `owner` (todo dentro de su organización, nunca administra la instancia), `operator` (servidores, herramientas y claves), `reviewer` (comprobar servidores y aceptar definiciones) y `viewer` (solo lectura).
+- **Permisos finos** (`ScopedPermission`): reglas explícitas `allow` o `deny` por organización, por servidor (`server_id`) o por herramienta concreta (`server_id` + `tool_id`), validadas por alcance en código y en base de datos.
+- **Precedencia:** una denegación explícita (`deny`) en organización, servidor o herramienta prevalece siempre sobre cualquier concesión o rol; una cuenta desactivada se deniega siempre; los cambios se registran en auditoría y al borrar un servidor se retiran sus reglas finas.
 
 ### Servidores y herramientas
 

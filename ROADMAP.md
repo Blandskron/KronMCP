@@ -9,7 +9,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
-| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 61 |
+| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 53 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
@@ -55,24 +55,23 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | T1-10 | Consola | P0 | — | Todo lo que hace el archivo, en pantalla: servidores, revisión con sus diferencias, permisos, claves, personas y auditoría. Con KronDesignSystem, claro y oscuro, teclado y móvil. Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404 | 13 |
 | T1-11 | Probar una herramienta | P0 | T1-10 | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
 | T2-01 | Varios gateways por organización, proyecto o aplicación | P0 | — | Cada uno con su dirección, sus herramientas y sus alias; ninguno ve lo de otro | 8 |
-| T2-02 | Roles y permisos finos | P0 | — | Una sola decisión, por servidor y herramienta; deniega por defecto | 8 |
 | T2-08 | Playground | P1 | T1-11 | Formularios desde el esquema, simulación frente a ejecución real, tiempos e historial sin secretos | 5 |
 | T2-09 | Resiliencia | P0 | — | Salud, corte por servidor y reintento **solo** de lo declarado repetible. Un servidor lento no retrasa a los demás | 5 |
 | T2-10 | Observabilidad | P0 | — | Una llamada se sigue de punta a punta con OpenTelemetry; métricas de Prometheus; una prueba busca secretos en trazas y registros | 8 |
-| T2-11 | API de administración v1 | P0 | T2-02 | Mismos servicios que la consola y el archivo; OpenAPI; un cambio incompatible hace fallar la CI | 8 |
-| T2-13 | Red por organización | P1 | T2-02 | Destinos y orígenes admitidos por organización, dentro de lo que permita la instalación | 3 |
+| T2-11 | API de administración v1 | P0 | — | Mismos servicios que la consola y el archivo; OpenAPI; un cambio incompatible hace fallar la CI | 8 |
+| T2-13 | Red por organización | P1 | — | Destinos y orígenes admitidos por organización, dentro de lo que permita la instalación | 3 |
 
 ## E3. Identidad y ecosistema
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T2-06 | OAuth para clientes y KronIAM opcional | P0 | T2-02 | Metadatos RFC 9728; emisor y audiencia obligatorios; probado con un KronIAM real y con otro proveedor OIDC. Sin KronIAM todo sigue igual | 8 |
+| T2-06 | OAuth para clientes y KronIAM opcional | P0 | — | Metadatos RFC 9728; emisor y audiencia obligatorios; probado con un KronIAM real y con otro proveedor OIDC. Sin KronIAM todo sigue igual | 8 |
 | T2-07 | Credenciales por persona hacia los servidores | P0 | T2-06 | OAuth por servidor, proyecto o persona; se renuevan y se revocan; la dirección de tokens pasa por la salida protegida. La clave del cliente sigue sin reenviarse | 8 |
 | T2-16 | Piloto con KronLearn | P0 | T2-07 | Un estudiante consulta sus cursos y su progreso desde un cliente MCP, y no ve los de otro | 5 |
 | T2-17 | Piloto con KronDocs | P0 | T2-07 | Dos personas hacen la misma búsqueda y cada una recibe solo sus documentos | 5 |
 | T4-07 | KronRAG opcional | P1 | T2-07 | Sus búsquedas como herramientas, con los permisos de la persona | 5 |
 | T3-08 | Servicios con servidor MCP propio | P1 | T2-07 | Plantillas probadas para los que lo tengan (GitHub, GitLab, Slack, Notion, Atlassian…): dirección, permisos mínimos y clasificación sugerida | 5 |
-| T2-03 | Recursos, plantillas y prompts | P0 | T2-02 | Mismo camino que las herramientas: revisión, permiso, límite y registro | 8 |
+| T2-03 | Recursos, plantillas y prompts | P0 | — | Mismo camino que las herramientas: revisión, permiso, límite y registro | 8 |
 | T2-04 | Progreso y avisos de cambios | P1 | T2-03 | Llegan al cliente que los pidió y a ningún otro; nada se guarda en memoria sin tope | 5 |
 | T2-05 | Pedir datos a la persona | P1 | T2-03 | El cliente ve qué servidor pregunta; el estado viaja firmado y caduca | 5 |
 | T2-12 | Registro privado | P1 | — | Versiones, procedencia, historial y retirada con aviso; importa del registro oficial, siempre apagado | 5 |
@@ -96,7 +95,7 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T5-01 | Motor de políticas | P0 | T2-02 | Reglas por identidad, efecto, destino, horario y argumento; se prueban sin aplicarlas y explican su decisión | 8 |
+| T5-01 | Motor de políticas | P0 | — | Reglas por identidad, efecto, destino, horario y argumento; se prueban sin aplicarlas y explican su decisión | 8 |
 | T5-02 | Aprobación humana | P0 | T5-01, T4-01 | Quien pide no aprueba. La aprobación vale para esos argumentos, una vez y con caducidad, y sobrevive a un reinicio | 13 |
 | T5-03 | Presupuestos y cuotas | P1 | T2-10 | Por organización, clave y herramienta; se cortan antes de ejecutar | 5 |
 | T5-04 | Revocación inmediata | P0 | T5-01 | Un botón corta un servidor, una clave o una herramienta en todas las réplicas; mide cuánto tarda | 3 |
