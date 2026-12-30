@@ -5,6 +5,7 @@ por el SDK oficial, a los clientes anteriores que abren con ``initialize``.
 """
 
 import re
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -37,9 +38,11 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Match, Route
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from core import telemetry
 from core.errors import UnknownTool
+from core.telemetry import Metrics
 from engine.engine import Engine, Identity, Outcome
 from gateway.limits import Limited, Limits
 from tools.model import Effect, Publication
@@ -78,6 +81,65 @@ def _wait(limited: Limited) -> Response:
         status_code=429,
         headers={"Retry-After": str(limited.wait)},
     )
+
+
+class _Observe:
+    """Abre el span HTTP raíz con el contexto W3C entrante y registra métricas por ruta."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        default_route: Route,
+        gateway_route: Route | None,
+        metrics: Metrics | None,
+    ) -> None:
+        self._app = app
+        self._default_route = default_route
+        self._gateway_route = gateway_route
+        self._metrics = metrics
+
+    def _route_label(self, scope: Scope) -> str:
+        if self._gateway_route is not None and self._gateway_route.matches(scope)[0] is Match.FULL:
+            return self._gateway_route.path
+        if self._default_route.matches(scope)[0] is Match.FULL:
+            return self._default_route.path
+        return "other"
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        headers = {
+            k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", ())
+        }
+        parent = telemetry.extract_trace_headers(headers)
+        method = str(scope.get("method", "POST"))
+        route = self._route_label(scope)
+        status_code = 500
+        started = time.monotonic()
+
+        async def watch(message: Message) -> None:
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = int(message["status"])
+            await send(message)
+
+        with telemetry.span(
+            "kronmcp.gateway",
+            kind=telemetry.SpanKind.SERVER,
+            context=parent,
+            attributes={"http.request.method": method, "http.route": route},
+        ) as current_span:
+            try:
+                await self._app(scope, receive, watch)
+            finally:
+                current_span.set_attribute("http.response.status_code", status_code)
+                if status_code >= 500:
+                    telemetry.mark_error(current_span, f"http_{status_code}")
+                if self._metrics is not None:
+                    self._metrics.observe_http(
+                        route, method, status_code, time.monotonic() - started
+                    )
 
 
 class _AtOnce:
@@ -227,6 +289,7 @@ def build(
     path: str = "/mcp",
     gateway_authenticate: AuthenticateGateway | None = None,
     gateway_path: str = GATEWAY_PATH,
+    metrics: Metrics | None = None,
 ) -> Starlette:
     """``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
     navegador no puede usar el extremo desde otra página.
@@ -292,6 +355,12 @@ def build(
     return Starlette(
         routes=routes,
         middleware=[
+            Middleware(
+                _Observe,
+                default_route=default_route,
+                gateway_route=gateway_route,
+                metrics=metrics,
+            ),
             Middleware(
                 AuthenticationMiddleware,
                 backend=_BearerAuth(

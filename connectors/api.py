@@ -8,7 +8,7 @@ from typing import Any
 import httpx2
 
 from connectors.document import read
-from core import net
+from core import net, telemetry
 from core.errors import (
     BlockedAddress,
     KronError,
@@ -71,18 +71,42 @@ class Api:
         if operation.body and BODY in arguments:
             content = encodable(BODY, json.dumps(arguments[BODY], ensure_ascii=False)).encode()
             headers["Content-Type"] = "application/json"
-        try:
-            async with self._connect(server, url) as http:
-                response = await http.request(
-                    operation.method, url, content=content, headers=headers
-                )
-        except BlockedAddress:
-            raise
-        except _NOT_SENT:
-            raise UpstreamUnavailable("No se pudo conectar con la API.") from None
-        except httpx2.HTTPError, UnsafeResponse:
-            raise _uncertain("La API no dio una respuesta válida.") from None
-        return _result(response)
+        with telemetry.span(
+            "kronmcp.connector.call",
+            kind=telemetry.SpanKind.CLIENT,
+            attributes={
+                "http.request.method": operation.method,
+                # Plantilla de ruta de OpenAPI, nunca la URL con valores de argumentos.
+                "url.template": operation.path,
+                "kronmcp.server": server.slug,
+            },
+        ) as current_span:
+            telemetry.inject_trace_headers(headers)
+            try:
+                async with self._connect(server, url) as http:
+                    response = await http.request(
+                        operation.method, url, content=content, headers=headers
+                    )
+            except BlockedAddress as error:
+                telemetry.mark_error(current_span, error.code)
+                raise
+            except _NOT_SENT:
+                unavailable = UpstreamUnavailable("No se pudo conectar con la API.")
+                telemetry.mark_error(current_span, unavailable.code)
+                raise unavailable from None
+            except httpx2.HTTPError, UnsafeResponse:
+                uncertain = _uncertain("La API no dio una respuesta válida.")
+                telemetry.mark_error(current_span, uncertain.code)
+                raise uncertain from None
+            current_span.set_attribute("http.response.status_code", response.status_code)
+            try:
+                result = _result(response)
+            except KronError as error:
+                telemetry.mark_error(current_span, error.code)
+                raise
+            if result.is_error:
+                telemetry.mark_error(current_span, "tool_error")
+            return result
 
 
 def _uncertain(what: str) -> KronError:

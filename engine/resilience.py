@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from core import telemetry
 from core.errors import (
     CircuitOpen,
     KronError,
@@ -22,6 +23,7 @@ from core.errors import (
     UpstreamUnavailable,
     UpstreamUncertain,
 )
+from core.telemetry import Metrics
 from tools.model import Publication, Result
 
 type Caller = Callable[[Publication, dict[str, Any]], Awaitable[Result]]
@@ -121,10 +123,12 @@ class Resilience:
         *,
         clock: Clock = time.monotonic,
         sleep: Sleep = asyncio.sleep,
+        metrics: Metrics | None = None,
     ) -> None:
         self._policy = policy or Policy()
         self._clock = clock
         self._sleep = sleep
+        self._metrics = metrics
         self._lock = threading.Lock()
         self._slots: dict[str, _Slot] = {}
 
@@ -138,6 +142,12 @@ class Resilience:
             slot = self._slots[server] = _Slot()
         return slot
 
+    def _reject(self, slot: _Slot, reason: str, error: KronError) -> None:
+        slot.total_rejected += 1
+        if self._metrics is not None:
+            self._metrics.observe_rejection(reason)
+        raise error
+
     def _acquire(self, server: str) -> bool:
         """Reserva paso para una llamada. Devuelve ``True`` si actúa como prueba en HALF_OPEN."""
         now = self._clock()
@@ -145,32 +155,42 @@ class Resilience:
             slot = self._slot(server)
             if slot.circuit is CircuitState.OPEN:
                 if slot.open_until is not None and now < slot.open_until:
-                    slot.total_rejected += 1
-                    raise CircuitOpen(
-                        "El servidor está temporalmente cortado tras fallos repetidos. "
-                        "No se envió nada."
+                    self._reject(
+                        slot,
+                        "circuit_open",
+                        CircuitOpen(
+                            "El servidor está temporalmente cortado tras fallos repetidos. "
+                            "No se envió nada."
+                        ),
                     )
                 slot.circuit = CircuitState.HALF_OPEN
                 slot.open_until = None
             if slot.circuit is CircuitState.HALF_OPEN:
                 if slot.probe_in_flight:
-                    slot.total_rejected += 1
-                    raise CircuitOpen(
-                        "El servidor está comprobando su recuperación. No se envió nada."
+                    self._reject(
+                        slot,
+                        "circuit_open",
+                        CircuitOpen(
+                            "El servidor está comprobando su recuperación. No se envió nada."
+                        ),
                     )
                 if slot.in_flight >= self._policy.max_concurrent:
-                    slot.total_rejected += 1
-                    raise ServerBusy(
-                        "El servidor tiene demasiadas llamadas en curso. No se envió nada."
+                    self._reject(
+                        slot,
+                        "server_busy",
+                        ServerBusy(
+                            "El servidor tiene demasiadas llamadas en curso. No se envió nada."
+                        ),
                     )
                 slot.probe_in_flight = True
                 slot.in_flight += 1
                 slot.total_calls += 1
                 return True
             if slot.in_flight >= self._policy.max_concurrent:
-                slot.total_rejected += 1
-                raise ServerBusy(
-                    "El servidor tiene demasiadas llamadas en curso. No se envió nada."
+                self._reject(
+                    slot,
+                    "server_busy",
+                    ServerBusy("El servidor tiene demasiadas llamadas en curso. No se envió nada."),
                 )
             slot.in_flight += 1
             slot.total_calls += 1
@@ -199,6 +219,8 @@ class Resilience:
     def _record_retry(self, server: str) -> None:
         with self._lock:
             self._slot(server).total_retries += 1
+        if self._metrics is not None:
+            self._metrics.observe_retry()
 
     def _record_success(self, server: str) -> None:
         now = self._clock()
@@ -229,50 +251,78 @@ class Resilience:
         arguments: dict[str, Any],
     ) -> Result:
         """Ejecuta una llamada protegida por corte, aislamiento y reintento solo si es repetible."""
-        is_probe = self._acquire(server)
-        try:
-            # En prueba de recuperación (HALF_OPEN) se envía un único intento para decidir rápido.
-            attempts = (
-                (1 + self._policy.max_retries) if (publication.repeatable and not is_probe) else 1
-            )
-            last_error: KronError | None = None
-            for attempt in range(attempts):
-                if attempt > 0:
-                    if self._is_open(server):
-                        break
-                    delay = min(
-                        self._policy.backoff_seconds * (2 ** (attempt - 1)),
-                        self._policy.max_backoff_seconds,
-                    )
-                    if delay > 0:
-                        await self._sleep(delay)
-                    if self._is_open(server):
-                        break
-                    self._record_retry(server)
-                try:
-                    if self._policy.attempt_timeout is not None:
-                        async with asyncio.timeout(self._policy.attempt_timeout):
+        with telemetry.span(
+            "kronmcp.resilience.call",
+            attributes={"kronmcp.repeatable": publication.repeatable},
+        ) as current_span:
+            try:
+                is_probe = self._acquire(server)
+            except KronError as error:
+                current_span.set_attribute("kronmcp.outcome", error.code)
+                telemetry.mark_error(current_span, error.code)
+                raise
+            retries = 0
+            try:
+                # En recuperación (HALF_OPEN) se envía un único intento para decidir rápido.
+                attempts = (
+                    (1 + self._policy.max_retries)
+                    if (publication.repeatable and not is_probe)
+                    else 1
+                )
+                last_error: KronError | None = None
+                for attempt in range(attempts):
+                    if attempt > 0:
+                        if self._is_open(server):
+                            break
+                        delay = min(
+                            self._policy.backoff_seconds * (2 ** (attempt - 1)),
+                            self._policy.max_backoff_seconds,
+                        )
+                        if delay > 0:
+                            await self._sleep(delay)
+                        if self._is_open(server):
+                            break
+                        retries += 1
+                        self._record_retry(server)
+                    try:
+                        if self._policy.attempt_timeout is not None:
+                            async with asyncio.timeout(self._policy.attempt_timeout):
+                                result = await invoke(publication, arguments)
+                        else:
                             result = await invoke(publication, arguments)
+                    except TimeoutError:
+                        last_error = UpstreamTimeout(
+                            "Se agotó el tiempo. La operación pudo ejecutarse: "
+                            "compruébalo antes de repetirla."
+                        )
+                    except _TRANSIENT as error:
+                        last_error = error
+                    except KronError as error:
+                        current_span.set_attribute("kronmcp.retries", retries)
+                        current_span.set_attribute("kronmcp.outcome", error.code)
+                        telemetry.mark_error(current_span, error.code)
+                        raise
                     else:
-                        result = await invoke(publication, arguments)
-                except TimeoutError:
-                    last_error = UpstreamTimeout(
-                        "Se agotó el tiempo. La operación pudo ejecutarse: "
-                        "compruébalo antes de repetirla."
-                    )
-                except _TRANSIENT as error:
-                    last_error = error
-                else:
-                    self._record_success(server)
-                    return result
-            if last_error is not None:
-                self._record_failure(server, last_error.code, is_probe=is_probe)
-                raise last_error
-            raise CircuitOpen(
-                "El servidor está temporalmente cortado tras fallos repetidos. No se envió nada."
-            )
-        finally:
-            self._release(server, is_probe=is_probe)
+                        self._record_success(server)
+                        current_span.set_attribute("kronmcp.retries", retries)
+                        current_span.set_attribute("kronmcp.outcome", "ok")
+                        return result
+                if last_error is not None:
+                    self._record_failure(server, last_error.code, is_probe=is_probe)
+                    current_span.set_attribute("kronmcp.retries", retries)
+                    current_span.set_attribute("kronmcp.outcome", last_error.code)
+                    telemetry.mark_error(current_span, last_error.code)
+                    raise last_error
+                cut = CircuitOpen(
+                    "El servidor está temporalmente cortado tras fallos repetidos. "
+                    "No se envió nada."
+                )
+                current_span.set_attribute("kronmcp.retries", retries)
+                current_span.set_attribute("kronmcp.outcome", cut.code)
+                telemetry.mark_error(current_span, cut.code)
+                raise cut
+            finally:
+                self._release(server, is_probe=is_probe)
 
     def health(self, server: str) -> ServerHealth:
         """Estado actual de salud de un servidor."""
