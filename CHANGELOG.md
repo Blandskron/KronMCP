@@ -40,4 +40,4 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 - Organizaciones y proyectos con sus datos separados, y auditoría de administración. Aún no hay pantalla para leerla.
 - Secretos cifrados y rotación de la clave maestra sin parar: `kronmcp key`.
 - Copia y recuperación: `kronmcp backup save`, `restore` y `verify` (copia en línea de SQLite sin la clave maestra, restauración atómica con migración y comprobación de todos los secretos en SQLite y PostgreSQL), con procedimiento en el manual.
-- Salida de red protegida; `KRONMCP_PRIVATE_SERVERS` autoriza destinos de la red propia.
+- Salida de red protegida; `KRONMCP_PRIVATE_SERVERS` autoriza destinos de la red propia y `KRONMCP_ALLOWED_ORIGINS` fija el techo de orígenes de navegador, ambos acotables por organización ([network.py](tenancy/network.py), [test_network_policy.py](tests/test_network_policy.py)).

@@ -12,7 +12,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
-from access.api_keys import identify
+from access.api_keys import identify, key_organization
 from connectors.api import Api
 from core.net import Guard
 from core.settings import Settings
@@ -33,6 +33,8 @@ from registry.gateways import granted_in_gateway
 from registry.models import McpServer
 from registry.publishing import Granted, granted_to
 from registry.services import reach
+from tenancy.models import Organization
+from tenancy.network import EffectiveNetwork, effective_network
 from tools.model import Publication, Result
 from upstream.client import Upstream
 
@@ -88,17 +90,29 @@ def _metrics_endpoint(settings: Settings, metrics: Metrics, resilience: Resilien
     return endpoint
 
 
+def _org_network(organization_id: UUID, settings: Settings) -> EffectiveNetwork:
+    organization = Organization.objects.filter(pk=organization_id).first()
+    if organization is None:
+        return EffectiveNetwork(private_servers=frozenset(), allowed_origins=frozenset())
+    return effective_network(
+        organization,
+        installation_private=settings.private_servers,
+        installation_origins=settings.allowed_origins,
+    )
+
+
 def _access_for(
     key_id: UUID,
     granted: tuple[Granted, ...],
-    upstream: Upstream,
-    api: Api,
+    network: EffectiveNetwork,
     resilience: Resilience,
     metrics: Metrics,
 ) -> Access:
     publications = [item.publication for item in granted]
     servers = {item.server.slug: item.server for item in granted}
     identity = Identity(str(key_id), frozenset(item.name for item in publications))
+    guard = Guard(private=network.private_servers)
+    upstream, api = Upstream(guard), Api(guard)
 
     def observe(record: Record) -> None:
         log(record)
@@ -114,18 +128,26 @@ def _access_for(
             # Por identificador único: dos organizaciones con el mismo slug no se cortan entre sí.
             server_key=lambda publication: str(servers[publication.server].id),
         ),
+        origins=network.allowed_origins,
     )
 
 
 def _authenticate(
-    upstream: Upstream, api: Api, limits: Limits, resilience: Resilience, metrics: Metrics
+    settings: Settings, limits: Limits, resilience: Resilience, metrics: Metrics
 ) -> Authenticate:
     def read(key: str) -> Access | None:
         try:
             found = identify(key)
-            if found:
-                limits.spend(str(found))
-            granted = granted_to(found) if found else ()
+            if found is None:
+                return None
+            limits.spend(str(found))
+            granted = granted_to(found)
+            org_id = key_organization(found)
+            network = (
+                _org_network(org_id, settings)
+                if org_id is not None
+                else EffectiveNetwork(frozenset(), frozenset())
+            )
         except Error:
             # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
             raise Unavailable from None
@@ -133,9 +155,7 @@ def _authenticate(
             raise Exhausted(limited) from None
         finally:
             connection.close()
-        if found is None:
-            return None
-        return _access_for(found, granted, upstream, api, resilience, metrics)
+        return _access_for(found, granted, network, resilience, metrics)
 
     async def authenticate(key: str) -> Access | None:
         return await anyio.to_thread.run_sync(read, key)
@@ -144,7 +164,7 @@ def _authenticate(
 
 
 def _authenticate_gateway(
-    upstream: Upstream, api: Api, limits: Limits, resilience: Resilience, metrics: Metrics
+    settings: Settings, limits: Limits, resilience: Resilience, metrics: Metrics
 ) -> AuthenticateGateway:
     def read(key: str, gateway: str) -> Access | None:
         try:
@@ -155,9 +175,18 @@ def _authenticate_gateway(
             return None
         try:
             found = identify(key)
-            if found:
-                limits.spend(str(found))
-            granted = granted_in_gateway(found, gateway_id) if found else None
+            if found is None:
+                return None
+            limits.spend(str(found))
+            granted = granted_in_gateway(found, gateway_id)
+            if granted is None:
+                return None
+            org_id = key_organization(found)
+            network = (
+                _org_network(org_id, settings)
+                if org_id is not None
+                else EffectiveNetwork(frozenset(), frozenset())
+            )
         except Error:
             # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
             raise Unavailable from None
@@ -165,9 +194,7 @@ def _authenticate_gateway(
             raise Exhausted(limited) from None
         finally:
             connection.close()
-        if found is None or granted is None:
-            return None
-        return _access_for(found, granted, upstream, api, resilience, metrics)
+        return _access_for(found, granted, network, resilience, metrics)
 
     async def authenticate(key: str, gateway: str) -> Access | None:
         return await anyio.to_thread.run_sync(read, key, gateway)
@@ -178,14 +205,13 @@ def _authenticate_gateway(
 def _gateway(settings: Settings, resilience: Resilience, metrics: Metrics) -> Starlette:
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
-    guard = Guard(private=settings.private_servers)
     limits = Limits(settings.calls_per_minute, settings.calls_at_once)
-    upstream, api = Upstream(guard), Api(guard)
     return build(
-        _authenticate(upstream, api, limits, resilience, metrics),
+        _authenticate(settings, limits, resilience, metrics),
         hosts=hosts,
         limits=limits,
-        gateway_authenticate=_authenticate_gateway(upstream, api, limits, resilience, metrics),
+        origins=sorted(settings.allowed_origins),
+        gateway_authenticate=_authenticate_gateway(settings, limits, resilience, metrics),
         metrics=metrics,
     )
 

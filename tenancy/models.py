@@ -44,3 +44,23 @@ class Project(OrganizationOwned):
 
     def __str__(self) -> str:
         return self.name
+
+
+class NetworkPolicy(OrganizationOwned):
+    """Destinos privados y orígenes admitidos por organización, siempre bajo el techo global."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # ``None`` hereda sin acotar los destinos privados de la instalación; una lista (incluso vacía)
+    # los restringe a esa selección dentro de lo que permita la instalación.
+    private_servers = models.JSONField(null=True, default=None)
+    # Orígenes HTTP (``Origin``) admitidos para esta organización dentro del techo de instalación.
+    allowed_origins = models.JSONField(default=list)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("organization",), name="network_policy_unique_org"),
+        )
+
+    def __str__(self) -> str:
+        return str(self.organization_id)

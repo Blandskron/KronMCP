@@ -131,6 +131,9 @@ ROUTES = {
         "cruce con 404 probado en test_api.py"
     ),
     "/api/v1/organizations/<uuid:org_id>/audit/": "cruce con 404 probado en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/network/": (
+        "cruce con 404 probado en test_network_policy.py"
+    ),
 }
 
 

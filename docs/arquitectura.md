@@ -237,6 +237,7 @@ Una organización es un cliente y tiene proyectos. No hay ninguna por defecto: l
 - **Consultarla sin decir cuál es un error**, también en producción: `Project.objects.all()` falla y `in_organization(...)` no. Lo que se salta la regla está en una lista con su motivo.
 - **Lo de otra organización y lo que no existe dan la misma respuesta**, un 404.
 - **Ninguna ruta nueva pasa la CI** hasta que se declare si enseña datos de una organización. Si los enseña, entra con su prueba de cruce.
+- **Red acotada por organización** ([network.py](../tenancy/network.py)): cada organización puede restringir sus destinos privados y declarar qué orígenes HTTP (`Origin`) de navegador admite su gateway, siempre dentro de lo que permita la instalación (`KRONMCP_PRIVATE_SERVERS` y `KRONMCP_ALLOWED_ORIGINS`). La intersección se aplica al guardar y en cada petición.
 
 [Las pruebas](../tests/test_tenancy.py) lo comprueban en los dos motores.
 

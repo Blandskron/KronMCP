@@ -337,6 +337,7 @@ Todo por variables de entorno. Un valor inválido o un nombre desconocido impide
 | `KRONMCP_HOST` | IP en la que escucha | `127.0.0.1`. En la imagen, `0.0.0.0` |
 | `KRONMCP_PORT` | Puerto | `8090` |
 | `KRONMCP_PRIVATE_SERVERS` | Destinos de la red propia que se autorizan, como `mcp.lan:8000,10.0.0.5:80`. Sin comodines | Ninguno |
+| `KRONMCP_ALLOWED_ORIGINS` | Orígenes de navegador admitidos como techo de la instalación (p. ej. `https://app.example`). Sin comodines | Ninguno |
 | `KRONMCP_CALLS_PER_MINUTE` | Peticiones por minuto de cada clave, también las de listar. Hasta 100000 | `600` |
 | `KRONMCP_CALLS_AT_ONCE` | Peticiones a la vez de cada clave. Hasta 1000 | `20` |
 | `KRONMCP_METRICS` | Activa `/metrics` en formato Prometheus (`true` o `false`) | `false` |
