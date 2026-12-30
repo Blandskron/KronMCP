@@ -1,8 +1,46 @@
 {% extends "console/base.html" %}
 {% block content %}
-<p>Has entrado como {{ user.email }}. Las pantallas de administración aún no existen.</p>
-<form method="post" action="{% url "logout" %}">
-{% csrf_token %}
-<button>Salir</button>
-</form>
+<p class="k-muted">Sesión activa como <strong>{{ user.email }}</strong>.</p>
+
+<section class="k-card k-stack">
+  <h2>Organizaciones</h2>
+  {% if organizations %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Organizaciones disponibles">
+    <table class="k-table">
+      <caption>Organizaciones a las que tienes acceso</caption>
+      <thead>
+        <tr>
+          <th scope="col">Nombre</th>
+          <th scope="col">Identificador</th>
+          <th scope="col">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in organizations %}
+        <tr>
+          <td>{{ item.name }}</td>
+          <td><code>{{ item.id }}</code></td>
+          <td><a class="k-button" data-variant="secondary" href="{% url "console-org" org_id=item.id %}" aria-label="Abrir organización {{ item.name }}">Abrir</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">No hay organizaciones disponibles para esta cuenta.</p>
+  {% endif %}
+</section>
+
+{% if user.is_admin %}
+<section class="k-card k-stack">
+  <h2>Nueva organización</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    {{ org_form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Crear organización</button>
+    </div>
+  </form>
+</section>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,61 @@
+{% extends "console/base.html" %}
+{% block content %}
+<section class="k-card k-stack">
+  <h2>Servidores registrados</h2>
+  {% if servers %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Servidores de {{ org.name }}">
+    <table class="k-table">
+      <caption>Servidores MCP registrados en {{ org.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Identificador</th>
+          <th scope="col">Dirección</th>
+          <th scope="col">Protocolo</th>
+          <th scope="col">Credencial</th>
+          <th scope="col">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for server in servers %}
+        <tr>
+          <td><a href="{% url "console-server-detail" org_id=org.id server_id=server.id %}"><code>{{ server.slug }}</code></a></td>
+          <td><code>{{ server.url }}</code></td>
+          <td>{{ server.protocol|default:"—" }}</td>
+          <td>{% if server.credential %}<span class="k-badge" data-status="info">Configurada</span>{% else %}<span class="k-muted">Ninguna</span>{% endif %}</td>
+          <td>
+            <div class="k-row">
+              <a class="k-button" data-variant="secondary" href="{% url "console-server-detail" org_id=org.id server_id=server.id %}" aria-label="Ver servidor {{ server.slug }}">Ver</a>
+              {% if can_manage %}
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="server_id" value="{{ server.id }}">
+                <button type="submit" class="k-button" data-variant="danger" aria-label="Eliminar servidor {{ server.slug }}">Eliminar</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">Todavía no hay servidores registrados en esta organización.</p>
+  {% endif %}
+</section>
+
+{% if can_manage %}
+<section class="k-card k-stack">
+  <h2>Registrar servidor</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create">
+    {{ form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Registrar servidor</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

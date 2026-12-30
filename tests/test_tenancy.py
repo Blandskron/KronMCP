@@ -43,7 +43,7 @@ PLATFORM: dict[type[models.Model], str] = {
     User: "quien administra la instancia no es de ninguna; los demás, de la que dice su cuenta",
     AttemptCounter: "cuenta antes de saber quién es",
     **dict.fromkeys((Group, Permission, ContentType), "vienen con Django y no se usan"),
-    Event: "de la instancia o de una organización; quien la enseñe la acota (T1-10)",
+    Event: "de la instancia o de una organización; quien la enseñe la acota (api y consola)",
     Sample: "solo existe en las pruebas de vault",
 }
 # Código que se salta el gestor. Cada archivo, con su motivo.
@@ -59,10 +59,23 @@ ACROSS = {
 # Rutas que no enseñan datos de una organización, y por qué. Una con datos se pide desde otra
 # organización y debe dar 404: esa prueba entra en el mismo cambio que la ruta.
 ROUTES = {
-    "/": "solo el correo de quien ha entrado",
+    "/static/console/<str:asset>": (
+        "activos estáticos fijados de KronDesignSystem y la consola; sin datos de clientes"
+    ),
+    "/": "solo las organizaciones de quien ha entrado; probado en test_console.py",
     "/login/": "antes de saber quién es",
     "/logout/": "cierra la sesión propia",
     "/setup/": "antes de que haya organizaciones",
+    "/org/<uuid:org_id>/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/servers/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/servers/<uuid:server_id>/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/tools/<uuid:tool_id>/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/gateways/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/gateways/<uuid:gateway_id>/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/keys/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/members/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/network/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/audit/": "cruce con 404 probado en test_console.py",
     "/livez": "solo dice que el proceso responde",
     "/readyz": "solo dice si la base responde",
     "/metrics": (

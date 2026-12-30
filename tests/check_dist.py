@@ -25,7 +25,9 @@ SDIST_METADATA = {
 def _is_product(name: str) -> bool:
     if name == "config/manual.md":
         return True
-    return name.partition("/")[0] in packages(ROOT) and name.endswith((".py", ".html", ".json"))
+    return name.partition("/")[0] in packages(ROOT) and name.endswith(
+        (".py", ".html", ".json", ".css", ".js")
+    )
 
 
 def unexpected(archive: Path) -> list[str]:

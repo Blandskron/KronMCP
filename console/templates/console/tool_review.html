@@ -1,0 +1,201 @@
+{% extends "console/base.html" %}
+{% block content %}
+<p><a href="{% url "console-server-detail" org_id=org.id server_id=tool.server_id %}">← Volver al servidor {{ tool.server.slug }}</a></p>
+
+{% if accept_form %}
+<section class="k-card k-stack">
+  <h2>Estado actual</h2>
+  <dl class="k-form-grid">
+    <div>
+      <dt class="k-muted">Herramienta</dt>
+      <dd><code>{{ tool.name }}</code></dd>
+    </div>
+    <div>
+      <dt class="k-muted">Estado</dt>
+      <dd>
+        {% if tool.state.value == "accepted" %}
+        <span class="k-badge" data-status="success">aceptada</span>
+        {% elif tool.state.value == "changed" %}
+        <span class="k-badge" data-status="warning">cambiada</span>
+        {% elif tool.state.value == "new" %}
+        <span class="k-badge" data-status="info">nueva</span>
+        {% else %}
+        <span class="k-badge" data-status="error">retirada</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt class="k-muted">Publicada en /mcp</dt>
+      <dd>{% if tool.public_name %}<code>{{ tool.public_name }}</code>{% else %}<span class="k-muted">No publicada</span>{% endif %}</dd>
+    </div>
+    <div>
+      <dt class="k-muted">Efectos aceptados</dt>
+      <dd>{% if tool.accepted %}{{ tool.accepted.effects|join:", " }}{% if tool.accepted.repeatable %} · repetible{% endif %}{% else %}—{% endif %}</dd>
+    </div>
+  </dl>
+</section>
+
+{% if diffs %}
+<section class="k-card k-stack">
+  <h2>Cambios pendientes respecto a la revisión aceptada</h2>
+  <div class="k-alert" data-status="warning">
+    El servidor cambió lo que ofrece. Mientras no lo aceptes de nuevo, los clientes siguen viendo la definición anterior.
+  </div>
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Cambios pendientes de {{ tool.name }}">
+    <table class="k-table">
+      <caption>Diferencias entre la definición aceptada y la ofrecida por {{ tool.server.slug }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Ruta</th>
+          <th scope="col">Aceptado</th>
+          <th scope="col">Ofrecido ahora</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for diff in diffs %}
+        <tr>
+          <td><code>{{ diff.path }}</code></td>
+          <td class="k-diff-before">{{ diff.before|default:"—" }}</td>
+          <td class="k-diff-after">{{ diff.after|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="k-card k-stack">
+  <h2>Definición ofrecida por el servidor</h2>
+  <div class="k-alert" data-status="info">
+    Todo el texto de este bloque proviene de un servidor externo y se muestra literal y sin interpretar.
+  </div>
+  {% if offered_def %}
+  <dl class="k-stack">
+    <div>
+      <dt class="k-muted">Título ofrecido</dt>
+      <dd>{{ offered_def.title|default:"—" }}</dd>
+    </div>
+    <div>
+      <dt class="k-muted">Descripción ofrecida</dt>
+      <dd><pre class="k-code-block">{{ offered_def.description|default:"—" }}</pre></dd>
+    </div>
+    {% if offered_def.operation %}
+    <div>
+      <dt class="k-muted">Operación HTTP (OpenAPI)</dt>
+      <dd><code>{{ offered_def.operation.method }} {{ offered_def.operation.path }}</code></dd>
+    </div>
+    {% endif %}
+    <div>
+      <dt class="k-muted">Esquema de entrada</dt>
+      <dd><pre class="k-code-block">{{ input_json }}</pre></dd>
+    </div>
+    {% if output_json %}
+    <div>
+      <dt class="k-muted">Esquema de salida</dt>
+      <dd><pre class="k-code-block">{{ output_json }}</pre></dd>
+    </div>
+    {% endif %}
+    <div>
+      <dt class="k-muted">Huella SHA-256</dt>
+      <dd><code>{{ tool.fingerprint }}</code></dd>
+    </div>
+  </dl>
+  {% else %}
+  <p class="k-muted">El servidor ya no ofrece esta herramienta.</p>
+  {% endif %}
+</section>
+
+{% if can_accept and offered_def %}
+<section class="k-card k-stack">
+  <h2>Aceptar y clasificar</h2>
+  <p class="k-muted">Los efectos que piden aprobación por defecto son: <code>{{ approval_effects|join:", " }}</code>. Una herramienta <code>irreversible</code> no puede declararse repetible.</p>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="accept">
+    {{ accept_form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Aceptar definición</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if can_publish and tool.accepted %}
+<section class="k-card k-stack">
+  <h2>Publicación en /mcp</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="publish">
+    {{ publish_form.as_div }}
+    <div class="k-row">
+      <button type="submit" class="k-button">{% if tool.public_name %}Actualizar publicación{% else %}Publicar en /mcp{% endif %}</button>
+    </div>
+  </form>
+  {% if tool.public_name %}
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="unpublish">
+    <button type="submit" class="k-button" data-variant="danger">Retirar de /mcp</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="k-card k-stack">
+  <h2>Concesiones en /mcp</h2>
+  {% if grants %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Claves con permiso sobre {{ tool.name }}">
+    <table class="k-table">
+      <caption>Claves de API autorizadas para {{ tool.name }} en /mcp</caption>
+      <thead>
+        <tr>
+          <th scope="col">Clave</th>
+          <th scope="col">Proyecto</th>
+          <th scope="col">Prefijo</th>
+          <th scope="col">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for grant in grants %}
+        <tr>
+          <td>{{ grant.key.name }}</td>
+          <td>{{ grant.key.project.name }}</td>
+          <td><code>{{ grant.key.hint }}</code></td>
+          <td>
+            {% if can_grant %}
+            <form method="post" class="k-inline-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="withdraw">
+              <input type="hidden" name="key_id" value="{{ grant.key.id }}">
+              <button type="submit" class="k-button" data-variant="danger" aria-label="Retirar permiso de {{ grant.key.name }}">Retirar</button>
+            </form>
+            {% else %}
+            <span class="k-muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">Ninguna clave tiene permiso sobre esta herramienta en <code>/mcp</code>.</p>
+  {% endif %}
+
+  {% if can_grant and active_keys %}
+  <form method="post" class="k-inline-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="grant">
+    <label class="k-sr-only" for="tool-grant-key">Clave para conceder</label>
+    <select id="tool-grant-key" name="key_id" class="k-input">
+      {% for key in active_keys %}
+      <option value="{{ key.id }}">{{ key.name }} ({{ key.hint }} · {{ key.project.name }})</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="k-button" data-variant="secondary">Conceder permiso</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

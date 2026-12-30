@@ -1,0 +1,79 @@
+{% extends "console/base.html" %}
+{% block content %}
+{% if effective_private is not None %}
+<section class="k-card k-stack">
+  <h2>Política efectiva</h2>
+  <p class="k-muted">Una organización solo puede restringir lo que ya permite la instalación; nunca ampliarlo.</p>
+  <dl class="k-form-grid">
+    <div>
+      <dt class="k-muted">Destinos privados efectivos</dt>
+      <dd>
+        {% if effective_private %}
+        {% for item in effective_private %}<code>{{ item }}</code> {% endfor %}
+        {% else %}
+        <span class="k-muted">Ninguno</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt class="k-muted">Orígenes HTTP efectivos</dt>
+      <dd>
+        {% if effective_origins %}
+        {% for item in effective_origins %}<code>{{ item }}</code> {% endfor %}
+        {% else %}
+        <span class="k-muted">Ninguno</span>
+        {% endif %}
+      </dd>
+    </div>
+  </dl>
+</section>
+
+{% if can_manage %}
+<section class="k-card k-stack">
+  <h2>Acotar política de la organización</h2>
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <fieldset class="k-stack">
+      <legend>Destinos privados permitidos por la instalación</legend>
+      <label class="k-choice">
+        <input type="checkbox" name="inherit_private" class="k-check"{% if inherits_private %} checked{% endif %}>
+        Heredar todos los destinos privados de la instalación
+      </label>
+      {% if installation_private %}
+      <div class="k-choices">
+        {% for target in installation_private %}
+        <label class="k-choice">
+          <input type="checkbox" name="private_servers" value="{{ target }}" class="k-check"{% if target in effective_private and not inherits_private %} checked{% endif %}>
+          <code>{{ target }}</code>
+        </label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="k-muted">La instalación no admite destinos privados (<code>KRONMCP_PRIVATE_SERVERS</code> está vacío).</p>
+      {% endif %}
+    </fieldset>
+
+    <fieldset class="k-stack">
+      <legend>Orígenes HTTP permitidos por la instalación</legend>
+      {% if installation_origins %}
+      <div class="k-choices">
+        {% for origin in installation_origins %}
+        <label class="k-choice">
+          <input type="checkbox" name="allowed_origins" value="{{ origin }}" class="k-check"{% if origin in effective_origins %} checked{% endif %}>
+          <code>{{ origin }}</code>
+        </label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="k-muted">La instalación no admite orígenes de navegador (<code>KRONMCP_ALLOWED_ORIGINS</code> está vacío).</p>
+      {% endif %}
+    </fieldset>
+
+    <div>
+      <button type="submit" class="k-button">Guardar política de red</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

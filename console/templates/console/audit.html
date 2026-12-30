@@ -1,0 +1,51 @@
+{% extends "console/base.html" %}
+{% block content %}
+<section class="k-card k-stack">
+  <h2>Filtrar eventos</h2>
+  <form method="get" class="k-inline-form">
+    <label class="k-field">
+      Acción
+      <select name="action" class="k-input">
+        <option value="">Todas las acciones</option>
+        {% for name in known_actions %}
+        <option value="{{ name }}"{% if selected_action == name %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="k-button" data-variant="secondary">Filtrar</button>
+  </form>
+</section>
+
+<section class="k-card k-stack">
+  <h2>Registro de auditoría (últimos 100 eventos)</h2>
+  {% if events %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Eventos de auditoría de {{ org.name }}">
+    <table class="k-table">
+      <caption>Eventos registrados en {{ org.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Fecha</th>
+          <th scope="col">Acción</th>
+          <th scope="col">Actor</th>
+          <th scope="col">Objetivo</th>
+          <th scope="col">Detalles</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in events %}
+        <tr>
+          <td>{{ row.event.created_at|date:"Y-m-d H:i:s" }}</td>
+          <td><code>{{ row.event.action }}</code></td>
+          <td>{{ row.event.actor_type }}{% if row.event.actor_id %} · <code>{{ row.event.actor_id }}</code>{% endif %}</td>
+          <td>{% if row.event.target_id %}<code>{{ row.event.target_id }}</code>{% else %}—{% endif %}</td>
+          <td><code>{{ row.details_json }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">No hay eventos de auditoría que coincidan con el filtro.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -9,7 +9,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
-| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 21 |
+| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 8 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
@@ -35,7 +35,7 @@ Nadie más puede tomarlas.
 | # | Decisión | Propuesta | Bloquea |
 |---|---|---|---|
 | P-01 | Licencia | Apache-2.0 con la marca fuera, como KronLLM. Ya está en el repositorio; falta confirmarla | Publicar |
-| P-04 | Añadir la marca KronMCP a KronDesignSystem, que es otro repositorio | Un cambio allí. Mientras, el nombre en texto | Logotipo en T1-10 |
+| P-04 | Añadir la marca KronMCP a KronDesignSystem, que es otro repositorio | Un cambio allí. Mientras, el nombre en texto | Logotipo en la consola |
 | P-05 | Crear `blandskron/kronmcp` en Docker Hub y autorizar la primera publicación | Con la 0.1.0, firmada desde CI | T1-15 |
 | P-06 | Proponer a Agnara lo que [le falta](docs/arquitectura.md#lo-que-falta-en-agnara) | Abrir incidencias por los puntos 1, 3, 4 y 7 | Nada |
 | P-07 | Activar GitHub Pages | Con la 0.1.0, cuando haya algo que usar | Nada |
@@ -52,8 +52,7 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T1-10 | Consola | P0 | — | Todo lo que hace el archivo, en pantalla: servidores, revisión con sus diferencias, permisos, claves, personas y auditoría. Con KronDesignSystem, claro y oscuro, teclado y móvil. Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404 | 13 |
-| T1-11 | Probar una herramienta | P0 | T1-10 | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
+| T1-11 | Probar una herramienta | P0 | — | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
 | T2-08 | Playground | P1 | T1-11 | Formularios desde el esquema, simulación frente a ejecución real, tiempos e historial sin secretos | 5 |
 
 ## E3. Identidad y ecosistema
@@ -78,7 +77,7 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | T3-01 | Runner aislado y STDIO | P0 | — | Otro contenedor, sin red por defecto, sin root, con topes de CPU, memoria y tiempo. Pruebas de escape: ni archivos, ni secretos, ni red de KronMCP | 13 |
 | T3-05 | Funciones de Python | P1 | T3-01 | Solo en el runner, con dependencias fijadas y revisadas | 5 |
 | T3-03 | API sin OpenAPI y GraphQL | P1 | — | REST escrito a mano y consultas GraphQL fijadas al publicar, no por el cliente | 8 |
-| T3-04 | Constructor en la consola | P1 | T1-10 | Crear, versionar, clonar, exportar e importar; hacerlo público es un paso aparte | 8 |
+| T3-04 | Constructor en la consola | P1 | — | Crear, versionar, clonar, exportar e importar; hacerlo público es un paso aparte | 8 |
 | T3-06 | Contrato de conectores | P0 | — | Paquete aparte que declara destinos, permisos y secretos; suite de conformidad y ejemplo de un tercero | 8 |
 | T3-07 | Bases de datos con control | P1 | T3-06 | PostgreSQL y MySQL: consultas aprobadas con parámetros, usuario de solo lectura, tope de filas | 5 |
 | T3-10 | Webhooks | P1 | — | Salientes firmados y con reintento; entrantes con firma, fecha y sin repetición | 5 |
@@ -108,7 +107,7 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | T6-03 | Rendimiento y resiliencia | P0 | T6-01 | Límites publicados y repetibles; base caída, red lenta y servidores hostiles a la vez | 8 |
 | T6-04 | Recuperación ante desastre | P0 | T6-01 | Ensayo completo con tiempos medidos | 5 |
 | T6-05 | Actualizar sin sustos | P0 | T6-01 | Desde cada versión menor anterior, con datos reales de prueba y vuelta atrás escrita | 5 |
-| T6-08 | Accesibilidad e idiomas | P1 | T1-10 | WCAG 2.2 AA revisada con lector de pantalla; consola y manual en español e inglés | 5 |
+| T6-08 | Accesibilidad e idiomas | P1 | — | WCAG 2.2 AA revisada con lector de pantalla; consola y manual en español e inglés | 5 |
 | T6-09 | Contrato 1.0 | P0 | T6-03, T5-08 | Archivo, API y conectores congelados; política de soporte escrita | 3 |
 | T6-10 | Publicar la 1.0.0 | P0 | T6-09 | Dos versiones menores seguidas sin cambios incompatibles, y autorización | 3 |
 
@@ -137,11 +136,11 @@ Un fallo se arregla o se escribe como límite; no se omite.
 |---|---|---|
 | G1 Código | Formato, análisis estático y tipos sin errores; dependencias en un solo sentido | En CI |
 | G2 Pruebas | Unidad, integración y extremo a extremo, en SQLite y en PostgreSQL. Cada criterio, con su prueba | En CI |
-| G3 Seguridad | Amenaza nueva con prueba; cruce entre organizaciones; fuga de secretos | Parcial: el cruce se prueba en las consultas; aún no hay rutas con datos |
+| G3 Seguridad | Amenaza nueva con prueba; cruce entre organizaciones; fuga de secretos | En CI: cruce con 404 en consultas, gateway, API v1 y consola; pruebas de fuga en trazas, métricas, logs y errores |
 | G4 Compatibilidad MCP | Las dos eras con los SDK oficiales y dos clientes reales | En CI: SDK de Python (`mcp` 2.4) y TypeScript (`@modelcontextprotocol/client` 2.6) en ambas eras; Claude Code y Codex, a mano, con [su prueba](tests/test_connect.py) |
 | G5 Contrato | Ningún cambio incompatible sin declarar: el archivo, desde la 0.1; la API v1, en CI | Parcial: API v1 fijada en OpenAPI 3.1 ([openapi.json](api/openapi.json)) con detector de cambios incompatibles en CI ([test_api_contract.py](tests/test_api_contract.py)); el archivo, al publicar la 0.1 |
 | G6 Imagen | `amd64` y `arm64`, sin root, SBOM, ninguna vulnerabilidad crítica sin excepción fechada | En CI, sin publicar |
 | G7 Datos | Migra desde la versión anterior; copia y restauración probadas | Parcial: copia y restauración en CI (SQLite, contenedor y verificación en PostgreSQL); migración desde versión anterior, al existir la 0.1 |
-| G8 Interfaz | Teclado, contraste y axe, claro y oscuro, móvil y escritorio | Desde T1-10 |
+| G8 Interfaz | Teclado, contraste y axe, claro y oscuro, móvil y escritorio | Parcial: KronDesignSystem (claro, oscuro y sistema, teclado y móvil) y CSP estricta probados en [consola](tests/test_console.py); auditoría axe y lector de pantalla, en T6-08 |
 | G9 Rendimiento | No empeora lo publicado | Publicado en [arquitectura](docs/arquitectura.md#rendimiento-y-límites) (SQLite y PostgreSQL), repetible con [benchmark.py](tests/benchmark.py) |
 | G10 Documentación | Enlaces y tareas válidos; `CHANGELOG` al día. Un agente completa el manual sin ayuda | Hecho: enlaces y tareas en CI; `kronmcp guide` en la imagen y 6/6 ensayos reales logrados (Claude Code y Codex) en el [manual](docs/manual.md#ensayos-con-agentes) |

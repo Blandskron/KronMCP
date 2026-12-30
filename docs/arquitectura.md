@@ -4,7 +4,7 @@ Para quien cambia KronMCP: qué hay y cómo encaja. Lo que aún no existe lleva 
 
 ## Estado
 
-**Hoy se integra de principio a fin un proyecto con servidor MCP por HTTP, con API OpenAPI o partiendo de las plantillas en [Python](../templates/python) y [TypeScript](../templates/typescript).** Un `kronmcp.toml` dice qué servidores, herramientas aceptadas y clientes hay; `kronmcp apply` lo deja en SQLite o PostgreSQL, el gateway lo sirve, `kronmcp guide` entrega el manual desde la imagen y `kronmcp backup` copia y restaura los datos. No hay consola para verlo. Lo que falta está en el [roadmap](../ROADMAP.md).
+**Hoy se integra de principio a fin un proyecto con servidor MCP por HTTP, con API OpenAPI o partiendo de las plantillas en [Python](../templates/python) y [TypeScript](../templates/typescript).** Un `kronmcp.toml` dice qué servidores, herramientas aceptadas y clientes hay; `kronmcp apply` lo deja en SQLite o PostgreSQL, el gateway lo sirve, la consola web y la API v1 permiten administrarlo con roles, `kronmcp guide` entrega el manual desde la imagen y `kronmcp backup` copia y restaura los datos. Lo que falta está en el [roadmap](../ROADMAP.md).
 
 ## Vista general
 
@@ -90,7 +90,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `registry` | Servidores, credenciales, herramientas, revisiones, gateways, publicaciones y permisos | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
 | `manifest` | `kronmcp.toml`: leerlo, comprobarlo y llevar la instancia a lo que dice | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
 | `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar, crear el primer administrador, y copiar y restaurar la base | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
-| `console` | Páginas de alta y de entrada. Las demás pantallas (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
+| `console` | Consola web sobre KronDesignSystem con CSP estricta, usando los servicios de dominio | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 | `api` | API de administración v1 sobre DRF y OpenAPI 3.1 | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
 `config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `connectors`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `registry`, `manifest`, `installation`, `console`, `api` y `config`; `runner` tiene ya su regla, no su código.
@@ -146,7 +146,7 @@ Cómo se instala y se configura está en el [manual](manual.md#configuración).
 
 ### Claves de API
 
-Con ellas entran los clientes MCP, en la cabecera `Authorization: Bearer kronmcp_…`. Se crean y se revocan con `kronmcp client-key` y el archivo, o [desde código](../access/api_keys.py); la pantalla llega con T1-10. Una clave válida entra, pero solo ve lo que se le haya concedido.
+Con ellas entran los clientes MCP, en la cabecera `Authorization: Bearer kronmcp_…`. Se crean y se revocan desde la consola, la API v1, `kronmcp client-key` y el archivo, o [desde código](../access/api_keys.py). Una clave válida entra, pero solo ve lo que se le haya concedido.
 
 - **Se enseña una vez.** Se guardan su resumen y sus cuatro primeros caracteres aleatorios, para reconocerla.
 - **Caduca siempre**, entre 1 y 365 días después.
@@ -165,7 +165,7 @@ Toda acción administrativa pasa por una sola decisión ([permissions.py](../acc
 
 ### Servidores y herramientas
 
-Un servidor ajeno es de una organización. Se gestiona con el archivo o [desde código](../registry/services.py); la pantalla llega con T1-10.
+Un servidor ajeno es de una organización. Se gestiona desde la consola, la API v1, el archivo o [desde código](../registry/services.py).
 
 1. **Registrar.** Se guardan su identificador, su dirección y su credencial. No se conecta todavía.
 2. **Comprobar.** Se le pregunta qué ofrece. Lo que no se puede publicar se devuelve con el motivo y no se guarda. Si no contesta en 60 segundos, no cambia nada.
@@ -197,6 +197,14 @@ Además del extremo general `/mcp`, una organización puede crear varios gateway
 - **Aislamiento total.** Nada publicado o concedido en un gateway se ve ni se puede invocar desde otro ni desde `/mcp`, ni siquiera con la misma clave.
 - **Alcance estricto.** Un gateway de proyecto solo admite claves de ese proyecto; cualquier clave de otro proyecto, de otra organización, o dirigida a un gateway inexistente o mal formado recibe el mismo `401`, sin delatar si existe.
 
+### Consola web
+
+La consola ([console](../console/views.py)) sirve plantillas HTML de Django con los activos estáticos fijados de `KronDesignSystem` (`0.1.0-alpha.1`, sin CDN ni Node en tiempo de ejecución, [ADR-13](#adr-13-la-interfaz-usa-krondesignsystem-sin-cdn)).
+
+- **Mismos servicios, cero escrituras directas:** cubre organizaciones, proyectos, servidores, revisión de herramientas con diferencias pendientes, publicación, gateways dedicados, claves de API (mostradas una sola vez), personas, roles, permisos finos, política de red y auditoría filtrable.
+- **Defensa ante datos hostiles (A-19):** todo texto ajeno se escapa con el autoescape de Django y todas las respuestas llevan CSP estricta (`script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'`) sin código ni estilos en línea ([middleware.py](../console/middleware.py)).
+- **Aislamiento y accesibilidad:** toda ruta de organización devuelve `404` ante organizaciones o recursos ajenos; soporta tema claro, oscuro y del sistema, salto al contenido, regiones accesibles y diseño adaptable a móvil ([test_console.py](../tests/test_console.py)).
+
 ### API de administración v1
 
 El plano de control expone una API JSON bajo `/api/v1/` ([api](../api/urls.py)) sobre Django REST Framework y OpenAPI 3.1 (`drf-spectacular`, ADR-04).
@@ -213,7 +221,7 @@ Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es 
 - **Solo se añade.** KronMCP no puede cambiar ni borrar un evento.
 - **Un olvido falla en la CI.** [Una prueba](../tests/test_audit.py) recorre el código y no deja pasar una función que escriba en la base o en la clave maestra y no llame al registro. No ve si lo llama en todos los casos: eso lo prueba cada servicio.
 
-Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
+Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. Cada organización consulta sus eventos desde la consola (`/org/<id>/audit/`) o la API v1.
 
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos. La imagen [pregunta por la segunda](../config/probe.py) para decir si está sana.
 
@@ -231,7 +239,7 @@ Django con SQLite para probar y PostgreSQL en producción. Hoy guarda la instanc
 
 ### De quién es cada dato
 
-Una organización es un cliente y tiene proyectos. No hay ninguna por defecto: la registra quien instala. Cada `kronmcp.toml` crea la suya; la pantalla llega con T1-10.
+Una organización es un cliente y tiene proyectos. No hay ninguna por defecto: la registra quien instala desde la consola, la API v1 o cada `kronmcp.toml`.
 
 - **Toda tabla con datos de un cliente** hereda de [`OrganizationOwned`](../tenancy/models.py), con organización obligatoria.
 - **Consultarla sin decir cuál es un error**, también en producción: `Project.objects.all()` falla y `in_organization(...)` no. Lo que se salta la regla está en una lista con su motivo.
