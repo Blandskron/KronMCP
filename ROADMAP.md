@@ -10,7 +10,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 0 |
-| [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 10 |
+| [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 5 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
 | [E6](#e6-madurez) | 1.0 | Operarlo con réplicas y depender de un contrato estable | 45 |
@@ -22,11 +22,11 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 
 ## Los tres casos que hay que resolver
 
-Si KronMCP sirve para estos tres proyectos, sirve para casi cualquiera. Cómo se conecta hoy cada uno, en el [manual](docs/manual.md#kronflow-krondocs-y-kronlearn). **Solo KronFlow está probado en marcha.**
+Si KronMCP sirve para estos tres proyectos, sirve para casi cualquiera. Cómo se conecta hoy cada uno, en el [manual](docs/manual.md#kronflow-krondocs-y-kronlearn). **KronFlow está probado en marcha; KronDocs está probado con su manejador MCP real (`KnowledgeStudio`) y réplica en CI.**
 
 - **KronFlow** tiene un servidor MCP con clave propia. Piloto completado contra un KronFlow Operational real (consulta contactos y bloquea escrituras sin permiso); las mejoras recomendadas para KronFlow constan en el [manual](docs/manual.md#kronflow-krondocs-y-kronlearn).
 - **KronLearn** tiene diez servicios con OpenAPI y una sesión por persona. Falta su piloto (T2-16).
-- **KronDocs** tiene un servidor MCP que exige el token de cada persona. Falta su piloto (T2-17).
+- **KronDocs** tiene un servidor MCP en Knowledge Studio (`/api/v1/mcp`, `2024-11-05`) que exige el token de cada persona. Piloto completado con aislamiento por persona (`OAuthGrant` + `UpstreamOAuthCredential` por persona, sin reenviar el token cliente); probado en CI con réplica fiel y en local contra el manejador real `handle_mcp_jsonrpc` de Knowledge Studio ([prueba](tests/test_krondocs_pilot.py)).
 
 ## Pendientes del propietario
 
@@ -57,7 +57,6 @@ Completada: todas las tareas de E2 están implementadas y probadas (véase el [r
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
 | T2-16 | Piloto con KronLearn | P0 | — | Un estudiante consulta sus cursos y su progreso desde un cliente MCP, y no ve los de otro | 5 |
-| T2-17 | Piloto con KronDocs | P0 | — | Dos personas hacen la misma búsqueda y cada una recibe solo sus documentos | 5 |
 
 ## E4. Más orígenes
 
