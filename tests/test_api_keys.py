@@ -18,6 +18,7 @@ from samples import serve
 from access import api_keys
 from access.api_keys import InvalidDuration, create_key, identify, revoke_key
 from access.models import ApiKey, User
+from access.policy import Role
 from access.services import NewUser, NotAllowed, create_account, create_admin
 from audit.models import Event
 from audit.services import SERVER
@@ -124,14 +125,18 @@ def test_each_one_manages_only_the_keys_of_their_organization(
     admin: User, project: Project
 ) -> None:
     other = create_organization("Otra", SERVER)
-    mine = create_account(NewUser("eva@example.com", PASSWORD), project.organization, admin)
-    stranger = create_account(NewUser("leo@example.com", PASSWORD), other, admin)
+    mine = create_account(
+        NewUser("eva@example.com", PASSWORD), project.organization, admin, role=Role.OPERATOR
+    )
+    unassigned = create_account(NewUser("noa@example.com", PASSWORD), project.organization, admin)
+    stranger = create_account(NewUser("leo@example.com", PASSWORD), other, admin, role=Role.OWNER)
     key, value = create_key(project, "a", 1, mine)
 
-    with pytest.raises(NotAllowed):
-        create_key(project, "b", 1, stranger)
-    with pytest.raises(NotAllowed):
-        revoke_key(key, stranger)
+    for forbidden in (unassigned, stranger):
+        with pytest.raises(NotAllowed):
+            create_key(project, "b", 1, forbidden)
+        with pytest.raises(NotAllowed):
+            revoke_key(key, forbidden)
     mine.is_active = False
     with pytest.raises(NotAllowed):
         revoke_key(key, mine)

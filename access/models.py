@@ -5,6 +5,7 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 from django.db.models.functions import Lower
 
+from access.policy import Permission, Role, RuleEffect
 from core.secret import Secret
 from tenancy.models import NAME_LENGTH, Organization, OrganizationOwned, Project
 
@@ -42,9 +43,9 @@ class User(AbstractBaseUser):
     email = models.EmailField("correo", unique=True)
     name = models.CharField("nombre", max_length=100, blank=True)
     is_active = models.BooleanField(default=True)
-    # Administra la instancia. Los permisos finos llegan con T2-02.
+    # Administra la instancia entera; los roles de organización viven en ``Membership``.
     is_admin = models.BooleanField(default=False)
-    # Una por persona hasta T2-02. Quien administra la instancia puede no tener ninguna.
+    # Organización principal de la cuenta local; un administrador de instancia puede no tenerla.
     organization = models.ForeignKey(
         Organization, on_delete=models.PROTECT, null=True, related_name="users"
     )
@@ -99,3 +100,61 @@ class AttemptCounter(models.Model):
 
     def __str__(self) -> str:
         return self.key[:8]
+
+
+class Membership(OrganizationOwned):
+    """Rol de una persona dentro de una organización. Sin fila, no tiene permisos de rol."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="memberships")
+    role = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("organization", "user"), name="membership_unique_user"),
+            models.CheckConstraint(
+                condition=models.Q(role__in=sorted(item.value for item in Role)),
+                name="membership_valid_role",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:{self.role}"
+
+
+class ScopedPermission(OrganizationOwned):
+    """Permiso fino (concesión o denegación) por organización, servidor o herramienta."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="scoped_permissions")
+    permission = models.CharField(max_length=32)
+    effect = models.CharField(max_length=10)
+    server_id = models.UUIDField(null=True)
+    tool_id = models.UUIDField(null=True)
+    scope_key = models.CharField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(
+                fields=("organization", "user", "permission", "scope_key"),
+                name="scoped_permission_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(permission__in=sorted(item.value for item in Permission)),
+                name="scoped_permission_valid_permission",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(effect__in=sorted(item.value for item in RuleEffect)),
+                name="scoped_permission_valid_effect",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(tool_id__isnull=True) | models.Q(server_id__isnull=False),
+                name="scoped_permission_tool_needs_server",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.effect}:{self.permission}:{self.scope_key}"

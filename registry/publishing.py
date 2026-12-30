@@ -12,7 +12,9 @@ from django.db.models import F
 from django.utils import timezone
 
 from access.models import ApiKey
-from access.services import Author, manager_of
+from access.permissions import authorize
+from access.policy import Permission
+from access.services import Author
 from audit.services import record
 from core.errors import KronError
 from registry.definitions import Definitions
@@ -53,7 +55,9 @@ def publish_tool(tool: ServerTool, by: Author, alias: str = "") -> str:
 
     Publicarla otra vez con otro alias la renombra y conserva a quién se concedió.
     """
-    actor = manager_of(by, tool.organization_id)
+    actor = authorize(
+        by, Permission.TOOL_PUBLISH, tool.organization, server_id=tool.server_id, tool_id=tool.pk
+    )
     try:
         name = namespaced(tool.server.slug, alias or tool.name)
     except ValueError:
@@ -82,7 +86,9 @@ def publish_tool(tool: ServerTool, by: Author, alias: str = "") -> str:
 @transaction.atomic
 def unpublish_tool(tool: ServerTool, by: Author) -> None:
     """Se retira también a quien la tenía: publicarla de nuevo no devuelve permisos."""
-    actor = manager_of(by, tool.organization_id)
+    actor = authorize(
+        by, Permission.TOOL_PUBLISH, tool.organization, server_id=tool.server_id, tool_id=tool.pk
+    )
     current = _locked(tool)
     if current is None or current.public_name is None:
         return
@@ -100,7 +106,9 @@ def unpublish_tool(tool: ServerTool, by: Author) -> None:
 
 @transaction.atomic
 def grant_tool(tool: ServerTool, key: ApiKey, by: Author) -> None:
-    actor = manager_of(by, tool.organization_id)
+    actor = authorize(
+        by, Permission.TOOL_GRANT, tool.organization, server_id=tool.server_id, tool_id=tool.pk
+    )
     current = _locked(tool)
     if current is None or current.public_name is None:
         raise CannotGrant("Esa herramienta no está publicada.")
@@ -125,7 +133,9 @@ def grant_tool(tool: ServerTool, key: ApiKey, by: Author) -> None:
 
 @transaction.atomic
 def withdraw_tool(tool: ServerTool, key: ApiKey, by: Author) -> None:
-    actor = manager_of(by, tool.organization_id)
+    actor = authorize(
+        by, Permission.TOOL_GRANT, tool.organization, server_id=tool.server_id, tool_id=tool.pk
+    )
     rows = Grant.objects.in_organization(tool.organization).filter(tool=tool, key=key)
     if rows.delete()[0]:
         record(

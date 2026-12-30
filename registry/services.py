@@ -9,7 +9,9 @@ from collections.abc import Callable, Iterable
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from access.services import Author, manager_of
+from access.permissions import authorize, clear_server_permissions
+from access.policy import Permission
+from access.services import Author
 from audit.services import record
 from core.cipher import CannotOpen
 from core.errors import KronError
@@ -84,7 +86,7 @@ def create_server(
     organization: Organization, slug: str, url: str, credential: Credential | None, by: Author
 ) -> McpServer:
     """No se conecta: entra sin herramientas, y ninguna se usa hasta aceptarla."""
-    actor = manager_of(by, organization.id)
+    actor = authorize(by, Permission.SERVER_MANAGE, organization)
     if len(slug) > SLUG_LENGTH or not SLUG.fullmatch(slug):
         raise InvalidServer(
             f"El identificador lleva minúsculas, números y guiones; {SLUG_LENGTH} como mucho."
@@ -124,7 +126,7 @@ def _locked(server: McpServer) -> McpServer:
 
 @transaction.atomic
 def replace_credential(server: McpServer, credential: Credential | None, by: Author) -> None:
-    actor = manager_of(by, server.organization_id)
+    actor = authorize(by, Permission.SERVER_MANAGE, server.organization, server_id=server.pk)
     current = _locked(server)
     _seal(current, credential)
     current.save(update_fields=["credential"])
@@ -141,13 +143,14 @@ def replace_credential(server: McpServer, credential: Credential | None, by: Aut
 @transaction.atomic
 def remove_server(server: McpServer, by: Author) -> None:
     """Con su credencial, sus herramientas, sus revisiones y sus permisos. Queda la auditoría."""
-    actor = manager_of(by, server.organization_id)
+    actor = authorize(by, Permission.SERVER_MANAGE, server.organization, server_id=server.pk)
     current = _locked(server)
     tools = ServerTool.objects.in_organization(server.organization).filter(server=current)
     Grant.objects.in_organization(server.organization).filter(tool__server=current).delete()
     tools.update(accepted=None)
     Revision.objects.in_organization(server.organization).filter(tool__server=current).delete()
     tools.delete()
+    clear_server_permissions(server.organization, current.pk, actor)
     current.delete()
     record("server.removed", actor, target=str(server.pk), organization=server.organization_id)
 
@@ -157,7 +160,7 @@ def check_server(server: McpServer, by: Author, discover: Discover) -> Discovery
 
     Si no contesta, no se toca nada. Lo que se rechaza se devuelve, pero no se guarda.
     """
-    actor = manager_of(by, server.organization_id)
+    actor = authorize(by, Permission.SERVER_CHECK, server.organization, server_id=server.pk)
     # Fuera de la transacción: un servidor lento no puede retener la base.
     found = discover(Server(server.slug, server.url, _open(server)))
     offered = {item.name: item.text for item in found.tools}
@@ -198,7 +201,9 @@ def check_server(server: McpServer, by: Author, discover: Discover) -> Discovery
 @transaction.atomic
 def accept_tool(tool: ServerTool, seen: str, effects: Iterable[Effect], by: Author) -> Revision:
     """``seen`` es la huella de lo que la persona leyó: si ya no es lo que hay, no vale."""
-    actor = manager_of(by, tool.organization_id)
+    actor = authorize(
+        by, Permission.TOOL_ACCEPT, tool.organization, server_id=tool.server_id, tool_id=tool.pk
+    )
     classified = sorted({Effect(effect).value for effect in effects})
     if not classified:
         raise CannotAccept("Una herramienta sin clasificar no se acepta.")

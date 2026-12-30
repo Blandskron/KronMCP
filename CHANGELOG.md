@@ -32,6 +32,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 - Imagen que atiende sin más configuración que su servicio en el `compose.yaml`: sin root, en solo lectura y con sonda.
 - `kronmcp serve` y `migrate`, con SQLite o PostgreSQL, papeles `all`, `console` y `gateway`, y sondas `/livez` y `/readyz`.
 - Primer administrador con un código del registro, cuentas locales y bloqueo progresivo de intentos.
+- Roles por organización (`owner`, `operator`, `reviewer`, `viewer`) y permisos finos por organización, servidor y herramienta evaluados en una sola decisión que deniega por defecto y donde prevalece la denegación explícita ([permissions.py](access/permissions.py), [test_permissions.py](tests/test_permissions.py)).
 - Organizaciones y proyectos con sus datos separados, y auditoría de administración. Aún no hay pantalla para leerla.
 - Secretos cifrados y rotación de la clave maestra sin parar: `kronmcp key`.
 - Copia y recuperación: `kronmcp backup save`, `restore` y `verify` (copia en línea de SQLite sin la clave maestra, restauración atómica con migración y comprobación de todos los secretos en SQLite y PostgreSQL), con procedimiento en el manual.

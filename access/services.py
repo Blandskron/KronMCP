@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from datetime import timedelta
 from ipaddress import IPv6Address, IPv6Network, ip_address
-from uuid import UUID
 
 from django.contrib import auth
 from django.contrib.auth.password_validation import validate_password
@@ -13,7 +12,8 @@ from django.http import HttpRequest
 from django.utils import timezone
 
 from access.limits import Limit, forgive, reset, spend
-from access.models import User, normal_email
+from access.models import Membership, User, normal_email
+from access.policy import InvalidRole, Role
 from audit.services import SERVER, Actor, record
 from core.errors import KronError
 from core.secret import Secret
@@ -74,7 +74,14 @@ class NewUser:
 # --- Cuentas
 
 
-def _create(new: NewUser, by: Actor, organization: Organization | None, *, admin: bool) -> User:
+def _create(
+    new: NewUser,
+    by: Actor,
+    organization: Organization | None,
+    *,
+    admin: bool,
+    role: Role | None = None,
+) -> User:
     try:
         with transaction.atomic():
             user = User.objects.create_user(
@@ -82,6 +89,15 @@ def _create(new: NewUser, by: Actor, organization: Organization | None, *, admin
             )
             place = organization.id if organization else None
             record("account.created", by, target=str(user.id), organization=place, admin=admin)
+            if role is not None and organization is not None:
+                Membership.objects.create(organization=organization, user=user, role=role.value)
+                record(
+                    "role.assigned",
+                    by,
+                    target=str(user.id),
+                    organization=organization.id,
+                    role=role.value,
+                )
     except IntegrityError:
         raise EmailTaken from None
     return user
@@ -98,24 +114,19 @@ def _require_admin(user: User) -> Actor:
     return Actor.user(user.id)
 
 
-def manager_of(user: Author, organization_id: UUID) -> Actor:
-    """Quien administra la instancia y, hasta que haya roles (T2-02), cualquiera de la suya.
-
-    ``SERVER`` es quien la instala, con una orden: puede en todas.
-    """
-    if user == SERVER:
-        return SERVER
-    if not isinstance(user, User) or not user.is_active:
-        raise NotAllowed
-    if not (user.is_admin or user.organization_id == organization_id):
-        raise NotAllowed
-    return Actor.user(user.id)
-
-
-def create_account(new: NewUser, organization: Organization, by: User) -> User:
+def create_account(
+    new: NewUser, organization: Organization, by: User, *, role: Role | str | None = None
+) -> User:
+    """Sin ``role``, la cuenta nace sin permisos en la organización (deniega por defecto)."""
     actor = _require_admin(by)
+    chosen: Role | None = None
+    if role is not None:
+        try:
+            chosen = Role(role)
+        except ValueError:
+            raise InvalidRole from None
     new.validate()
-    return _create(new, actor, organization, admin=False)
+    return _create(new, actor, organization, admin=False, role=chosen)
 
 
 @transaction.atomic
