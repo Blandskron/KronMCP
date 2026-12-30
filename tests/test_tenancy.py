@@ -62,6 +62,9 @@ ACROSS = {
     "vault/services.py": "rotar la clave maestra o comprobar una copia revisa lo de todas",
     "config/asgi.py": "pregunta si la base responde",
     "connectors/database.py": "abre un cursor en la base externa del conector, no en la de KronMCP",
+    "registry/webhooks.py": (
+        "busca el webhook entrante por su UUID antes de conocer su organización"
+    ),
 }
 # Rutas que no enseñan datos de una organización, y por qué. Una con datos se pide desde otra
 # organización y debe dar 404: esa prueba entra en el mismo cambio que la ruta.
@@ -223,6 +226,20 @@ ROUTES = {
     ),
     "/api/v1/organizations/<uuid:org_id>/catalog/<uuid:entry_id>/adopt/": (
         "cruce con 404 probado en test_catalog.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/webhooks/": "cruce con 404 probado en test_webhooks.py",
+    "/api/v1/organizations/<uuid:org_id>/webhooks/<uuid:webhook_id>/": (
+        "cruce con 404 probado en test_webhooks.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/webhooks/<uuid:webhook_id>/rotate-secret/": (
+        "cruce con 404 probado en test_webhooks.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/webhooks/<uuid:webhook_id>/deliver/": (
+        "cruce con 404 probado en test_webhooks.py"
+    ),
+    "/api/v1/webhooks/incoming/<uuid:webhook_id>/": (
+        "receptor público autenticado por firma HMAC-SHA256, fecha y antirepetición; "
+        "404 si no existe o está apagado; probado en test_webhooks.py"
     ),
 }
 

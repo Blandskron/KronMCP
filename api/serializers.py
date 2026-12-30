@@ -583,3 +583,56 @@ class ServicePresetSerializer(serializers.Serializer[Any]):
     suggestions = PresetSuggestionSerializer(many=True)
     notes = serializers.CharField()
     self_hosted_hint = serializers.CharField()
+
+
+# --- Webhooks firmados (T3-10)
+
+
+class WebhookEndpointSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    organization_id = serializers.UUIDField()
+    slug = serializers.CharField()
+    direction = serializers.CharField()
+    url = serializers.CharField()
+    events = serializers.ListField(child=serializers.CharField())
+    enabled = serializers.BooleanField()
+    created_at = serializers.DateTimeField()
+
+
+class WebhookCreateSerializer(serializers.Serializer[Any]):
+    slug = serializers.CharField(max_length=30)
+    direction = serializers.ChoiceField(choices=["outgoing", "incoming"])
+    url = serializers.CharField(max_length=2000, required=False, default="", allow_blank=True)
+    events = serializers.ListField(
+        child=serializers.CharField(max_length=100), required=False, default=list
+    )
+    enabled = serializers.BooleanField(required=False, default=True)
+
+
+class WebhookCreatedSerializer(WebhookEndpointSerializer):
+    # Se enseña una única vez al crear.
+    secret = serializers.CharField()
+
+
+class WebhookSecretSerializer(serializers.Serializer[Any]):
+    secret = serializers.CharField()
+
+
+class WebhookDeliverSerializer(serializers.Serializer[Any]):
+    event = serializers.CharField(max_length=100)
+    payload = serializers.DictField(required=False, default=dict)
+
+
+class WebhookDeliverySerializer(serializers.Serializer[Any]):
+    delivery_id = serializers.CharField()
+    event = serializers.CharField()
+    delivered = serializers.BooleanField()
+    attempts = serializers.IntegerField()
+    status_code = serializers.IntegerField(allow_null=True)
+    error_code = serializers.CharField()
+
+
+class WebhookIncomingResponseSerializer(serializers.Serializer[Any]):
+    accepted = serializers.BooleanField()
+    delivery_id = serializers.CharField()
+    event = serializers.CharField()

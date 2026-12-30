@@ -78,7 +78,7 @@ def test_breaking_changes_detector_allows_backwards_compatible_additions() -> No
     evolved = copy.deepcopy(baseline)
 
     # Nueva ruta, campo opcional de entrada, campo de salida y query param opcional
-    evolved["paths"]["/api/v1/organizations/{org_id}/webhooks/"] = {
+    evolved["paths"]["/api/v1/organizations/{org_id}/future-hooks/"] = {
         "get": {"responses": {"200": {"description": "ok"}}}
     }
     evolved["components"]["schemas"]["ServerCreate"]["properties"]["notes"] = {"type": "string"}

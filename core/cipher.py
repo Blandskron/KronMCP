@@ -31,6 +31,7 @@ class Purpose(StrEnum):
     SERVER_CREDENTIAL = "server-credential"
     UPSTREAM_OAUTH = "upstream-oauth"
     ELICITATION_STATE = "elicitation-state"
+    WEBHOOK_SIGNING = "webhook-signing"
     DJANGO = "django"  # firma las sesiones de la consola; no cifra nada
 
 
