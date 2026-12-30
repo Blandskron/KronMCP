@@ -127,7 +127,7 @@ Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el 
 | Contenido estructurado y `outputSchema` | Probado por HTTP | Probado por HTTP |
 | Paginación | Probado por HTTP (cursor estable) | Probado por HTTP y acotado |
 | Cancelación | Probado por HTTP (ambas eras) | Probado por HTTP |
-| Autorización | Clave de API o OAuth 2.1 / OIDC / KronIAM opcional con RFC 9728 (emisor y audiencia obligatorios) | Cabecera fija. OAuth, T2-07 |
+| Autorización | Clave de API o OAuth 2.1 / OIDC / KronIAM opcional con RFC 9728 (emisor y audiencia obligatorios) | Cabecera fija u OAuth cifrado por servidor, proyecto o persona (renovación y revocación por `core.net`) |
 | Recursos, plantillas y prompts | T2-03 | T2-03 |
 | Avisos de cambios (`subscriptions/listen`) | T2-04 | T2-04 |
 | Progreso | T2-04 | T2-04 |
@@ -163,6 +163,7 @@ OAuth 2.1 / OIDC es opcional y nace apagado (`KRONMCP_OAUTH_ISSUER` sin definir)
 - **Metadatos RFC 9728:** al activar `KRONMCP_OAUTH_ISSUER` y `KRONMCP_OAUTH_AUDIENCE` (ambos obligatorios, A-17), el gateway publica `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp` y `/.well-known/oauth-protected-resource/g/{gateway}/mcp`, e incluye `resource_metadata` y `scope` en el desafío `WWW-Authenticate` de los `401`.
 - **Verificación dual ([core/oauth.py](../core/oauth.py)):** admite tanto JWT asimétricos verificados por descubrimiento OIDC y JWKS (`PyJWT`, con rotación por `kid`, rechazando `alg: none` y `HS*`) como tokens opacos mediante introspección RFC 7662 (`KRONMCP_OAUTH_CLIENT_ID` y `KRONMCP_OAUTH_CLIENT_SECRET`, compatible con KronIAM 1.1.0, con caché SHA-256 de hasta 60 s sin cachear `active: false`). Toda petición hacia el proveedor pasa por `core.net.Guard`.
 - **Concesiones explícitas ([registry/oauth.py](../registry/oauth.py)):** sin una fila `OAuthGrant` coincidente (`sub`, `role` con `external_org` obligatorio o `scope`, opcionalmente filtrada por `subject_type`), una identidad OAuth no ve ni ejecuta herramientas. Probado en CI con un proveedor OIDC RS256/JWKS y con introspección RFC 7662, además de prueba opt-in ejecutada contra un KronIAM 1.1.0 real ([test_oauth.py](../tests/test_oauth.py)).
+- **Credenciales OAuth hacia servidores remotos ([core/oauth_client.py](../core/oauth_client.py), [registry/upstream_auth.py](../registry/upstream_auth.py)):** soporta credenciales OAuth (`client_credentials` y `refresh_token`) cifradas con `Purpose.UPSTREAM_OAUTH` por persona (`sub`), por proyecto o por servidor, con precedencia estricta `persona > proyecto > servidor > estática`, renovación automática guardando el `refresh_token` rotado antes de usar el acceso, revocación inmediata con borrado de secretos y notificación RFC 7009, y paso obligado de toda dirección de tokens por `core.net.Guard` ([test_upstream_oauth.py](../tests/test_upstream_oauth.py)). La credencial del cliente nunca se reenvía.
 
 ### Roles y permisos
 

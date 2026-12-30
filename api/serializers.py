@@ -360,3 +360,57 @@ class OAuthGrantSerializer(serializers.Serializer[Any]):
     match_value = serializers.CharField()
     subject_type = serializers.CharField()
     created_at = serializers.DateTimeField()
+
+
+# --- Credenciales OAuth hacia servidores remotos (T2-07)
+
+
+class UpstreamOAuthSaveSerializer(serializers.Serializer[Any]):
+    scope = serializers.ChoiceField(choices=["server", "project", "person"])
+    grant_type = serializers.ChoiceField(choices=["client_credentials", "refresh_token"])
+    token_endpoint = serializers.CharField(max_length=2000)
+    revocation_endpoint = serializers.CharField(
+        max_length=2000, required=False, default="", allow_blank=True
+    )
+    client_id = serializers.CharField(max_length=200)
+    client_secret = serializers.CharField(
+        max_length=4000, required=False, default="", allow_blank=True, trim_whitespace=False
+    )
+    access_token = serializers.CharField(
+        max_length=8000, required=False, default="", allow_blank=True, trim_whitespace=False
+    )
+    refresh_token = serializers.CharField(
+        max_length=8000, required=False, default="", allow_blank=True, trim_whitespace=False
+    )
+    expires_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    oauth_scope = serializers.CharField(
+        max_length=500, required=False, default="", allow_blank=True
+    )
+    resource = serializers.CharField(max_length=500, required=False, default="", allow_blank=True)
+    project_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    principal_subject = serializers.CharField(
+        max_length=200, required=False, default="", allow_blank=True
+    )
+
+
+class UpstreamOAuthSerializer(serializers.Serializer[Any]):
+    """Nunca incluye client_secret, access_token ni refresh_token (A-12)."""
+
+    id = serializers.UUIDField()
+    server_id = serializers.UUIDField()
+    scope = serializers.CharField()
+    project_id = serializers.UUIDField(allow_null=True)
+    principal_subject = serializers.CharField()
+    grant_type = serializers.CharField()
+    token_endpoint = serializers.CharField()
+    revocation_endpoint = serializers.CharField()
+    client_id = serializers.CharField()
+    oauth_scope = serializers.CharField()
+    resource = serializers.CharField()
+    has_client_secret = serializers.BooleanField()
+    has_access_token = serializers.BooleanField()
+    has_refresh_token = serializers.BooleanField()
+    active = serializers.BooleanField()
+    expires_at = serializers.DateTimeField(allow_null=True)
+    revoked_at = serializers.DateTimeField(allow_null=True)
+    updated_at = serializers.DateTimeField()

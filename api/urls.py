@@ -35,6 +35,24 @@ urlpatterns = [
         name="api-v1-server-credential",
     ),
     path(
+        "organizations/<uuid:org_id>/servers/<uuid:server_id>/oauth-credentials/",
+        views.ServerOAuthCredentialListView.as_view(),
+        name="api-v1-server-oauth-credentials",
+    ),
+    path(
+        "organizations/<uuid:org_id>/servers/<uuid:server_id>/oauth-credentials/<uuid:cred_id>/",
+        views.ServerOAuthCredentialDetailView.as_view(),
+        name="api-v1-server-oauth-credential-detail",
+    ),
+    path(
+        (
+            "organizations/<uuid:org_id>/servers/<uuid:server_id>/"
+            "oauth-credentials/<uuid:cred_id>/refresh/"
+        ),
+        views.ServerOAuthCredentialRefreshView.as_view(),
+        name="api-v1-server-oauth-credential-refresh",
+    ),
+    path(
         "organizations/<uuid:org_id>/servers/<uuid:server_id>/tools/",
         views.ServerToolListView.as_view(),
         name="api-v1-server-tools",

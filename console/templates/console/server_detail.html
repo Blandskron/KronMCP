@@ -71,6 +71,137 @@
 
 {% if can_manage %}
 <section class="k-card k-stack">
+  <h2>Credenciales OAuth hacia este servidor</h2>
+  <p class="k-muted">Precedencia al ejecutar: persona &gt; proyecto &gt; servidor &gt; credencial estática. Los secretos se cifran y nunca se muestran; la clave del cliente MCP jamás se reenvía.</p>
+  {% if oauth_creds %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Credenciales OAuth de {{ server.slug }}">
+    <table class="k-table">
+      <caption>Credenciales OAuth configuradas para {{ server.slug }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Ámbito</th>
+          <th scope="col">Destino</th>
+          <th scope="col">Flujo</th>
+          <th scope="col">Extremo de tokens</th>
+          <th scope="col">Estado</th>
+          <th scope="col">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for oc in oauth_creds %}
+        <tr>
+          <td><code>{{ oc.scope }}</code></td>
+          <td>{% if oc.project %}{{ oc.project.name }}{% elif oc.principal_subject %}<code>{{ oc.principal_subject }}</code>{% else %}Todo el servidor{% endif %}</td>
+          <td><code>{{ oc.grant_type }}</code></td>
+          <td><code>{{ oc.token_endpoint }}</code></td>
+          <td>
+            {% if oc.revoked_at %}
+            <span class="k-badge" data-status="error">revocada</span>
+            {% else %}
+            <span class="k-badge" data-status="success">activa</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if not oc.revoked_at %}
+            <div class="k-row">
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="refresh_oauth">
+                <input type="hidden" name="cred_id" value="{{ oc.id }}">
+                <button type="submit" class="k-button" data-variant="secondary" aria-label="Renovar credencial OAuth {{ oc.scope_key }}">Renovar</button>
+              </form>
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="revoke_oauth">
+                <input type="hidden" name="cred_id" value="{{ oc.id }}">
+                <button type="submit" class="k-button" data-variant="danger" aria-label="Revocar credencial OAuth {{ oc.scope_key }}">Revocar</button>
+              </form>
+            </div>
+            {% else %}
+            <span class="k-muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">No hay credenciales OAuth configuradas para este servidor.</p>
+  {% endif %}
+
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_oauth">
+    <div class="k-form-grid">
+      <label class="k-field">
+        Ámbito
+        <select name="scope" class="k-input">
+          <option value="server">Servidor</option>
+          <option value="project">Proyecto</option>
+          <option value="person">Persona (sub)</option>
+        </select>
+      </label>
+      <label class="k-field">
+        Proyecto (solo si ámbito=proyecto)
+        <select name="project_id" class="k-input">
+          <option value="">—</option>
+          {% for proj in org_projects %}
+          <option value="{{ proj.id }}">{{ proj.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="k-field">
+        Sujeto sub (solo si ámbito=persona)
+        <input type="text" name="principal_subject" class="k-input">
+      </label>
+      <label class="k-field">
+        Flujo OAuth
+        <select name="grant_type" class="k-input">
+          <option value="client_credentials">client_credentials</option>
+          <option value="refresh_token">refresh_token</option>
+        </select>
+      </label>
+      <label class="k-field">
+        URL de tokens (pasa por salida protegida)
+        <input type="url" name="token_endpoint" class="k-input" required>
+      </label>
+      <label class="k-field">
+        URL de revocación RFC 7009 (opcional)
+        <input type="url" name="revocation_endpoint" class="k-input">
+      </label>
+      <label class="k-field">
+        client_id
+        <input type="text" name="client_id" class="k-input" required>
+      </label>
+      <label class="k-field">
+        client_secret (opcional en refresh público)
+        <input type="password" name="client_secret" class="k-input" autocomplete="new-password">
+      </label>
+      <label class="k-field">
+        access_token inicial (opcional)
+        <input type="password" name="access_token" class="k-input" autocomplete="new-password">
+      </label>
+      <label class="k-field">
+        refresh_token inicial (opcional)
+        <input type="password" name="refresh_token" class="k-input" autocomplete="new-password">
+      </label>
+      <label class="k-field">
+        scope OAuth (opcional)
+        <input type="text" name="oauth_scope" class="k-input">
+      </label>
+      <label class="k-field">
+        resource RFC 8707 (opcional)
+        <input type="text" name="resource" class="k-input">
+      </label>
+    </div>
+    <div>
+      <button type="submit" class="k-button">Guardar credencial OAuth</button>
+    </div>
+  </form>
+</section>
+
+<section class="k-card k-stack">
   <h2>Cambiar credencial</h2>
   <p class="k-muted">La credencial actual nunca se muestra. Deja el valor vacío para retirarla.</p>
   <form method="post" class="k-stack" novalidate>

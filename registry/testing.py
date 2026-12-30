@@ -24,7 +24,7 @@ from access.services import Author
 from audit.services import record
 from core.errors import KronError
 from registry.models import PlaygroundMode, PlaygroundRun, ServerTool, State
-from registry.services import reach
+from registry.upstream_auth import resolve_server_for_caller
 from tenancy.models import Organization
 from tenancy.network import effective_private_servers
 from tools.model import Effect, Publication, Result, namespaced
@@ -282,7 +282,7 @@ def run_tool_test(
     if current is None:
         raise CannotTest("Esa herramienta no existe en esta organización.")
     publication = publication_for_test(current)
-    server = reach(current.server)
+    server = resolve_server_for_caller(current.server, installation_private=installation_private)
     private_servers = effective_private_servers(current.organization, installation_private)
     actor_label = f"user:{actor.id}" if actor.id is not None else "server"
 

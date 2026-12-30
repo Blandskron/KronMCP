@@ -12,7 +12,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
-from access.api_keys import identify, key_organization
+from access.api_keys import identify, key_context
 from connectors.api import Api
 from core.net import Guard
 from core.oauth import OAuthClaims, OAuthUnavailable, OAuthVerifier, protected_resource_metadata
@@ -35,13 +35,14 @@ from gateway.app import (
 )
 from gateway.limits import Limited, Limits
 from registry.gateways import granted_in_gateway
-from registry.models import McpServer
+from registry.models import Gateway, McpServer
 from registry.oauth import granted_to_oauth
 from registry.publishing import Granted, granted_to
-from registry.services import reach
+from registry.upstream_auth import resolve_server_for_caller
 from tenancy.models import Organization
 from tenancy.network import EffectiveNetwork, effective_network
 from tools.model import Publication, Result
+from tools.server import Server
 from upstream.client import Upstream
 
 
@@ -73,10 +74,29 @@ def _readiness() -> Any:
     return ready
 
 
-def _invoke(servers: dict[str, McpServer], upstream: Upstream, api: Api) -> Invoke:
+def _invoke(
+    servers: dict[str, McpServer],
+    upstream: Upstream,
+    api: Api,
+    *,
+    installation_private: frozenset[str],
+    project_id: UUID | None = None,
+    principal_subject: str | None = None,
+) -> Invoke:
     async def call(publication: Publication, arguments: dict[str, Any]) -> Result:
-        # La credencial se abre aquí, y no al listar: solo si se va a usar.
-        server = await anyio.to_thread.run_sync(reach, servers[publication.server])
+        # La credencial se abre o renueva aquí, solo si se va a usar, sin reenviar la del cliente.
+        def _resolve() -> Server:
+            try:
+                return resolve_server_for_caller(
+                    servers[publication.server],
+                    project_id=project_id,
+                    principal_subject=principal_subject,
+                    installation_private=installation_private,
+                )
+            finally:
+                connection.close()
+
+        server = await anyio.to_thread.run_sync(_resolve)
         definition = publication.definition
         if definition.operation:
             return await api.call(server, definition.operation, arguments)
@@ -113,6 +133,10 @@ def _access_for(
     network: EffectiveNetwork,
     resilience: Resilience,
     metrics: Metrics,
+    *,
+    installation_private: frozenset[str],
+    project_id: UUID | None = None,
+    principal_subject: str | None = None,
 ) -> Access:
     publications = [item.publication for item in granted]
     servers = {item.server.slug: item.server for item in granted}
@@ -128,7 +152,14 @@ def _access_for(
         identity,
         Engine(
             publications,
-            _invoke(servers, upstream, api),
+            _invoke(
+                servers,
+                upstream,
+                api,
+                installation_private=installation_private,
+                project_id=project_id,
+                principal_subject=principal_subject,
+            ),
             observe=observe,
             resilience=resilience,
             # Por identificador único: dos organizaciones con el mismo slug no se cortan entre sí.
@@ -152,7 +183,8 @@ def _authenticate(
                 return None
             limits.spend(str(found))
             granted = granted_to(found)
-            org_id = key_organization(found)
+            ctx = key_context(found)
+            org_id, project_id = ctx if ctx is not None else (None, None)
             network = (
                 _org_network(org_id, settings)
                 if org_id is not None
@@ -165,7 +197,15 @@ def _authenticate(
             raise Exhausted(limited) from None
         finally:
             connection.close()
-        return _access_for(str(found), granted, network, resilience, metrics)
+        return _access_for(
+            str(found),
+            granted,
+            network,
+            resilience,
+            metrics,
+            installation_private=settings.private_servers,
+            project_id=project_id,
+        )
 
     def read_oauth(claims: OAuthClaims) -> Access | None:
         identity_id = f"oauth:{claims.subject_type}:{claims.subject}"
@@ -186,7 +226,15 @@ def _authenticate(
             raise Exhausted(limited) from None
         finally:
             connection.close()
-        return _access_for(identity_id, granted, network, resilience, metrics)
+        return _access_for(
+            identity_id,
+            granted,
+            network,
+            resilience,
+            metrics,
+            installation_private=settings.private_servers,
+            principal_subject=claims.subject,
+        )
 
     async def authenticate(key: str) -> Access | None:
         by_key = await anyio.to_thread.run_sync(read_api_key, key)
@@ -219,7 +267,8 @@ def _authenticate_gateway(
             granted = granted_in_gateway(found, gateway_id)
             if granted is None:
                 return None
-            org_id = key_organization(found)
+            ctx = key_context(found)
+            org_id, project_id = ctx if ctx is not None else (None, None)
             network = (
                 _org_network(org_id, settings)
                 if org_id is not None
@@ -232,7 +281,15 @@ def _authenticate_gateway(
             raise Exhausted(limited) from None
         finally:
             connection.close()
-        return _access_for(str(found), granted, network, resilience, metrics)
+        return _access_for(
+            str(found),
+            granted,
+            network,
+            resilience,
+            metrics,
+            installation_private=settings.private_servers,
+            project_id=project_id,
+        )
 
     def read_oauth(claims: OAuthClaims, gateway_id: UUID) -> Access | None:
         identity_id = f"oauth:{claims.subject_type}:{claims.subject}"
@@ -242,6 +299,16 @@ def _authenticate_gateway(
             if resolved is None:
                 return None
             org_id, granted = resolved
+            project_id: UUID | None = None
+            if org_id is not None:
+                org_obj = Organization.objects.filter(pk=org_id).first()
+                if org_obj is not None:
+                    project_id = (
+                        Gateway.objects.in_organization(org_obj)
+                        .filter(pk=gateway_id)
+                        .values_list("project_id", flat=True)
+                        .first()
+                    )
             network = (
                 _org_network(org_id, settings)
                 if org_id is not None
@@ -253,7 +320,16 @@ def _authenticate_gateway(
             raise Exhausted(limited) from None
         finally:
             connection.close()
-        return _access_for(identity_id, granted, network, resilience, metrics)
+        return _access_for(
+            identity_id,
+            granted,
+            network,
+            resilience,
+            metrics,
+            installation_private=settings.private_servers,
+            project_id=project_id,
+            principal_subject=claims.subject,
+        )
 
     async def authenticate(key: str, gateway: str) -> Access | None:
         try:

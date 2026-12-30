@@ -80,6 +80,7 @@ from registry.models import (
     McpServer,
     OAuthGrant,
     ServerTool,
+    UpstreamOAuthCredential,
 )
 from registry.oauth import grant_tool_oauth, withdraw_tool_oauth
 from registry.publishing import grant_tool, publish_tool, unpublish_tool, withdraw_tool
@@ -96,6 +97,11 @@ from registry.testing import (
     list_playground_history,
     run_tool_test,
     simulate_tool_test,
+)
+from registry.upstream_auth import (
+    refresh_upstream_oauth,
+    revoke_upstream_oauth,
+    save_upstream_oauth,
 )
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
@@ -528,12 +534,104 @@ def server_detail(request: HttpRequest, org_id: UUID, server_id: UUID) -> HttpRe
                     cred_form = CredentialReplaceForm()
             else:
                 status_code = 400
+        elif action == "save_oauth":
+            try:
+                proj_raw = request.POST.get("project_id", "").strip()
+                proj_obj = (
+                    get_object_or_404(Project.objects.in_organization(org), pk=UUID(proj_raw))
+                    if proj_raw
+                    else None
+                )
+                raw_cs = request.POST.get("client_secret", "")
+                raw_at = request.POST.get("access_token", "")
+                raw_rt = request.POST.get("refresh_token", "")
+                save_upstream_oauth(
+                    server,
+                    scope=request.POST.get("scope", "server"),
+                    grant_type=request.POST.get("grant_type", "client_credentials"),
+                    token_endpoint=request.POST.get("token_endpoint", ""),
+                    revocation_endpoint=request.POST.get("revocation_endpoint", ""),
+                    client_id=request.POST.get("client_id", ""),
+                    client_secret=Secret(raw_cs) if raw_cs else None,
+                    access_token=Secret(raw_at) if raw_at else None,
+                    refresh_token=Secret(raw_rt) if raw_rt else None,
+                    oauth_scope=request.POST.get("oauth_scope", ""),
+                    resource=request.POST.get("resource", ""),
+                    project=proj_obj,
+                    principal_subject=request.POST.get("principal_subject", ""),
+                    by=user,
+                )
+            except ValueError:
+                raise Http404 from None
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                notice = "Credencial OAuth guardada cifrada."
+        elif action == "refresh_oauth":
+            try:
+                cred_obj = get_object_or_404(
+                    UpstreamOAuthCredential.objects.in_organization(org).select_related(
+                        "organization"
+                    ),
+                    pk=UUID(request.POST.get("cred_id", "")),
+                    server=server,
+                )
+                refresh_upstream_oauth(
+                    cred_obj,
+                    user,
+                    installation_private=django_settings.KRONMCP.private_servers,
+                )
+            except ValueError:
+                raise Http404 from None
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                notice = "Token OAuth renovado."
+        elif action == "revoke_oauth":
+            try:
+                cred_obj = get_object_or_404(
+                    UpstreamOAuthCredential.objects.in_organization(org).select_related(
+                        "organization"
+                    ),
+                    pk=UUID(request.POST.get("cred_id", "")),
+                    server=server,
+                )
+                revoke_upstream_oauth(
+                    cred_obj,
+                    user,
+                    installation_private=django_settings.KRONMCP.private_servers,
+                )
+            except ValueError:
+                raise Http404 from None
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+            else:
+                notice = "Credencial OAuth revocada."
     rows = list(
         ServerTool.objects.in_organization(org)
         .filter(server=server)
         .select_related("accepted")
         .order_by("name")
     )
+    oauth_creds = list(
+        UpstreamOAuthCredential.objects.in_organization(org)
+        .filter(server=server)
+        .select_related("project")
+        .order_by("scope", "created_at")
+    )
+    org_projects = list(Project.objects.in_organization(org).order_by("name"))
     return render(
         request,
         "console/server_detail.html",
@@ -545,6 +643,8 @@ def server_detail(request: HttpRequest, org_id: UUID, server_id: UUID) -> HttpRe
             error=error,
             server=server,
             tools=rows,
+            oauth_creds=oauth_creds,
+            org_projects=org_projects,
             cred_form=cred_form,
             can_manage=decide(user, Permission.SERVER_MANAGE, org, server_id=server.id).allowed,
         ),

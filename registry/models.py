@@ -276,3 +276,84 @@ class OAuthGrant(OrganizationOwned):
 
     def __str__(self) -> str:
         return f"{self.match_type}:{self.match_value}"
+
+
+class CredentialScope(StrEnum):
+    SERVER = "server"
+    PROJECT = "project"
+    PERSON = "person"
+
+
+class OAuthGrantKind(StrEnum):
+    CLIENT_CREDENTIALS = "client_credentials"
+    REFRESH_TOKEN = "refresh_token"  # noqa: S105
+
+
+class UpstreamOAuthCredential(OrganizationOwned):
+    """Credencial OAuth hacia un servidor remoto por servidor, proyecto o persona (T2-07).
+
+    Todos los secretos (``client_secret``, ``access_token`` y ``refresh_token``) se guardan en
+    ``SealedField`` (A-12). La credencial del cliente MCP nunca se reenvía (A-03).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    server = models.ForeignKey(
+        McpServer, on_delete=models.PROTECT, related_name="oauth_credentials"
+    )
+    scope = models.CharField(max_length=16)
+    project = models.ForeignKey(
+        Project, on_delete=models.PROTECT, null=True, related_name="oauth_credentials"
+    )
+    principal_subject = models.CharField(max_length=200, blank=True)
+    scope_key = models.CharField(max_length=240)
+    grant_type = models.CharField(max_length=32)
+    token_endpoint = models.CharField(max_length=URL_LENGTH)
+    revocation_endpoint = models.CharField(max_length=URL_LENGTH, blank=True)
+    client_id = models.CharField(max_length=200)
+    client_secret = SealedField(purpose=Purpose.UPSTREAM_OAUTH, blank=True)
+    access_token = SealedField(purpose=Purpose.UPSTREAM_OAUTH, blank=True)
+    refresh_token = SealedField(purpose=Purpose.UPSTREAM_OAUTH, blank=True)
+    oauth_scope = models.CharField(max_length=500, blank=True)
+    resource = models.CharField(max_length=500, blank=True)
+    expires_at = models.DateTimeField(null=True)
+    revoked_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(scope__in=sorted(item.value for item in CredentialScope)),
+                name="upstream_oauth_valid_scope",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(grant_type__in=sorted(item.value for item in OAuthGrantKind)),
+                name="upstream_oauth_valid_grant_type",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        scope=CredentialScope.SERVER.value,
+                        project__isnull=True,
+                        principal_subject="",
+                    )
+                    | models.Q(
+                        scope=CredentialScope.PROJECT.value,
+                        project__isnull=False,
+                        principal_subject="",
+                    )
+                    | (
+                        models.Q(scope=CredentialScope.PERSON.value, project__isnull=True)
+                        & ~models.Q(principal_subject="")
+                    )
+                ),
+                name="upstream_oauth_scope_target_matches",
+            ),
+            models.UniqueConstraint(
+                fields=("organization", "server", "scope_key"),
+                name="upstream_oauth_unique_scope",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.server_id}:{self.scope_key}"
