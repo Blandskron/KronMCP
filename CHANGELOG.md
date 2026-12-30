@@ -16,7 +16,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 - `kronmcp inspect` enseña qué herramientas de un servidor MCP se podrían publicar.
 - `kronmcp guide` entrega el manual completo desde el paquete y desde la imagen endurecida sin red ni configuración ([test_guide.py](tests/test_guide.py), [test_image.py](tests/test_image.py)).
 - Piloto real contra KronFlow Operational (`/api/v1/mcp` sobre PostgreSQL 18): consulta de contactos desde clientes MCP (incl. Codex) y bloqueo de escritura sin permiso ni aprobación, con réplica de protocolo en CI y prueba opt-in contra servidor real ([test_kronflow_pilot.py](tests/test_kronflow_pilot.py)).
-- [Manual](docs/manual.md), pensado también para agentes, con resultados publicados de [ensayos reales](docs/manual.md#ensayos-con-agentes).
+- [Manual](docs/manual.md), pensado también para agentes, validado con 6/6 [ensayos reales](docs/manual.md#ensayos-con-agentes) (Claude Code y Codex sobre proyectos con MCP, con OpenAPI y sin nada).
 
 **Servir herramientas**
 
