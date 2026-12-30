@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from core.elicitation import ElicitationChallenge
 from core.errors import UnsafeDefinition
 from tools.operation import Operation
 from tools.schema import Schema, canonical, nodes
@@ -164,6 +165,7 @@ class Result:
     content: tuple[dict[str, Any], ...]
     structured: Any = None
     is_error: bool = False
+    elicitation: ElicitationChallenge | None = None
 
 
 def namespaced(server: str, tool: str) -> str:

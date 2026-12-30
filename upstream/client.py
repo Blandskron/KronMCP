@@ -7,7 +7,7 @@ servidor; la de quien llama a KronMCP **nunca** se reenvía, como exige la espec
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, cast
 
 import httpx2
 from mcp import Client, MCPError
@@ -19,8 +19,13 @@ from mcp_types import (
     METHOD_NOT_FOUND,
     PARSE_ERROR,
     BlobResourceContents,
+    ElicitRequest,
+    ElicitRequestFormParams,
+    ElicitRequestURLParams,
+    ElicitResult,
     Implementation,
     InputRequiredResult,
+    InputResponses,
     Prompt,
     Resource,
     ResourceTemplate,
@@ -30,6 +35,12 @@ from mcp_types import (
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from core import net, telemetry
+from core.elicitation import (
+    ElicitationForm,
+    ElicitationItem,
+    ElicitationUrl,
+    current_elicitation,
+)
 from core.errors import (
     BlockedAddress,
     KronError,
@@ -50,6 +61,7 @@ from tools.capabilities import (
     ResourceReadResult,
     TemplateDefinition,
 )
+from tools.elicitation import validate_elicitation_challenge
 from tools.model import Definition, Result
 from tools.server import Discovery, Rejected, Server
 from upstream.ids import unique_ids
@@ -336,12 +348,23 @@ class Upstream:
         ) as current_span:
             try:
                 reporter = current_reporter()
+                continuation = current_elicitation()
+                input_responses: InputResponses | None = None
+                upstream_state: str | None = None
+                if continuation is not None:
+                    input_responses = {
+                        key: ElicitResult(action=cast(Any, reply.action), content=reply.content)
+                        for key, reply in continuation.responses.items()
+                    }
+                    upstream_state = continuation.upstream_state
                 async with self._connect(server) as client:
                     sent = True
                     answer = await client.session.call_tool(
                         tool,
                         arguments,
                         progress_callback=reporter,
+                        input_responses=input_responses,
+                        request_state=upstream_state,
                         allow_input_required=True,
                     )
             except Exception as error:
@@ -349,11 +372,54 @@ class Upstream:
                 telemetry.mark_error(current_span, translated.code)
                 raise translated from error
             if isinstance(answer, InputRequiredResult):
-                refused = UpstreamRejected(
-                    "La herramienta pide datos a la persona y aún no se admite."
-                )
-                telemetry.mark_error(current_span, refused.code)
-                raise refused
+                raw_requests = answer.input_requests or {}
+                if not raw_requests:
+                    refused = UpstreamRejected("El servidor pidió una interacción vacía.")
+                    telemetry.mark_error(current_span, refused.code)
+                    raise refused
+                items: list[ElicitationItem] = []
+                for req_key, req in raw_requests.items():
+                    if not isinstance(req, ElicitRequest):
+                        # Sampling y roots están obsoletos en MCP y nunca se reenvían.
+                        refused = UpstreamRejected("El servidor pidió una interacción no admitida.")
+                        telemetry.mark_error(current_span, refused.code)
+                        raise refused
+                    if isinstance(req.params, ElicitRequestFormParams):
+                        items.append(
+                            ElicitationItem(
+                                key=req_key,
+                                form=ElicitationForm(
+                                    message=req.params.message,
+                                    requested_schema=dict(req.params.requested_schema),
+                                ),
+                            )
+                        )
+                    elif isinstance(req.params, ElicitRequestURLParams):
+                        items.append(
+                            ElicitationItem(
+                                key=req_key,
+                                url=ElicitationUrl(
+                                    message=req.params.message,
+                                    url=req.params.url,
+                                    elicitation_id=req.params.elicitation_id,
+                                ),
+                            )
+                        )
+                    else:
+                        refused = UpstreamRejected(
+                            "El servidor pidió un modo de interacción no admitido."
+                        )
+                        telemetry.mark_error(current_span, refused.code)
+                        raise refused
+                try:
+                    challenge = validate_elicitation_challenge(
+                        server.slug, items, answer.request_state
+                    )
+                except UnsafeDefinition:
+                    refused = UpstreamRejected("La solicitud de datos del servidor no es segura.")
+                    telemetry.mark_error(current_span, refused.code)
+                    raise refused from None
+                return Result((), None, False, elicitation=challenge)
             if answer.is_error:
                 telemetry.mark_error(current_span, "tool_error")
             blocks = [

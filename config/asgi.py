@@ -15,7 +15,10 @@ from starlette.routing import BaseRoute, Mount, Route
 
 from access.api_keys import identify, key_context
 from connectors.api import Api
+from core import master_key
 from core.changes import ChangeHub, default_hub
+from core.cipher import Cipher, Purpose
+from core.elicitation import ElicitationStateCodec
 from core.net import Guard
 from core.oauth import OAuthClaims, OAuthUnavailable, OAuthVerifier, protected_resource_metadata
 from core.settings import Settings
@@ -522,7 +525,11 @@ def _base_url(settings: Settings) -> str:
 
 
 def _gateway(
-    settings: Settings, resilience: Resilience, metrics: Metrics, changes: ChangeHub
+    settings: Settings,
+    resilience: Resilience,
+    metrics: Metrics,
+    changes: ChangeHub,
+    elicitation: ElicitationStateCodec,
 ) -> Starlette:
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
@@ -546,6 +553,7 @@ def _gateway(
         metrics=metrics,
         oauth=oauth_meta,
         changes=changes,
+        elicitation=elicitation,
     )
 
 
@@ -555,9 +563,13 @@ def create(
     resilience: Resilience | None = None,
     metrics: Metrics | None = None,
     changes: ChangeHub | None = None,
+    elicitation: ElicitationStateCodec | None = None,
 ) -> Starlette:
     active_metrics = metrics or Metrics()
     active_changes = changes or default_hub()
+    active_elicitation = elicitation or ElicitationStateCodec(
+        lambda: Cipher(master_key.load(settings), Purpose.ELICITATION_STATE)
+    )
     gateway_lifespan = None
     active_resilience: Resilience | None = None
     routes: list[BaseRoute] = [Route("/livez", _live), Route("/readyz", _readiness())]
@@ -565,7 +577,9 @@ def create(
         active_resilience = resilience or Resilience(
             Policy(max_concurrent=settings.calls_at_once), metrics=active_metrics
         )
-        gateway = _gateway(settings, active_resilience, active_metrics, active_changes)
+        gateway = _gateway(
+            settings, active_resilience, active_metrics, active_changes, active_elicitation
+        )
         routes.append(Route("/mcp", gateway))
         routes.append(Route(GATEWAY_PATH, gateway))
         # Starlette no arranca por su cuenta las aplicaciones que contiene.
