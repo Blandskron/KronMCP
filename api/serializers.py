@@ -1,0 +1,255 @@
+"""Esquemas explícitos de entrada y salida de la API de administración v1.
+
+Ningún serializador escribe modelos: solo valida el cuerpo JSON y formatea la salida sin exponer
+secretos (salvo la clave de API una única vez al crearla).
+"""
+
+from typing import Any
+
+from rest_framework import serializers
+
+from access.api_keys import MAX_DAYS
+from access.policy import Permission, Role, RuleEffect
+from registry.models import PUBLIC_LENGTH, SLUG_LENGTH, URL_LENGTH
+from tenancy.models import NAME_LENGTH
+from tools.model import Effect
+
+
+class ErrorSerializer(serializers.Serializer[Any]):
+    code = serializers.CharField()
+    detail = serializers.CharField()
+
+
+# --- Organizaciones y proyectos
+
+
+class OrganizationCreateSerializer(serializers.Serializer[Any]):
+    name = serializers.CharField(max_length=NAME_LENGTH)
+
+
+class OrganizationSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class ProjectCreateSerializer(serializers.Serializer[Any]):
+    name = serializers.CharField(max_length=NAME_LENGTH)
+
+
+class ProjectSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    organization_id = serializers.UUIDField()
+    name = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+# --- Servidores y herramientas
+
+
+class CredentialInputSerializer(serializers.Serializer[Any]):
+    header = serializers.CharField(max_length=64, required=False, default="Authorization")
+    value = serializers.CharField(write_only=True)
+    bearer = serializers.BooleanField(required=False, default=False)
+
+
+class ServerCreateSerializer(serializers.Serializer[Any]):
+    slug = serializers.CharField(max_length=SLUG_LENGTH)
+    url = serializers.CharField(max_length=URL_LENGTH)
+    credential = CredentialInputSerializer(required=False, allow_null=True, default=None)
+
+
+class ServerCredentialUpdateSerializer(serializers.Serializer[Any]):
+    credential = CredentialInputSerializer(allow_null=True)
+
+
+class ServerSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    organization_id = serializers.UUIDField()
+    slug = serializers.CharField()
+    url = serializers.CharField()
+    has_credential = serializers.BooleanField()
+    protocol = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    checked_at = serializers.DateTimeField(allow_null=True)
+
+
+class RevisionSummarySerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    effects = serializers.ListField(
+        child=serializers.ChoiceField(choices=[e.value for e in Effect])
+    )
+    repeatable = serializers.BooleanField()
+    created_at = serializers.DateTimeField()
+
+
+class DifferenceSerializer(serializers.Serializer[Any]):
+    path = serializers.CharField()
+    before = serializers.CharField(allow_null=True)
+    after = serializers.CharField(allow_null=True)
+
+
+class ToolSummarySerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    server_id = serializers.UUIDField()
+    name = serializers.CharField()
+    state = serializers.CharField()
+    fingerprint = serializers.CharField()
+    public_name = serializers.CharField(allow_null=True)
+    accepted = RevisionSummarySerializer(allow_null=True)
+
+
+class ToolDetailSerializer(ToolSummarySerializer):
+    pending_differences = DifferenceSerializer(many=True)
+
+
+class ToolAcceptSerializer(serializers.Serializer[Any]):
+    fingerprint = serializers.CharField(max_length=64)
+    effects = serializers.ListField(
+        child=serializers.ChoiceField(choices=[e.value for e in Effect]),
+        min_length=1,
+    )
+    repeatable = serializers.BooleanField(required=False, default=False)
+
+
+class ToolPublishSerializer(serializers.Serializer[Any]):
+    alias = serializers.CharField(
+        max_length=PUBLIC_LENGTH, required=False, allow_blank=True, default=""
+    )
+
+
+class ToolPublishedSerializer(serializers.Serializer[Any]):
+    public_name = serializers.CharField()
+
+
+class GrantCreateSerializer(serializers.Serializer[Any]):
+    key_id = serializers.UUIDField()
+
+
+class GrantListSerializer(serializers.Serializer[Any]):
+    key_ids = serializers.ListField(child=serializers.UUIDField())
+
+
+# --- Gateways
+
+
+class GatewayCreateSerializer(serializers.Serializer[Any]):
+    slug = serializers.CharField(max_length=SLUG_LENGTH)
+    name = serializers.CharField(
+        max_length=NAME_LENGTH, required=False, allow_blank=True, default=""
+    )
+    project_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class GatewayToolEntrySerializer(serializers.Serializer[Any]):
+    tool_id = serializers.UUIDField()
+    public_name = serializers.CharField()
+
+
+class GatewaySerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    organization_id = serializers.UUIDField()
+    project_id = serializers.UUIDField(allow_null=True)
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    path = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class GatewayDetailSerializer(GatewaySerializer):
+    tools = GatewayToolEntrySerializer(many=True)
+
+
+class GatewayToolPublishSerializer(serializers.Serializer[Any]):
+    tool_id = serializers.UUIDField()
+    alias = serializers.CharField(
+        max_length=PUBLIC_LENGTH, required=False, allow_blank=True, default=""
+    )
+
+
+# --- Claves de API
+
+
+class ApiKeyCreateSerializer(serializers.Serializer[Any]):
+    project_id = serializers.UUIDField()
+    name = serializers.CharField(max_length=NAME_LENGTH)
+    days = serializers.IntegerField(min_value=1, max_value=MAX_DAYS)
+
+
+class ApiKeySerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    organization_id = serializers.UUIDField()
+    project_id = serializers.UUIDField()
+    name = serializers.CharField()
+    hint = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    expires_at = serializers.DateTimeField()
+    revoked_at = serializers.DateTimeField(allow_null=True)
+
+
+class ApiKeyCreatedSerializer(ApiKeySerializer):
+    secret = serializers.CharField(help_text="Se muestra una única vez al crear la clave.")
+
+
+# --- Miembros, roles y permisos finos
+
+
+class MemberCreateSerializer(serializers.Serializer[Any]):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+    name = serializers.CharField(
+        max_length=NAME_LENGTH, required=False, allow_blank=True, default=""
+    )
+    role = serializers.ChoiceField(
+        choices=[r.value for r in Role], required=False, allow_null=True, default=None
+    )
+
+
+class MemberSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    email = serializers.EmailField()
+    name = serializers.CharField()
+    is_active = serializers.BooleanField()
+    role = serializers.CharField(allow_null=True)
+    created_at = serializers.DateTimeField()
+
+
+class RoleAssignSerializer(serializers.Serializer[Any]):
+    role = serializers.ChoiceField(choices=[r.value for r in Role])
+
+
+class ScopedPermissionInputSerializer(serializers.Serializer[Any]):
+    permission = serializers.ChoiceField(choices=[p.value for p in Permission])
+    effect = serializers.ChoiceField(
+        choices=[e.value for e in RuleEffect], required=False, default=RuleEffect.ALLOW.value
+    )
+    server_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    tool_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class ScopedPermissionRemoveSerializer(serializers.Serializer[Any]):
+    permission = serializers.ChoiceField(choices=[p.value for p in Permission])
+    server_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    tool_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class ScopedPermissionSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    permission = serializers.CharField()
+    effect = serializers.CharField()
+    server_id = serializers.UUIDField(allow_null=True)
+    tool_id = serializers.UUIDField(allow_null=True)
+    created_at = serializers.DateTimeField()
+
+
+# --- Auditoría
+
+
+class AuditEventSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    action = serializers.CharField()
+    actor_type = serializers.CharField()
+    actor_id = serializers.UUIDField(allow_null=True)
+    target_id = serializers.CharField()
+    details = serializers.DictField(child=serializers.JSONField())
+    created_at = serializers.DateTimeField()

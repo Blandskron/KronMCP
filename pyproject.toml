@@ -18,6 +18,8 @@ dependencies = [
     "anyio>=4.16,<5",
     "cryptography>=51.0.1,<52",
     "django>=5.2.20,<5.3",
+    "djangorestframework>=3.18.3,<4",
+    "drf-spectacular>=0.30.0,<1",
     "httpx2>=2.18.2,<3",
     "jsonschema-rs>=0.40,<1",
     "mcp>=2.4.1,<2.5",
@@ -35,6 +37,7 @@ kronmcp = "config.cli:main"
 [dependency-groups]
 dev = [
     "django-stubs>=6.1.3,<6.2",
+    "djangorestframework-stubs>=3.18.2,<4",
     "mypy>=2,<3",
     "pytest>=9.2,<10",
     "pytest-django>=4.14,<5",
@@ -44,13 +47,13 @@ dev = [
 
 # Listas de permitidos: nada ajeno al producto entra en los paquetes.
 [tool.hatch.build.targets.wheel]
-packages = ["access", "audit", "config", "connectors", "console", "core", "engine", "gateway", "installation", "manifest", "registry", "tenancy", "tools", "upstream", "vault"]
+packages = ["access", "api", "audit", "config", "connectors", "console", "core", "engine", "gateway", "installation", "manifest", "registry", "tenancy", "tools", "upstream", "vault"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "docs/manual.md" = "config/manual.md"
 
 [tool.hatch.build.targets.sdist]
-only-include = ["access", "audit", "config", "connectors", "console", "core", "engine", "gateway", "installation", "manifest", "registry", "tenancy", "tools", "upstream", "vault"]
+only-include = ["access", "api", "audit", "config", "connectors", "console", "core", "engine", "gateway", "installation", "manifest", "registry", "tenancy", "tools", "upstream", "vault"]
 
 [tool.hatch.build.targets.sdist.force-include]
 "docs/manual.md" = "docs/manual.md"

@@ -73,6 +73,64 @@ ROUTES = {
         "entra una clave y ve solo lo concedido a ella en ese gateway; el cruce, en "
         "test_gateways.py"
     ),
+    "/api/v1/schema/": "contrato OpenAPI 3.1 de la API de administración; sin datos de clientes",
+    "/api/v1/organizations/": "lista solo las organizaciones del usuario; el cruce, en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/": "cruce con 404 probado en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/projects/": "cruce con 404 probado en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/servers/": "cruce con 404 probado en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/credential/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/tools/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/accept/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/publish/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/grants/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/grants/<uuid:key_id>/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/gateways/": "cruce con 404 probado en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/tools/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/tools/<uuid:tool_id>/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/tools/<uuid:tool_id>/grants/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    (
+        "/api/v1/organizations/<uuid:org_id>/gateways/<uuid:gateway_id>"
+        "/tools/<uuid:tool_id>/grants/<uuid:key_id>/"
+    ): "cruce con 404 probado en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/api-keys/": "cruce con 404 probado en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/api-keys/<uuid:key_id>/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/members/": "cruce con 404 probado en test_api.py",
+    "/api/v1/organizations/<uuid:org_id>/members/<uuid:user_id>/role/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/members/<uuid:user_id>/permissions/": (
+        "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/audit/": "cruce con 404 probado en test_api.py",
 }
 
 

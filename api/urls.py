@@ -1,0 +1,127 @@
+"""Rutas de la API de administración v1 bajo ``/api/v1/``."""
+
+from django.contrib.auth.decorators import login_not_required
+from django.urls import path
+from drf_spectacular.views import SpectacularJSONAPIView
+
+from api import views
+
+urlpatterns = [
+    path("schema/", login_not_required(SpectacularJSONAPIView.as_view()), name="api-v1-schema"),
+    path("organizations/", views.OrganizationListView.as_view(), name="api-v1-organizations"),
+    path(
+        "organizations/<uuid:org_id>/",
+        views.OrganizationDetailView.as_view(),
+        name="api-v1-organization-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/projects/",
+        views.ProjectListView.as_view(),
+        name="api-v1-projects",
+    ),
+    path(
+        "organizations/<uuid:org_id>/servers/",
+        views.ServerListView.as_view(),
+        name="api-v1-servers",
+    ),
+    path(
+        "organizations/<uuid:org_id>/servers/<uuid:server_id>/",
+        views.ServerDetailView.as_view(),
+        name="api-v1-server-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/servers/<uuid:server_id>/credential/",
+        views.ServerCredentialView.as_view(),
+        name="api-v1-server-credential",
+    ),
+    path(
+        "organizations/<uuid:org_id>/servers/<uuid:server_id>/tools/",
+        views.ServerToolListView.as_view(),
+        name="api-v1-server-tools",
+    ),
+    path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/",
+        views.ToolDetailView.as_view(),
+        name="api-v1-tool-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/accept/",
+        views.ToolAcceptView.as_view(),
+        name="api-v1-tool-accept",
+    ),
+    path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/publish/",
+        views.ToolPublishView.as_view(),
+        name="api-v1-tool-publish",
+    ),
+    path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/grants/",
+        views.ToolGrantListView.as_view(),
+        name="api-v1-tool-grants",
+    ),
+    path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/grants/<uuid:key_id>/",
+        views.ToolGrantDetailView.as_view(),
+        name="api-v1-tool-grant-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/gateways/",
+        views.GatewayListView.as_view(),
+        name="api-v1-gateways",
+    ),
+    path(
+        "organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/",
+        views.GatewayDetailView.as_view(),
+        name="api-v1-gateway-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/tools/",
+        views.GatewayToolListView.as_view(),
+        name="api-v1-gateway-tools",
+    ),
+    path(
+        "organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/tools/<uuid:tool_id>/",
+        views.GatewayToolDetailView.as_view(),
+        name="api-v1-gateway-tool-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/tools/<uuid:tool_id>/grants/",
+        views.GatewayGrantListView.as_view(),
+        name="api-v1-gateway-grants",
+    ),
+    path(
+        "organizations/<uuid:org_id>/gateways/<uuid:gateway_id>/tools/<uuid:tool_id>/grants/<uuid:key_id>/",
+        views.GatewayGrantDetailView.as_view(),
+        name="api-v1-gateway-grant-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/api-keys/",
+        views.ApiKeyListView.as_view(),
+        name="api-v1-api-keys",
+    ),
+    path(
+        "organizations/<uuid:org_id>/api-keys/<uuid:key_id>/",
+        views.ApiKeyDetailView.as_view(),
+        name="api-v1-api-key-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/members/",
+        views.MemberListView.as_view(),
+        name="api-v1-members",
+    ),
+    path(
+        "organizations/<uuid:org_id>/members/<uuid:user_id>/role/",
+        views.MemberRoleView.as_view(),
+        name="api-v1-member-role",
+    ),
+    path(
+        "organizations/<uuid:org_id>/members/<uuid:user_id>/permissions/",
+        views.MemberPermissionListView.as_view(),
+        name="api-v1-member-permissions",
+    ),
+    path(
+        "organizations/<uuid:org_id>/audit/",
+        views.AuditEventListView.as_view(),
+        name="api-v1-audit",
+    ),
+]

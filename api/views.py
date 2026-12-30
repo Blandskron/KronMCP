@@ -1,0 +1,1041 @@
+"""Vistas de la API de administración v1.
+
+Reglas invariables:
+- Llaman exclusivamente a los servicios de dominio; ninguna vista escribe modelos directamente.
+- Toda ruta de organización comprueba pertenencia y devuelve el mismo 404 para organizaciones o
+  recursos ajenos que para los inexistentes (SECURITY.md, A-02).
+- Nunca devuelven secretos guardados ni credenciales de servidores.
+"""
+
+from typing import Any
+from uuid import UUID
+
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import status
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from access.api_keys import create_key, revoke_key
+from access.models import ApiKey, Membership, ScopedPermission, User
+from access.permissions import (
+    assign_role,
+    authorize,
+    remove_permission,
+    remove_role,
+    set_permission,
+)
+from access.policy import Permission
+from access.services import NewUser, NotAllowed, create_account
+from api import serializers as s
+from audit.models import Event
+from audit.services import Actor
+from core.secret import Secret
+from registry.gateways import (
+    create_gateway,
+    gateway_path,
+    grant_in_gateway,
+    publish_to_gateway,
+    remove_gateway,
+    unpublish_from_gateway,
+    withdraw_from_gateway,
+)
+from registry.models import Gateway, GatewayTool, Grant, McpServer, ServerTool
+from registry.publishing import grant_tool, publish_tool, unpublish_tool, withdraw_tool
+from registry.services import (
+    accept_tool,
+    create_server,
+    pending_differences,
+    remove_server,
+    replace_credential,
+)
+from tenancy.models import Organization, Project
+from tenancy.services import create_organization, create_project
+from tools.model import Effect
+from tools.server import Credential
+
+
+def _user(request: Request) -> User:
+    user = request.user
+    if not isinstance(user, User) or not user.is_authenticated or not user.is_active:
+        raise NotAllowed
+    return user
+
+
+def _organization(request: Request, org_id: UUID) -> Organization:
+    """Devuelve la organización si quien llama pertenece a ella o es admin; si no, 404."""
+    user = _user(request)
+    org = Organization.objects.filter(pk=org_id).first()
+    if org is None:
+        raise Http404
+    if user.is_admin:
+        return org
+    belongs = (
+        user.organization_id == org.id
+        or Membership.objects.in_organization(org).filter(user=user).exists()
+        or ScopedPermission.objects.in_organization(org).filter(user=user).exists()
+    )
+    if not belongs:
+        raise Http404
+    return org
+
+
+def _credential(data: dict[str, Any] | None) -> Credential | None:
+    if data is None:
+        return None
+    secret = Secret(str(data["value"]))
+    if data.get("bearer"):
+        return Credential.bearer(secret)
+    return Credential(str(data.get("header") or "Authorization"), secret)
+
+
+def _server_payload(server: McpServer) -> dict[str, Any]:
+    return {
+        "id": server.id,
+        "organization_id": server.organization_id,
+        "slug": server.slug,
+        "url": server.url,
+        "has_credential": bool(server.credential),
+        "protocol": server.protocol,
+        "created_at": server.created_at,
+        "checked_at": server.checked_at,
+    }
+
+
+def _tool_payload(tool: ServerTool, *, with_differences: bool = False) -> dict[str, Any]:
+    accepted = None
+    if tool.accepted is not None:
+        accepted = {
+            "id": tool.accepted.id,
+            "effects": list(tool.accepted.effects),
+            "repeatable": tool.accepted.repeatable,
+            "created_at": tool.accepted.created_at,
+        }
+    payload: dict[str, Any] = {
+        "id": tool.id,
+        "server_id": tool.server_id,
+        "name": tool.name,
+        "state": tool.state.value,
+        "fingerprint": tool.fingerprint,
+        "public_name": tool.public_name,
+        "accepted": accepted,
+    }
+    if with_differences:
+        payload["pending_differences"] = [
+            {"path": diff.path, "before": diff.before, "after": diff.after}
+            for diff in pending_differences(tool)
+        ]
+    return payload
+
+
+def _gateway_payload(gateway: Gateway, *, tools: list[GatewayTool] | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "id": gateway.id,
+        "organization_id": gateway.organization_id,
+        "project_id": gateway.project_id,
+        "slug": gateway.slug,
+        "name": gateway.name,
+        "path": gateway_path(gateway),
+        "created_at": gateway.created_at,
+    }
+    if tools is not None:
+        payload["tools"] = [
+            {"tool_id": item.tool_id, "public_name": item.public_name} for item in tools
+        ]
+    return payload
+
+
+def _api_key_payload(key: ApiKey, *, secret: str | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "id": key.id,
+        "organization_id": key.organization_id,
+        "project_id": key.project_id,
+        "name": key.name,
+        "hint": key.hint,
+        "created_at": key.created_at,
+        "expires_at": key.expires_at,
+        "revoked_at": key.revoked_at,
+    }
+    if secret is not None:
+        payload["secret"] = secret
+    return payload
+
+
+def _org_member(org: Organization, user_id: UUID) -> User:
+    """Solo usuarios vinculados a esta organización; cualquier otro devuelve 404."""
+    member = (
+        User.objects.filter(pk=user_id)
+        .filter(
+            Q(organization_id=org.id)
+            | Q(memberships__organization_id=org.id)
+            | Q(scoped_permissions__organization_id=org.id)
+        )
+        .distinct()
+        .first()
+    )
+    if member is None:
+        raise Http404
+    return member
+
+
+class AdminView(APIView):
+    """Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP."""
+
+    authentication_classes = (SessionAuthentication,)
+    permission_classes = (IsAuthenticated,)
+    # Evita que LoginRequiredMiddleware redirija con 302 a /login/; DRF responde JSON 403.
+    login_required = False
+
+
+# --- Organizaciones y proyectos
+
+
+class OrganizationListView(AdminView):
+    @extend_schema(
+        operation_id="list_organizations",
+        summary="Lista las organizaciones accesibles por la persona autenticada.",
+        responses={200: s.OrganizationSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        user = _user(request)
+        if user.is_admin:
+            orgs = Organization.objects.order_by("created_at")
+        else:
+            orgs = (
+                Organization.objects.filter(
+                    Q(pk=user.organization_id)
+                    | Q(memberships__user=user)
+                    | Q(scopedpermissions__user=user)
+                )
+                .distinct()
+                .order_by("created_at")
+            )
+        data = [{"id": o.id, "name": o.name, "created_at": o.created_at} for o in orgs]
+        return Response(s.OrganizationSerializer(data, many=True).data)
+
+    @extend_schema(
+        operation_id="create_organization",
+        summary="Crea una organización (solo administración de instancia).",
+        request=s.OrganizationCreateSerializer,
+        responses={201: s.OrganizationSerializer, 400: s.ErrorSerializer, 403: s.ErrorSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        user = _user(request)
+        if not user.is_admin:
+            raise NotAllowed
+        body = s.OrganizationCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        org = create_organization(body.validated_data["name"], Actor.user(user.id))
+        return Response(
+            s.OrganizationSerializer(
+                {"id": org.id, "name": org.name, "created_at": org.created_at}
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class OrganizationDetailView(AdminView):
+    @extend_schema(
+        operation_id="get_organization",
+        summary="Devuelve una organización si quien llama pertenece a ella.",
+        responses={200: s.OrganizationSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.ORG_VIEW, org)
+        return Response(
+            s.OrganizationSerializer(
+                {"id": org.id, "name": org.name, "created_at": org.created_at}
+            ).data
+        )
+
+
+class ProjectListView(AdminView):
+    @extend_schema(
+        operation_id="list_projects",
+        summary="Lista los proyectos de la organización.",
+        responses={200: s.ProjectSerializer(many=True)},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org)
+        rows = Project.objects.in_organization(org).order_by("created_at")
+        data = [
+            {
+                "id": p.id,
+                "organization_id": p.organization_id,
+                "name": p.name,
+                "created_at": p.created_at,
+            }
+            for p in rows
+        ]
+        return Response(s.ProjectSerializer(data, many=True).data)
+
+    @extend_schema(
+        operation_id="create_project",
+        summary="Crea un proyecto en la organización.",
+        request=s.ProjectCreateSerializer,
+        responses={
+            201: s.ProjectSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            409: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        actor = authorize(_user(request), Permission.PROJECT_MANAGE, org)
+        body = s.ProjectCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        project = create_project(org, body.validated_data["name"], actor)
+        return Response(
+            s.ProjectSerializer(
+                {
+                    "id": project.id,
+                    "organization_id": project.organization_id,
+                    "name": project.name,
+                    "created_at": project.created_at,
+                }
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+# --- Servidores
+
+
+class ServerListView(AdminView):
+    @extend_schema(
+        operation_id="list_servers",
+        summary="Lista los servidores MCP o API registrados en la organización.",
+        responses={200: s.ServerSerializer(many=True)},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org)
+        rows = McpServer.objects.in_organization(org).order_by("slug")
+        return Response(s.ServerSerializer([_server_payload(row) for row in rows], many=True).data)
+
+    @extend_schema(
+        operation_id="create_server",
+        summary="Registra un servidor ajeno en la organización sin publicar sus herramientas.",
+        request=s.ServerCreateSerializer,
+        responses={
+            201: s.ServerSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            409: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        body = s.ServerCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        server = create_server(
+            org,
+            data["slug"],
+            data["url"],
+            _credential(data.get("credential")),
+            _user(request),
+        )
+        return Response(
+            s.ServerSerializer(_server_payload(server)).data, status=status.HTTP_201_CREATED
+        )
+
+
+class ServerDetailView(AdminView):
+    @extend_schema(
+        operation_id="get_server",
+        summary="Devuelve los datos de un servidor sin su credencial.",
+        responses={200: s.ServerSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID, server_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        server = get_object_or_404(McpServer.objects.in_organization(org), pk=server_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org, server_id=server.id)
+        return Response(s.ServerSerializer(_server_payload(server)).data)
+
+    @extend_schema(
+        operation_id="delete_server",
+        summary="Elimina un servidor junto con su credencial, herramientas y concesiones.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, server_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        server = get_object_or_404(McpServer.objects.in_organization(org), pk=server_id)
+        remove_server(server, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ServerCredentialView(AdminView):
+    @extend_schema(
+        operation_id="replace_server_credential",
+        summary="Sustituye o borra la credencial cifrada de un servidor.",
+        request=s.ServerCredentialUpdateSerializer,
+        responses={
+            204: None,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def put(self, request: Request, org_id: UUID, server_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        server = get_object_or_404(McpServer.objects.in_organization(org), pk=server_id)
+        body = s.ServerCredentialUpdateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        replace_credential(server, _credential(body.validated_data["credential"]), _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Herramientas, aceptación, publicación y concesiones en /mcp
+
+
+class ServerToolListView(AdminView):
+    @extend_schema(
+        operation_id="list_server_tools",
+        summary="Lista las herramientas ofrecidas y aceptadas de un servidor.",
+        responses={200: s.ToolSummarySerializer(many=True), 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID, server_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        server = get_object_or_404(McpServer.objects.in_organization(org), pk=server_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org, server_id=server.id)
+        rows = (
+            ServerTool.objects.in_organization(org)
+            .filter(server=server)
+            .select_related("accepted")
+            .order_by("name")
+        )
+        return Response(
+            s.ToolSummarySerializer([_tool_payload(row) for row in rows], many=True).data
+        )
+
+
+class ToolDetailView(AdminView):
+    @extend_schema(
+        operation_id="get_tool",
+        summary="Detalle de una herramienta, su revisión aceptada y diferencias pendientes.",
+        responses={200: s.ToolDetailSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related("accepted", "server"),
+            pk=tool_id,
+        )
+        authorize(
+            _user(request), Permission.SERVER_VIEW, org, server_id=tool.server_id, tool_id=tool.id
+        )
+        return Response(s.ToolDetailSerializer(_tool_payload(tool, with_differences=True)).data)
+
+
+class ToolAcceptView(AdminView):
+    @extend_schema(
+        operation_id="accept_tool",
+        summary="Acepta la huella leída de una herramienta con su clasificación de efectos.",
+        request=s.ToolAcceptSerializer,
+        responses={
+            200: s.RevisionSummarySerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related("organization"), pk=tool_id
+        )
+        body = s.ToolAcceptSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        revision = accept_tool(
+            tool,
+            data["fingerprint"],
+            [Effect(item) for item in data["effects"]],
+            _user(request),
+            repeatable=data["repeatable"],
+        )
+        return Response(
+            s.RevisionSummarySerializer(
+                {
+                    "id": revision.id,
+                    "effects": list(revision.effects),
+                    "repeatable": revision.repeatable,
+                    "created_at": revision.created_at,
+                }
+            ).data
+        )
+
+
+class ToolPublishView(AdminView):
+    @extend_schema(
+        operation_id="publish_tool",
+        summary="Publica o renombra una herramienta aceptada en el extremo general /mcp.",
+        request=s.ToolPublishSerializer,
+        responses={
+            200: s.ToolPublishedSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+            409: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related("organization", "server"),
+            pk=tool_id,
+        )
+        body = s.ToolPublishSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        public_name = publish_tool(tool, _user(request), alias=body.validated_data["alias"])
+        return Response(s.ToolPublishedSerializer({"public_name": public_name}).data)
+
+    @extend_schema(
+        operation_id="unpublish_tool",
+        summary="Despublica una herramienta de /mcp y retira sus concesiones.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related("organization"), pk=tool_id
+        )
+        unpublish_tool(tool, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ToolGrantListView(AdminView):
+    @extend_schema(
+        operation_id="list_tool_grants",
+        summary="Lista las claves que tienen concedida la herramienta en /mcp.",
+        responses={200: s.GrantListSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(ServerTool.objects.in_organization(org), pk=tool_id)
+        authorize(
+            _user(request), Permission.SERVER_VIEW, org, server_id=tool.server_id, tool_id=tool.id
+        )
+        key_ids = list(
+            Grant.objects.in_organization(org).filter(tool=tool).values_list("key_id", flat=True)
+        )
+        return Response(s.GrantListSerializer({"key_ids": key_ids}).data)
+
+    @extend_schema(
+        operation_id="grant_tool",
+        summary="Concede una herramienta publicada en /mcp a una clave de API.",
+        request=s.GrantCreateSerializer,
+        responses={
+            204: None,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related("organization"), pk=tool_id
+        )
+        body = s.GrantCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        key = get_object_or_404(
+            ApiKey.objects.in_organization(org), pk=body.validated_data["key_id"]
+        )
+        grant_tool(tool, key, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ToolGrantDetailView(AdminView):
+    @extend_schema(
+        operation_id="withdraw_tool",
+        summary="Retira a una clave el uso de una herramienta en /mcp.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, tool_id: UUID, key_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related("organization"), pk=tool_id
+        )
+        key = get_object_or_404(ApiKey.objects.in_organization(org), pk=key_id)
+        withdraw_tool(tool, key, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Gateways dedicados (/g/<id>/mcp)
+
+
+class GatewayListView(AdminView):
+    @extend_schema(
+        operation_id="list_gateways",
+        summary="Lista los gateways dedicados de la organización.",
+        responses={200: s.GatewaySerializer(many=True)},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org)
+        rows = Gateway.objects.in_organization(org).order_by("slug")
+        return Response(
+            s.GatewaySerializer([_gateway_payload(row) for row in rows], many=True).data
+        )
+
+    @extend_schema(
+        operation_id="create_gateway",
+        summary="Crea un gateway MCP para la organización, un proyecto o una aplicación.",
+        request=s.GatewayCreateSerializer,
+        responses={
+            201: s.GatewaySerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+            409: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        body = s.GatewayCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        project = (
+            get_object_or_404(Project.objects.in_organization(org), pk=data["project_id"])
+            if data["project_id"] is not None
+            else None
+        )
+        gateway = create_gateway(
+            org, data["slug"], _user(request), project=project, name=data["name"]
+        )
+        return Response(
+            s.GatewaySerializer(_gateway_payload(gateway)).data, status=status.HTTP_201_CREATED
+        )
+
+
+class GatewayDetailView(AdminView):
+    @extend_schema(
+        operation_id="get_gateway",
+        summary="Devuelve un gateway dedicado y sus herramientas publicadas.",
+        responses={200: s.GatewayDetailSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID, gateway_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org)
+        gateway = get_object_or_404(Gateway.objects.in_organization(org), pk=gateway_id)
+        gw_tools = list(
+            GatewayTool.objects.in_organization(org).filter(gateway=gateway).order_by("public_name")
+        )
+        return Response(s.GatewayDetailSerializer(_gateway_payload(gateway, tools=gw_tools)).data)
+
+    @extend_schema(
+        operation_id="delete_gateway",
+        summary="Retira un gateway dedicado junto con sus publicaciones y concesiones.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, gateway_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        gateway = get_object_or_404(
+            Gateway.objects.in_organization(org).select_related("organization"), pk=gateway_id
+        )
+        remove_gateway(gateway, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class GatewayToolListView(AdminView):
+    @extend_schema(
+        operation_id="publish_gateway_tool",
+        summary="Publica o renombra una herramienta aceptada en este gateway.",
+        request=s.GatewayToolPublishSerializer,
+        responses={
+            200: s.ToolPublishedSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+            409: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, gateway_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        gateway = get_object_or_404(
+            Gateway.objects.in_organization(org).select_related("organization"), pk=gateway_id
+        )
+        body = s.GatewayToolPublishSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related("server"),
+            pk=body.validated_data["tool_id"],
+        )
+        public_name = publish_to_gateway(
+            gateway, tool, _user(request), alias=body.validated_data["alias"]
+        )
+        return Response(s.ToolPublishedSerializer({"public_name": public_name}).data)
+
+
+class GatewayToolDetailView(AdminView):
+    @extend_schema(
+        operation_id="unpublish_gateway_tool",
+        summary="Retira una herramienta de este gateway y sus concesiones en él.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, gateway_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        gateway = get_object_or_404(
+            Gateway.objects.in_organization(org).select_related("organization"), pk=gateway_id
+        )
+        tool = get_object_or_404(ServerTool.objects.in_organization(org), pk=tool_id)
+        unpublish_from_gateway(gateway, tool, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class GatewayGrantListView(AdminView):
+    @extend_schema(
+        operation_id="grant_gateway_tool",
+        summary="Concede una herramienta publicada en este gateway a una clave compatible.",
+        request=s.GrantCreateSerializer,
+        responses={
+            204: None,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, gateway_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        gateway = get_object_or_404(
+            Gateway.objects.in_organization(org).select_related("organization"), pk=gateway_id
+        )
+        tool = get_object_or_404(ServerTool.objects.in_organization(org), pk=tool_id)
+        body = s.GrantCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        key = get_object_or_404(
+            ApiKey.objects.in_organization(org), pk=body.validated_data["key_id"]
+        )
+        grant_in_gateway(gateway, tool, key, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class GatewayGrantDetailView(AdminView):
+    @extend_schema(
+        operation_id="withdraw_gateway_tool",
+        summary="Retira a una clave una herramienta dentro de este gateway.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(
+        self, request: Request, org_id: UUID, gateway_id: UUID, tool_id: UUID, key_id: UUID
+    ) -> Response:
+        org = _organization(request, org_id)
+        gateway = get_object_or_404(
+            Gateway.objects.in_organization(org).select_related("organization"), pk=gateway_id
+        )
+        tool = get_object_or_404(ServerTool.objects.in_organization(org), pk=tool_id)
+        key = get_object_or_404(ApiKey.objects.in_organization(org), pk=key_id)
+        withdraw_from_gateway(gateway, tool, key, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Claves de API
+
+
+class ApiKeyListView(AdminView):
+    @extend_schema(
+        operation_id="list_api_keys",
+        summary="Lista las claves de API de la organización (solo pista, nunca el secreto).",
+        responses={200: s.ApiKeySerializer(many=True)},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.API_KEY_VIEW, org)
+        rows = ApiKey.objects.in_organization(org).order_by("-created_at")
+        return Response(s.ApiKeySerializer([_api_key_payload(row) for row in rows], many=True).data)
+
+    @extend_schema(
+        operation_id="create_api_key",
+        summary="Crea una clave de API para un proyecto y muestra su secreto una única vez.",
+        request=s.ApiKeyCreateSerializer,
+        responses={
+            201: s.ApiKeyCreatedSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        body = s.ApiKeyCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        project = get_object_or_404(
+            Project.objects.in_organization(org).select_related("organization"),
+            pk=data["project_id"],
+        )
+        key, secret = create_key(project, data["name"], data["days"], _user(request))
+        return Response(
+            s.ApiKeyCreatedSerializer(_api_key_payload(key, secret=secret.reveal())).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ApiKeyDetailView(AdminView):
+    @extend_schema(
+        operation_id="revoke_api_key",
+        summary="Revoca de inmediato y para siempre una clave de API.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, key_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        key = get_object_or_404(
+            ApiKey.objects.in_organization(org).select_related("organization"), pk=key_id
+        )
+        revoke_key(key, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Miembros, roles y permisos finos
+
+
+class MemberListView(AdminView):
+    @extend_schema(
+        operation_id="list_members",
+        summary="Lista las cuentas vinculadas a la organización con su rol actual.",
+        responses={200: s.MemberSerializer(many=True)},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.MEMBER_VIEW, org)
+        memberships = {
+            m.user_id: m.role
+            for m in Membership.objects.in_organization(org).only("user_id", "role")
+        }
+        users = (
+            User.objects.filter(
+                Q(organization_id=org.id)
+                | Q(memberships__organization_id=org.id)
+                | Q(scoped_permissions__organization_id=org.id)
+            )
+            .distinct()
+            .order_by("created_at")
+        )
+        data = [
+            {
+                "id": u.id,
+                "email": u.email,
+                "name": u.name,
+                "is_active": u.is_active,
+                "role": memberships.get(u.id),
+                "created_at": u.created_at,
+            }
+            for u in users
+        ]
+        return Response(s.MemberSerializer(data, many=True).data)
+
+    @extend_schema(
+        operation_id="create_member",
+        summary="Crea una cuenta local en la organización (sin permisos salvo rol explícito).",
+        request=s.MemberCreateSerializer,
+        responses={201: s.MemberSerializer, 400: s.ErrorSerializer, 403: s.ErrorSerializer},
+    )
+    def post(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        body = s.MemberCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        created = create_account(
+            NewUser(data["email"], Secret(data["password"]), data["name"]),
+            org,
+            _user(request),
+            role=data["role"],
+        )
+        return Response(
+            s.MemberSerializer(
+                {
+                    "id": created.id,
+                    "email": created.email,
+                    "name": created.name,
+                    "is_active": created.is_active,
+                    "role": data["role"],
+                    "created_at": created.created_at,
+                }
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MemberRoleView(AdminView):
+    @extend_schema(
+        operation_id="assign_member_role",
+        summary="Asigna o cambia el rol de una persona dentro de la organización.",
+        request=s.RoleAssignSerializer,
+        responses={
+            204: None,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def put(self, request: Request, org_id: UUID, user_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        member = _org_member(org, user_id)
+        body = s.RoleAssignSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        assign_role(member, org, body.validated_data["role"], _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        operation_id="remove_member_role",
+        summary="Retira el rol de una persona en la organización.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, user_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        member = _org_member(org, user_id)
+        remove_role(member, org, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MemberPermissionListView(AdminView):
+    @extend_schema(
+        operation_id="list_member_permissions",
+        summary="Lista las reglas finas de una persona en la organización.",
+        responses={200: s.ScopedPermissionSerializer(many=True), 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID, user_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.MEMBER_VIEW, org)
+        member = _org_member(org, user_id)
+        rows = (
+            ScopedPermission.objects.in_organization(org).filter(user=member).order_by("created_at")
+        )
+        data = [
+            {
+                "id": r.id,
+                "permission": r.permission,
+                "effect": r.effect,
+                "server_id": r.server_id,
+                "tool_id": r.tool_id,
+                "created_at": r.created_at,
+            }
+            for r in rows
+        ]
+        return Response(s.ScopedPermissionSerializer(data, many=True).data)
+
+    @extend_schema(
+        operation_id="set_member_permission",
+        summary="Declara una regla fina (allow/deny) por organización, servidor o herramienta.",
+        request=s.ScopedPermissionInputSerializer,
+        responses={
+            200: s.ScopedPermissionSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, user_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        member = _org_member(org, user_id)
+        body = s.ScopedPermissionInputSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        rule = set_permission(
+            member,
+            org,
+            data["permission"],
+            effect=data["effect"],
+            server_id=data["server_id"],
+            tool_id=data["tool_id"],
+            by=_user(request),
+        )
+        return Response(
+            s.ScopedPermissionSerializer(
+                {
+                    "id": rule.id,
+                    "permission": rule.permission,
+                    "effect": rule.effect,
+                    "server_id": rule.server_id,
+                    "tool_id": rule.tool_id,
+                    "created_at": rule.created_at,
+                }
+            ).data
+        )
+
+    @extend_schema(
+        operation_id="remove_member_permission",
+        summary="Elimina una regla fina concreta de una persona.",
+        request=s.ScopedPermissionRemoveSerializer,
+        responses={
+            204: None,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def delete(self, request: Request, org_id: UUID, user_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        member = _org_member(org, user_id)
+        body = s.ScopedPermissionRemoveSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        remove_permission(
+            member,
+            org,
+            data["permission"],
+            server_id=data["server_id"],
+            tool_id=data["tool_id"],
+            by=_user(request),
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Auditoría
+
+
+class AuditEventListView(AdminView):
+    @extend_schema(
+        operation_id="list_audit_events",
+        summary="Lista los eventos de auditoría de la organización (más recientes primero).",
+        parameters=[
+            OpenApiParameter(
+                name="limit",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Número máximo de eventos (1 a 200; por defecto 50).",
+            )
+        ],
+        responses={200: s.AuditEventSerializer(many=True), 400: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.AUDIT_VIEW, org)
+        raw_limit = request.query_params.get("limit", "50")
+        try:
+            limit = int(raw_limit)
+        except ValueError:
+            return Response(
+                {"code": "invalid_limit", "detail": "limit debe ser un entero entre 1 y 200."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not 1 <= limit <= 200:
+            return Response(
+                {"code": "invalid_limit", "detail": "limit debe ser un entero entre 1 y 200."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        rows = Event.objects.filter(organization_id=org.id).order_by("-id")[:limit]
+        data = [
+            {
+                "id": e.id,
+                "action": e.action,
+                "actor_type": e.actor_type,
+                "actor_id": e.actor_id,
+                "target_id": e.target_id,
+                "details": e.details,
+                "created_at": e.created_at,
+            }
+            for e in rows
+        ]
+        return Response(s.AuditEventSerializer(data, many=True).data)

@@ -1,6 +1,7 @@
 # Lista de permitidos: lo que no aparece aquí no llega a la construcción.
 *
 !access
+!api
 !audit
 !config
 !connectors

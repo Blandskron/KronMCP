@@ -44,6 +44,7 @@ EXTERNAL: dict[str, set[str]] = {
     "audit": {"django"},
     "tenancy": {"django"},
     "access": {"django"},
+    "api": {"django", "rest_framework", "drf_spectacular"},
     "console": {"django"},
     "vault": {"django"},
     "installation": {"django"},
