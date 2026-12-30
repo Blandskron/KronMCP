@@ -16,6 +16,7 @@
 !tools
 !upstream
 !vault
+!packages/kronmcp-connector
 !docs/manual.md
 !pyproject.toml
 !uv.lock

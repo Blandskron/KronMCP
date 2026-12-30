@@ -22,6 +22,7 @@ dependencies = [
     "drf-spectacular>=0.30.0,<1",
     "httpx2>=2.18.2,<3",
     "jsonschema-rs>=0.40,<1",
+    "kronmcp-connector",
     "mcp>=2.4.1,<2.5",
     "opentelemetry-api>=1.46.2,<2",
     "opentelemetry-sdk>=1.46.2,<2",
@@ -34,6 +35,12 @@ dependencies = [
 
 [project.scripts]
 kronmcp = "config.cli:main"
+
+[tool.uv.workspace]
+members = ["packages/kronmcp-connector"]
+
+[tool.uv.sources]
+kronmcp-connector = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -61,7 +68,7 @@ only-include = ["access", "api", "audit", "config", "connectors", "console", "co
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".", "tests", "deploy"]
+pythonpath = [".", "tests", "deploy", "examples/connector-status"]
 addopts = ["--strict-markers", "--strict-config"]
 DJANGO_SETTINGS_MODULE = "kronmcp_test_settings"
 filterwarnings = ["error"]
@@ -86,7 +93,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.mypy]
 files = ["."]
 exclude = ["^dist/", "^build/", "^.venv/"]
-mypy_path = ["tests", "deploy"]
+mypy_path = ["tests", "deploy", "packages/kronmcp-connector", "examples/connector-status"]
 strict = true
 plugins = ["mypy_django_plugin.main"]
 

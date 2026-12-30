@@ -81,7 +81,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |
 | `gateway` | Servidor MCP que ven los clientes. Puro | `core`, `tools`, `engine` |
-| `connectors` | API y servicios como herramientas: OpenAPI 3.0/3.1, REST escrito a mano, GraphQL con consultas fijadas y KronRAG opcional; el resto, en E4. Puro | `core`, `tools` |
+| `connectors` | API y servicios como herramientas: OpenAPI 3.0/3.1, REST escrito a mano, GraphQL con consultas fijadas, KronRAG opcional y el hospedador `ConnectorHost` sobre el paquete independiente `kronmcp-connector`. Puro | `core`, `tools` |
 | `runner` | Hablar con el proceso aislado que ejecuta STDIO y código (E4). Puro | `core`, `tools` |
 | `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
@@ -432,9 +432,9 @@ Las herramientas van por MCP. A2A se evaluará para agentes que conversan y tard
 
 ### ADR-17. Un conector es un paquete aparte
 
-Se instala por separado, declara sus destinos, permisos y secretos, y no toca el núcleo. Los de terceros irán en el runner. Antes de escribir uno se mira si ya hay un servidor MCP oficial: entonces basta con registrarlo.
+Se instala por separado, declara sus destinos, permisos y secretos, y no toca el núcleo. El contrato vive en el paquete independiente `kronmcp-connector` ([packages/kronmcp-connector](../packages/kronmcp-connector)), sin dependencias externas y con su propia suite de conformidad (`run_conformance` / `assert_conformance`); KronMCP lo adapta a `Discovery` e `Invoke` mediante [ConnectorHost](../connectors/host.py) sin modificar `engine`. Los de terceros sin confianza correrán además en el runner (`T3-01`). Antes de escribir uno se mira si ya hay un servidor MCP oficial: entonces basta con registrarlo.
 
-- **Revisar si** el contrato, en T3-06, obliga a cambiar el núcleo.
+- **Comprobado:** el contrato encaja directamente sobre `Invoke` y `Discovery` sin cambiar el motor ni `core` (salvo `Guard.resolve_host` para destinos TCP).
 
 ### ADR-18. La clave maestra es un archivo fuera de la base
 
