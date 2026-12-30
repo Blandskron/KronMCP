@@ -87,7 +87,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
 | `tenancy` | Organización y proyecto: de quién es cada dato | `core`, `audit` |
 | `access` | Cuentas, sesión, bloqueo de intentos, claves de API, roles y permisos finos | `core`, `audit`, `tenancy` |
-| `registry` | Servidores, credenciales, herramientas, revisiones, publicaciones y permisos | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
+| `registry` | Servidores, credenciales, herramientas, revisiones, gateways, publicaciones y permisos | `core`, `tools`, `audit`, `vault`, `tenancy`, `access` |
 | `manifest` | `kronmcp.toml`: leerlo, comprobarlo y llevar la instancia a lo que dice | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
 | `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar, crear el primer administrador, y copiar y restaurar la base | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
 | `console` | Páginas de alta y de entrada. Las demás pantallas (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
@@ -188,6 +188,14 @@ Hacen falta las dos cosas. Lo hace [el archivo](#adr-22-la-integración-se-descr
 - **Se lee en cada petición**, junto con la clave: retirar algo se nota en la siguiente. Si la base no responde, nadie entra.
 - **Se sirve lo último que se aceptó.** Un cambio del servidor no llega a los clientes hasta aceptarlo. Si deja de ofrecer la herramienta, se deja de servir.
 - **Despublicar retira los permisos.** Publicarla otra vez no los devuelve.
+
+### Varios gateways
+
+Además del extremo general `/mcp`, una organización puede crear varios gateways dedicados ([gateways.py](../registry/gateways.py)): para toda la organización, para un proyecto concreto o varios dentro del mismo proyecto para distintas aplicaciones.
+
+- **Cada gateway tiene su dirección propia** (`/g/<id>/mcp`), sus herramientas publicadas, sus propios alias (manteniendo siempre el prefijo del servidor) y sus propias concesiones a claves.
+- **Aislamiento total.** Nada publicado o concedido en un gateway se ve ni se puede invocar desde otro ni desde `/mcp`, ni siquiera con la misma clave.
+- **Alcance estricto.** Un gateway de proyecto solo admite claves de ese proyecto; cualquier clave de otro proyecto, de otra organización, o dirigida a un gateway inexistente o mal formado recibe el mismo `401`, sin delatar si existe.
 
 ### Auditoría de administración
 

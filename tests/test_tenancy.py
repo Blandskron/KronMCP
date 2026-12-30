@@ -51,6 +51,7 @@ ACROSS = {
     "tenancy/scope.py": "define la regla",
     "access/api_keys.py": "la clave dice de qué organización es; antes no se sabe",
     "manifest/services.py": "quien instala dice qué proyecto es; antes no hay organización",
+    "registry/gateways.py": "lo mismo: lee lo concedido a una clave ya comprobada en su gateway",
     "registry/publishing.py": "lo mismo: lee lo concedido a una clave ya comprobada",
     "vault/services.py": "rotar la clave maestra o comprobar una copia revisa lo de todas",
     "config/asgi.py": "pregunta si la base responde",
@@ -65,6 +66,10 @@ ROUTES = {
     "/livez": "solo dice que el proceso responde",
     "/readyz": "solo dice si la base responde",
     "/mcp": "entra una clave y ve solo lo concedido a ella; el cruce, en test_publishing.py",
+    "/g/{gateway}/mcp": (
+        "entra una clave y ve solo lo concedido a ella en ese gateway; el cruce, en "
+        "test_gateways.py"
+    ),
 }
 
 

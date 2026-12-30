@@ -20,6 +20,8 @@ from core.secret import Secret
 from registry.models import (
     SLUG_LENGTH,
     URL_LENGTH,
+    GatewayGrant,
+    GatewayTool,
     Grant,
     McpServer,
     Revision,
@@ -146,6 +148,10 @@ def remove_server(server: McpServer, by: Author) -> None:
     actor = authorize(by, Permission.SERVER_MANAGE, server.organization, server_id=server.pk)
     current = _locked(server)
     tools = ServerTool.objects.in_organization(server.organization).filter(server=current)
+    GatewayGrant.objects.in_organization(server.organization).filter(
+        gateway_tool__tool__server=current
+    ).delete()
+    GatewayTool.objects.in_organization(server.organization).filter(tool__server=current).delete()
     Grant.objects.in_organization(server.organization).filter(tool__server=current).delete()
     tools.update(accepted=None)
     Revision.objects.in_organization(server.organization).filter(tool__server=current).delete()

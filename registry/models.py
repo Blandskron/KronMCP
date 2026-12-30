@@ -6,7 +6,7 @@ from django.db import models
 
 from access.models import ApiKey
 from core.cipher import Purpose
-from tenancy.models import OrganizationOwned
+from tenancy.models import NAME_LENGTH, OrganizationOwned, Project
 from tools.model import Definition, fingerprint
 from vault.fields import SealedField
 
@@ -116,6 +116,65 @@ class Grant(OrganizationOwned):
 
     class Meta:
         constraints = (models.UniqueConstraint(fields=("tool", "key"), name="grant_unique"),)
+
+    def __str__(self) -> str:
+        return str(self.id)
+
+
+class Gateway(OrganizationOwned):
+    """Un extremo MCP propio de una organización, un proyecto o una aplicación."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Si se indica, solo las claves de ese proyecto pueden entrar en este gateway.
+    project = models.ForeignKey(
+        Project, on_delete=models.PROTECT, null=True, related_name="gateways"
+    )
+    slug = models.CharField(max_length=SLUG_LENGTH)
+    name = models.CharField(max_length=NAME_LENGTH, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("organization", "slug"), name="gateway_unique_slug"),
+        )
+
+    def __str__(self) -> str:
+        return self.slug
+
+
+class GatewayTool(OrganizationOwned):
+    """Una herramienta aceptada publicada en un gateway concreto, con su propio alias."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gateway = models.ForeignKey(Gateway, on_delete=models.PROTECT, related_name="tools")
+    tool = models.ForeignKey(ServerTool, on_delete=models.PROTECT, related_name="gateway_tools")
+    public_name = models.CharField(max_length=PUBLIC_LENGTH)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("gateway", "tool"), name="gateway_tool_unique"),
+            models.UniqueConstraint(
+                fields=("gateway", "public_name"), name="gateway_tool_unique_public_name"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return self.public_name
+
+
+class GatewayGrant(OrganizationOwned):
+    """Una clave puede usar una herramienta en un gateway concreto. Sin ella, allí no existe."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gateway_tool = models.ForeignKey(GatewayTool, on_delete=models.PROTECT, related_name="grants")
+    key = models.ForeignKey(ApiKey, on_delete=models.PROTECT, related_name="gateway_grants")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("gateway_tool", "key"), name="gateway_grant_unique"),
+        )
 
     def __str__(self) -> str:
         return str(self.id)
