@@ -56,10 +56,13 @@ class ToolEntry:
 class ServerEntry:
     slug: str
     url: str
-    # Solo en una API: dirección o archivo.
+    # Solo en una API: dirección o archivo OpenAPI.
     openapi: str | None
     credential: SecretSource | None
     tools: tuple[ToolEntry, ...]
+    # Solo en una API: archivo local REST escrito a mano o GraphQL fijado.
+    rest: str | None = None
+    graphql: str | None = None
 
 
 @dataclass(frozen=True)
@@ -121,16 +124,28 @@ def _address(where: str, text: str, problems: list[str]) -> str:
 
 def _server(slug: str, data: Mapping[str, Any], problems: list[str]) -> ServerEntry:
     where = f"servers.{slug}"
-    url, openapi = "", data.get("openapi")
+    url = ""
+    openapi = data.get("openapi")
+    rest = data.get("rest")
+    graphql = data.get("graphql")
+    specs = [item for item in (openapi, rest, graphql) if item is not None]
     if ("mcp" in data) == ("api" in data):
         problems.append(f"{where}: hace falta «mcp» o «api», uno de los dos.")
-    elif ("api" in data) != (openapi is not None):
-        problems.append(f"{where}: «api» y «openapi» van juntos.")
+    elif "mcp" in data and specs:
+        problems.append(f"{where}: «api» y «openapi», «rest» o «graphql» van juntos.")
+    elif "api" in data and len(specs) != 1:
+        problems.append(
+            f"{where}: «api» y uno (y solo uno) de «openapi», «rest» o «graphql» van juntos."
+        )
     else:
         kind = "mcp" if "mcp" in data else "api"
         url = _address(f"{where}.{kind}", data[kind], problems)
     if openapi is not None and _is_address(openapi):
         openapi = _address(f"{where}.openapi", openapi, problems)
+    if rest is not None and _is_address(rest):
+        problems.append(f"{where}.rest: debe ser un archivo local, no una dirección de red.")
+    if graphql is not None and _is_address(graphql):
+        problems.append(f"{where}.graphql: debe ser un archivo local, no una dirección de red.")
     credential = data.get("credential")
     tools = []
     for name, entry in data.get("tools", {}).items():
@@ -154,6 +169,8 @@ def _server(slug: str, data: Mapping[str, Any], problems: list[str]) -> ServerEn
         openapi,
         None if credential is None else _credential(f"{where}.credential", credential, problems),
         tuple(tools),
+        rest=rest,
+        graphql=graphql,
     )
 
 
@@ -217,20 +234,31 @@ def read_credential(
         raise InvalidManifest([f"{where}: {error}"]) from None
 
 
+def _read_local_document(where: str, relative: str, folder: Path, fmt: str) -> Document:
+    try:
+        with (folder / relative).open(encoding="utf-8-sig") as file:
+            text = file.read(MAX_DOCUMENT + 1)
+    except OSError, UnicodeDecodeError, ValueError:
+        raise InvalidManifest([f"{where}: no se puede leer ese archivo."]) from None
+    if not text or len(text) > MAX_DOCUMENT:
+        raise InvalidManifest([f"{where}: ese archivo está vacío o es enorme."])
+    return Document(text=text, format=fmt)
+
+
 def read_server(server: ServerEntry, folder: Path, environment: Mapping[str, str]) -> Server:
-    """Con lo que el archivo solo cita: su secreto y su OpenAPI."""
+    """Con lo que el archivo solo cita: su secreto y su OpenAPI, REST o GraphQL."""
     credential = read_credential(server, folder, environment)
     document = None
     if server.openapi is not None and _is_address(server.openapi):
-        document = Document(url=server.openapi)
+        document = Document(url=server.openapi, format="openapi")
     elif server.openapi is not None:
-        where = f"servers.{server.slug}.openapi"
-        try:
-            with (folder / server.openapi).open(encoding="utf-8-sig") as file:
-                text = file.read(MAX_DOCUMENT + 1)
-        except OSError, UnicodeDecodeError, ValueError:
-            raise InvalidManifest([f"{where}: no se puede leer ese archivo."]) from None
-        if not text or len(text) > MAX_DOCUMENT:
-            raise InvalidManifest([f"{where}: ese archivo está vacío o es enorme."])
-        document = Document(text=text)
+        document = _read_local_document(
+            f"servers.{server.slug}.openapi", server.openapi, folder, "openapi"
+        )
+    elif server.rest is not None:
+        document = _read_local_document(f"servers.{server.slug}.rest", server.rest, folder, "rest")
+    elif server.graphql is not None:
+        document = _read_local_document(
+            f"servers.{server.slug}.graphql", server.graphql, folder, "graphql"
+        )
     return Server(server.slug, server.url, credential, openapi=document)

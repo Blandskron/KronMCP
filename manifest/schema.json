@@ -18,7 +18,7 @@
       "type": "object",
       "propertyNames": { "maxLength": 30, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
       "additionalProperties": {
-        "description": "Un servidor MCP por HTTP, con «mcp», o una API, con «api» y «openapi».",
+        "description": "Un servidor MCP por HTTP, con «mcp», o una API, con «api» y uno de «openapi», «rest» o «graphql».",
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -34,6 +34,18 @@
           },
           "openapi": {
             "description": "Su OpenAPI 3.0 o 3.1 en JSON: una dirección, o un archivo relativo a la carpeta de kronmcp.toml.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "rest": {
+            "description": "Archivo local (JSON o TOML relativo a kronmcp.toml) con operaciones REST escritas a mano, sin OpenAPI.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "graphql": {
+            "description": "Archivo local (JSON o TOML relativo a kronmcp.toml) con consultas GraphQL fijadas al publicar.",
             "type": "string",
             "minLength": 1,
             "maxLength": 2000

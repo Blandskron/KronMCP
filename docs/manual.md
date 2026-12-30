@@ -169,9 +169,45 @@ docker compose exec -T kronmcp kronmcp init mi-proyecto --server pedidos --api h
 ```
 
 - **`--api`** es a donde se llama; cada ruta del documento se añade detrás. Los servidores que diga el documento **no se usan**: si su ruta base es `/v1`, escríbela aquí.
-- **`--openapi`** es una dirección o un archivo junto a `kronmcp.toml`, para quien no lo publica en producción. Si falta, `/openapi.json` detrás de `--api`. Tiene que ser OpenAPI 3.0 o 3.1 **en JSON**. FastAPI lo da en `/openapi.json`; con drf-spectacular, `manage.py spectacular --format openapi-json`.
+- **`--openapi`** es una dirección o un archivo junto a `kronmcp.toml`, para quien no lo publica en producción. Si falta (y no se usa `--rest` ni `--graphql`), `/openapi.json` detrás de `--api`. Tiene que ser OpenAPI 3.0 o 3.1 **en JSON**. FastAPI lo da en `/openapi.json`; con drf-spectacular, `manage.py spectacular --format openapi-json`.
+- **`--rest`** es un archivo local (JSON o TOML junto a `kronmcp.toml`) con operaciones REST escritas a mano cuando la API no tiene OpenAPI (`method`, `path`, `path_params`, `query`, `body` y `output`; las cabeceras van siempre en `credential`, nunca como parámetros del cliente).
+- **`--graphql`** es un archivo local (JSON o TOML junto a `kronmcp.toml`) con consultas o mutaciones GraphQL **fijadas al publicar** (`path`, `query`, `operation_name` y `variables`): el cliente MCP solo puede aportar los valores de las variables declaradas, nunca enviar otra consulta ni suscripción, y cualquier cambio en la consulta cambia la huella (`fingerprint`) y exige nueva revisión.
 - **La credencial** se escribe igual, y solo se envía a `--api`.
-- **Cada operación es una herramienta**, con su método y su ruta a la vista. Si su nombre es largo, como los de FastAPI, `init` propone un `alias`.
+- **Cada operación es una herramienta**, con su método y su ruta (o `GRAPHQL <ruta> (<operación>)`) a la vista. Si su nombre es largo, como los de FastAPI, `init` propone un `alias`.
+
+Ejemplo de definición manual REST (`pedidos-rest.toml`) y GraphQL fijado (`catalogo-graphql.toml`):
+
+```toml
+# pedidos-rest.toml
+name = "API de Pedidos"
+[operations.get_order]
+method = "GET"
+path = "/v1/orders/{order_id}"
+[operations.get_order.path_params.order_id]
+type = "string"
+```
+
+```toml
+# catalogo-graphql.toml
+name = "Catálogo"
+path = "/graphql"
+[operations.product_by_id]
+operation_name = "ProductById"
+query = """
+query ProductById($id: ID!) {
+  product(id: $id) { id name price }
+}
+"""
+[operations.product_by_id.variables.id]
+type = "string"
+```
+
+En `kronmcp.toml`, se conectan igual que OpenAPI cambiando `openapi` por `rest` o `graphql`:
+
+```bash
+kronmcp init mi-proyecto --server pedidos --api https://api.ejemplo.com --rest pedidos-rest.toml > kronmcp/kronmcp.toml
+kronmcp init mi-proyecto --server catalogo --api https://api.ejemplo.com --graphql catalogo-graphql.toml > kronmcp/kronmcp.toml
+```
 
 | Entre las que no se admiten dice | Por qué |
 |---|---|

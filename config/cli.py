@@ -265,16 +265,31 @@ def init(args: argparse.Namespace) -> int:
     from manifest.model import parse, read_server
 
     slug = args.server or args.project
+    api_specs = [
+        (flag, val)
+        for flag, val in (
+            ("--openapi", args.openapi),
+            ("--rest", args.rest),
+            ("--graphql", args.graphql),
+        )
+        if val
+    ]
     if args.mcp:
         fields = [("mcp", args.mcp)]
+    elif args.rest:
+        fields = [("api", args.api), ("rest", args.rest)]
+    elif args.graphql:
+        fields = [("api", args.api), ("graphql", args.graphql)]
     else:
         openapi = args.openapi or f"{args.api.rstrip('/')}/openapi.json"
         fields = [("api", args.api), ("openapi", openapi)]
     given = (("header", args.header), ("env", args.env), ("file", args.file))
     secret = [(name, value) for name, value in given if value]
     try:
-        if args.openapi and args.mcp:
-            raise ConfigurationError("--openapi va con --api, no con --mcp")
+        if args.mcp and api_specs:
+            raise ConfigurationError(f"{api_specs[0][0]} va con --api, no con --mcp")
+        if len(api_specs) > 1:
+            raise ConfigurationError("usa solo uno de --openapi, --rest o --graphql")
         # El mismo juicio que tendrá al aplicarlo: aquí se ve antes.
         table = draft.server(slug, fields, secret)
         [server] = parse(draft.head(args.project) + table).servers
@@ -722,9 +737,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     start.add_argument("project", metavar="PROYECTO", help="Minúsculas, números y guiones.")
     kind = start.add_mutually_exclusive_group(required=True)
     kind.add_argument("--mcp", metavar="DIRECCIÓN", help="Su servidor MCP, por HTTP.")
-    kind.add_argument("--api", metavar="DIRECCIÓN", help="Su API, si tiene OpenAPI.")
+    kind.add_argument("--api", metavar="DIRECCIÓN", help="Su API (OpenAPI, REST manual o GraphQL).")
     start.add_argument(
         "--openapi", metavar="DIRECCIÓN|ARCHIVO", help="Su OpenAPI. Si falta, API/openapi.json."
+    )
+    start.add_argument(
+        "--rest",
+        metavar="ARCHIVO",
+        help="Archivo local JSON o TOML con operaciones REST escritas a mano.",
+    )
+    start.add_argument(
+        "--graphql",
+        metavar="ARCHIVO",
+        help="Archivo local JSON o TOML con consultas GraphQL fijadas.",
     )
     start.add_argument(
         "--server", metavar="NOMBRE", help="Prefijo de sus herramientas. Si falta, el proyecto."

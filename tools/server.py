@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from core.errors import InvalidCredential
+from core.errors import InvalidCredential, UnsafeDefinition
 from core.secret import Secret
 from tools.capabilities import PromptDefinition, ResourceDefinition, TemplateDefinition
 from tools.model import Definition
@@ -11,6 +11,7 @@ from tools.model import Definition
 _HEADER = re.compile(r"[A-Za-z0-9-]{1,64}")
 # Las pone el protocolo o el transporte. Una credencial no puede suplantarlas.
 _RESERVED = re.compile(r"(?i)host|content-.*|accept.*|connection|transfer-encoding|mcp-.*")
+DOCUMENT_FORMATS = frozenset({"openapi", "rest", "graphql"})
 
 
 @dataclass(frozen=True)
@@ -32,10 +33,19 @@ class Credential:
 
 @dataclass(frozen=True)
 class Document:
-    """El OpenAPI de una API: su texto, si vino de un archivo, o de dónde leerlo."""
+    """Descripción de una API: OpenAPI (archivo o URL), REST escrito a mano o GraphQL fijado."""
 
     url: str = ""
     text: str = ""
+    format: str = "openapi"
+
+    def __post_init__(self) -> None:
+        if self.format not in DOCUMENT_FORMATS:
+            raise UnsafeDefinition("Formato de definición de API no admitido.")
+        if self.format != "openapi" and self.url:
+            raise UnsafeDefinition(
+                "Las definiciones REST manuales y GraphQL se leen de un archivo local, no de URL."
+            )
 
 
 @dataclass(frozen=True)
