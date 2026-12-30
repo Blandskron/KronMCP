@@ -48,6 +48,7 @@ SECRET_KEY, *SECRET_KEY_FALLBACKS = _signing_keys(KRONMCP)
 DATABASES = {"default": _database(KRONMCP)}
 INSTALLED_APPS = [
     "access",
+    "api",
     "audit",
     "console",
     "installation",
@@ -55,6 +56,8 @@ INSTALLED_APPS = [
     "registry",
     "tenancy",
     "vault",
+    # Sin «rest_framework» aquí: la API v1 es solo JSON y sus locales alteran textos de Django.
+    "drf_spectacular",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -127,3 +130,21 @@ LOGGING = {
 LANGUAGE_CODE = "es"
 TIME_ZONE = "UTC"
 USE_TZ = True
+
+REST_FRAMEWORK: dict[str, Any] = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "api.errors.handle",
+}
+
+SPECTACULAR_SETTINGS: dict[str, Any] = {
+    "TITLE": "KronMCP Admin API",
+    "DESCRIPTION": "API de administración v1 de KronMCP.",
+    "VERSION": "1.0.0",
+    "OAS_VERSION": "3.1.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api/v1",
+}

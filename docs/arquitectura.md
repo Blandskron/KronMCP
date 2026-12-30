@@ -91,9 +91,9 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `manifest` | `kronmcp.toml`: leerlo, comprobarlo y llevar la instancia a lo que dice | `core`, `tools`, `audit`, `tenancy`, `access`, `registry` |
 | `installation` | Migrar, crear y rotar la clave maestra, comprobar que se puede arrancar, crear el primer administrador, y copiar y restaurar la base | `core`, `tools`, `audit`, `vault`, `tenancy`, `access`, `registry` |
 | `console` | Páginas de alta y de entrada. Las demás pantallas (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
-| `api` | API de administración (E2) | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
+| `api` | API de administración v1 sobre DRF y OpenAPI 3.1 | `core`, `tools`, `audit`, `tenancy`, `access`, `registry`, `installation` |
 
-`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `connectors`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `registry`, `manifest`, `installation`, `console` y `config`; los demás tienen ya su regla, no su código.
+`config` compone la aplicación y ningún módulo lo importa. **Existen** `core`, `tools`, `engine`, `upstream`, `connectors`, `gateway`, `audit`, `vault`, `tenancy`, `access`, `registry`, `manifest`, `installation`, `console`, `api` y `config`; `runner` tiene ya su regla, no su código.
 
 Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` importa Agnara; solo `upstream` y `gateway`, el SDK de MCP. Cambiar cualquiera de los dos toca un módulo.
 
@@ -196,6 +196,14 @@ Además del extremo general `/mcp`, una organización puede crear varios gateway
 - **Cada gateway tiene su dirección propia** (`/g/<id>/mcp`), sus herramientas publicadas, sus propios alias (manteniendo siempre el prefijo del servidor) y sus propias concesiones a claves.
 - **Aislamiento total.** Nada publicado o concedido en un gateway se ve ni se puede invocar desde otro ni desde `/mcp`, ni siquiera con la misma clave.
 - **Alcance estricto.** Un gateway de proyecto solo admite claves de ese proyecto; cualquier clave de otro proyecto, de otra organización, o dirigida a un gateway inexistente o mal formado recibe el mismo `401`, sin delatar si existe.
+
+### API de administración v1
+
+El plano de control expone una API JSON bajo `/api/v1/` ([api](../api/urls.py)) sobre Django REST Framework y OpenAPI 3.1 (`drf-spectacular`, ADR-04).
+
+- **Mismos servicios, cero escrituras directas:** todas las rutas delegan en `tenancy.services`, `access.services`, `access.permissions`, `access.api_keys`, `registry.services`, `registry.publishing` y `registry.gateways`.
+- **Sesión y aislamiento:** solo admite sesión autenticada de persona (nunca claves de cliente MCP); cada ruta de organización comprueba pertenencia y devuelve el mismo `404` ante cualquier organización o recurso ajeno ([test_api.py](../tests/test_api.py)).
+- **Contrato verificado en CI:** el esquema OpenAPI 3.1 queda fijado en [openapi.json](../api/openapi.json) y [contract.py](../api/contract.py) hace fallar la CI ante cualquier cambio incompatible ([test_api_contract.py](../tests/test_api_contract.py)).
 
 ### Auditoría de administración
 
