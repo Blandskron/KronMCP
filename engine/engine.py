@@ -205,7 +205,7 @@ def _compile(
                 result = await resilience.call(key, publication, invoke, payload)
             else:
                 result = await invoke(publication, payload)
-            if checker and not result.is_error:
+            if checker and not result.is_error and result.elicitation is None:
                 try:
                     checker.check(result.structured)
                 except InvalidValue:
@@ -320,6 +320,13 @@ class Engine:
     def visible_prompts(self, identity: Identity) -> tuple[PromptPublication, ...]:
         return tuple(item for name, item in self._prompts.items() if name in identity.prompts)
 
+    def server_for_tool(self, identity: Identity, name: str) -> str | None:
+        """Slug del servidor que atiende una herramienta concedida a ``identity``."""
+        publication = self._published.get(name)
+        if publication is None or name not in identity.tools:
+            return None
+        return publication.server
+
     async def call(
         self,
         identity: Identity,
@@ -363,8 +370,11 @@ class Engine:
             try:
                 value: Success[object] | Failure = await run(plan, context)
                 answer = _outcome(value, context.execution_id)
-                tool_failed = answer.result is not None and answer.result.is_error
-                outcome = answer.code or ("tool_error" if tool_failed else "ok")
+                if answer.result is not None and answer.result.elicitation is not None:
+                    outcome = "input_required"
+                else:
+                    tool_failed = answer.result is not None and answer.result.is_error
+                    outcome = answer.code or ("tool_error" if tool_failed else "ok")
                 return answer
             finally:
                 duration_ms = round((time.monotonic() - started) * 1000)

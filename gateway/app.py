@@ -6,6 +6,7 @@ por el SDK oficial, a los clientes anteriores que abren con ``initialize``.
 
 import asyncio
 import contextlib
+import json
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -30,8 +31,13 @@ from mcp_types import (
     BlobResourceContents,
     CallToolRequestParams,
     CallToolResult,
+    ElicitRequest,
+    ElicitRequestFormParams,
+    ElicitRequestURLParams,
+    ElicitResult,
     GetPromptRequestParams,
     GetPromptResult,
+    InputRequiredResult,
     ListPromptsResult,
     ListResourcesResult,
     ListResourceTemplatesResult,
@@ -60,6 +66,7 @@ from mcp_types import (
     ToolAnnotations,
     ToolListChangedNotification,
 )
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.applications import Starlette
 from starlette.authentication import AuthCredentials, AuthenticationBackend, AuthenticationError
 from starlette.middleware import Middleware
@@ -77,6 +84,15 @@ from core.changes import (
     SubscriptionLimitExceeded,
     SubscriptionSpec,
     default_hub,
+)
+from core.elicitation import (
+    MAX_RESPONSE_BYTES,
+    ElicitationContinuation,
+    ElicitationReply,
+    ElicitationStateCodec,
+    InvalidElicitationState,
+    attribute_message,
+    elicitation_scope,
 )
 from core.errors import UnknownTool
 from core.progress import BoundedProgress, progress_scope
@@ -425,6 +441,7 @@ def build(
     metrics: Metrics | None = None,
     oauth: ProtectedResource | None = None,
     changes: ChangeHub | None = None,
+    elicitation: ElicitationStateCodec | None = None,
 ) -> Starlette:
     """``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
     navegador no puede usar el extremo desde otra página.
@@ -450,15 +467,69 @@ def build(
 
     async def call_tool(
         ctx: ServerRequestContext[Any], params: CallToolRequestParams
-    ) -> CallToolResult:
-        if params.task or params.input_responses is not None or params.request_state is not None:
-            raise MCPError(code=INVALID_PARAMS, message="Ni tareas ni reanudaciones se admiten")
+    ) -> CallToolResult | InputRequiredResult:
+        if params.task:
+            raise MCPError(code=INVALID_PARAMS, message="Las tareas largas aún no se admiten.")
         access = _access()
         request = str(ctx.request_id)
+        continuation: ElicitationContinuation | None = None
+        next_round = 1
+        if params.input_responses is not None or params.request_state is not None:
+            server_slug = access.engine.server_for_tool(access.identity, params.name)
+            if server_slug is None:
+                raise MCPError(code=INVALID_PARAMS, message="Unknown tool")
+            if elicitation is None:
+                raise MCPError(
+                    code=INVALID_PARAMS,
+                    message="La interacción con la persona no está configurada.",
+                )
+            if params.request_state is None or params.input_responses is None:
+                raise MCPError(
+                    code=INVALID_PARAMS,
+                    message="Faltan el estado firmado o las respuestas de la interacción.",
+                )
+            try:
+                opened = elicitation.open(
+                    params.request_state,
+                    identity_id=access.identity.id,
+                    organization_id=access.organization_id or "",
+                    target=params.name,
+                    server=server_slug,
+                )
+            except InvalidElicitationState as err:
+                raise MCPError(code=INVALID_PARAMS, message=f"{err.code}: {err}") from None
+            if not params.input_responses or not set(params.input_responses.keys()) <= opened.keys:
+                raise MCPError(
+                    code=INVALID_PARAMS,
+                    message="Las respuestas no coinciden con las solicitudes pendientes.",
+                )
+            parsed_replies: dict[str, ElicitationReply] = {}
+            total_bytes = 0
+            for resp_key, resp_val in params.input_responses.items():
+                if not isinstance(resp_val, ElicitResult):
+                    raise MCPError(
+                        code=INVALID_PARAMS,
+                        message="Solo se admiten respuestas de elicitation.",
+                    )
+                content = dict(resp_val.content) if resp_val.content is not None else None
+                total_bytes += len(json.dumps(content, ensure_ascii=False).encode("utf-8"))
+                if total_bytes > MAX_RESPONSE_BYTES:
+                    raise MCPError(
+                        code=INVALID_PARAMS,
+                        message="La respuesta de la interacción supera el tamaño máximo.",
+                    )
+                parsed_replies[resp_key] = ElicitationReply(action=resp_val.action, content=content)
+            next_round = opened.round_num + 1
+            continuation = ElicitationContinuation(
+                responses=parsed_replies,
+                upstream_state=opened.upstream_state,
+                round_num=next_round,
+            )
+
         wants_progress = ctx.meta is not None and ctx.meta.get("progress_token") is not None
         reporter = BoundedProgress(ctx.session.report_progress) if wants_progress else None
         try:
-            with progress_scope(reporter):
+            with progress_scope(reporter), elicitation_scope(continuation):
                 outcome = await access.engine.call(
                     access.identity,
                     params.name,
@@ -467,6 +538,58 @@ def build(
                 )
         except UnknownTool:
             raise MCPError(code=INVALID_PARAMS, message="Unknown tool") from None
+
+        if outcome.result is not None and outcome.result.elicitation is not None:
+            challenge = outcome.result.elicitation
+            if ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS or elicitation is None:
+                return CallToolResult(
+                    content=[
+                        TextContent(
+                            type="text",
+                            text=(
+                                "elicitation_unsupported: Esta versión del protocolo no admite "
+                                "pedir datos a la persona."
+                            ),
+                        )
+                    ],
+                    is_error=True,
+                )
+            requests: dict[str, ElicitRequest] = {}
+            for item in challenge.items:
+                if item.form is not None:
+                    requests[item.key] = ElicitRequest(
+                        params=ElicitRequestFormParams(
+                            message=attribute_message(challenge.server, item.form.message),
+                            requested_schema=_without_headers(item.form.requested_schema),
+                        )
+                    )
+                elif item.url is not None:
+                    requests[item.key] = ElicitRequest(
+                        params=ElicitRequestURLParams(
+                            message=attribute_message(challenge.server, item.url.message),
+                            url=item.url.url,
+                            elicitation_id=item.url.elicitation_id,
+                        )
+                    )
+            try:
+                signed_state = elicitation.seal(
+                    identity_id=access.identity.id,
+                    organization_id=access.organization_id or "",
+                    target=params.name,
+                    server=challenge.server,
+                    upstream_state=challenge.upstream_state,
+                    keys=[item.key for item in challenge.items],
+                    round_num=next_round,
+                )
+            except InvalidElicitationState as err:
+                return CallToolResult(
+                    content=[TextContent(type="text", text=f"{err.code}: {err}")],
+                    is_error=True,
+                )
+            return InputRequiredResult(
+                input_requests=cast(Any, requests),
+                request_state=signed_state,
+            )
         return _answer(outcome)
 
     async def list_resources(
