@@ -76,7 +76,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 
 | Módulo | Responsabilidad | Puede depender de |
 |---|---|---|
-| `core` | Configuración, clave maestra, cifrado, errores, secretos, telemetría, verificación OAuth/OIDC/RFC 7662 y la única salida de red. Puro | — |
+| `core` | Configuración, clave maestra, cifrado, errores, secretos, telemetría, verificación OAuth/OIDC/RFC 7662, firma/entrega de webhooks y la única salida de red. Puro | — |
 | `tools` | Definición, esquema, clasificación, huella y nombre público. Puro, sin red | `core` |
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |

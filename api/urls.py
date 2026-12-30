@@ -228,4 +228,29 @@ urlpatterns = [
         views.CatalogAdoptView.as_view(),
         name="api-v1-catalog-adopt",
     ),
+    path(
+        "organizations/<uuid:org_id>/webhooks/",
+        views.WebhookListView.as_view(),
+        name="api-v1-webhooks",
+    ),
+    path(
+        "organizations/<uuid:org_id>/webhooks/<uuid:webhook_id>/",
+        views.WebhookDetailView.as_view(),
+        name="api-v1-webhook-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/webhooks/<uuid:webhook_id>/rotate-secret/",
+        views.WebhookRotateSecretView.as_view(),
+        name="api-v1-webhook-rotate-secret",
+    ),
+    path(
+        "organizations/<uuid:org_id>/webhooks/<uuid:webhook_id>/deliver/",
+        views.WebhookDeliverView.as_view(),
+        name="api-v1-webhook-deliver",
+    ),
+    path(
+        "webhooks/incoming/<uuid:webhook_id>/",
+        login_not_required(views.WebhookIncomingReceiveView.as_view()),
+        name="api-v1-webhook-incoming",
+    ),
 ]

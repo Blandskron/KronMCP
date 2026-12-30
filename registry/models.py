@@ -540,3 +540,77 @@ class CatalogHistory(OrganizationOwned):
 
     def __str__(self) -> str:
         return f"{self.action}:{self.entry_id}"
+
+
+class WebhookDirection(StrEnum):
+    OUTGOING = "outgoing"
+    INCOMING = "incoming"
+
+
+class WebhookEndpoint(OrganizationOwned):
+    """Webhook saliente (firmado y con reintento) o entrante (firma, fecha y antirepetición)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    slug = models.CharField(max_length=SLUG_LENGTH)
+    direction = models.CharField(max_length=16)
+    # Obligatoria en salientes; vacía en entrantes.
+    url = models.CharField(max_length=URL_LENGTH, blank=True)
+    # Secreto HMAC cifrado; se enseña una sola vez al crear o rotar.
+    secret = SealedField(purpose=Purpose.WEBHOOK_SIGNING)
+    events = models.JSONField(default=list)
+    enabled = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("organization", "slug"), name="webhook_unique_slug"),
+            models.CheckConstraint(
+                condition=models.Q(direction__in=sorted(d.value for d in WebhookDirection)),
+                name="webhook_valid_direction",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.slug} ({self.direction})"
+
+
+class WebhookDelivery(OrganizationOwned):
+    """Registro de entregas de webhooks salientes (sin cuerpo ni secretos)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    endpoint = models.ForeignKey(
+        WebhookEndpoint, on_delete=models.PROTECT, related_name="deliveries"
+    )
+    delivery_id = models.CharField(max_length=128)
+    event = models.CharField(max_length=100)
+    attempts = models.PositiveSmallIntegerField()
+    status_code = models.PositiveSmallIntegerField(null=True)
+    delivered = models.BooleanField(default=False)
+    error_code = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self) -> str:
+        return f"{self.delivery_id}:{self.delivered}"
+
+
+class WebhookReceipt(OrganizationOwned):
+    """Entregas entrantes ya aceptadas para impedir repeticiones incluso tras reinicios."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    endpoint = models.ForeignKey(WebhookEndpoint, on_delete=models.PROTECT, related_name="receipts")
+    delivery_id = models.CharField(max_length=128)
+    event = models.CharField(max_length=100)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(
+                fields=("endpoint", "delivery_id"), name="webhook_unique_receipt"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.endpoint_id}:{self.delivery_id}"

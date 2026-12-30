@@ -77,6 +77,7 @@ from registry.models import (
     ServerCapability,
     ServerTool,
     UpstreamOAuthCredential,
+    WebhookEndpoint,
 )
 from registry.oauth import grant_tool_oauth, withdraw_tool_oauth
 from registry.publishing import grant_tool, publish_tool, unpublish_tool, withdraw_tool
@@ -92,6 +93,13 @@ from registry.upstream_auth import (
     refresh_upstream_oauth,
     revoke_upstream_oauth,
     save_upstream_oauth,
+)
+from registry.webhooks import (
+    create_webhook,
+    deliver_outgoing_webhook,
+    receive_incoming_webhook,
+    remove_webhook,
+    rotate_webhook_secret,
 )
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
@@ -2062,3 +2070,188 @@ class ServicePresetListView(AdminView):
             for p in list_presets()
         ]
         return Response(s.ServicePresetSerializer(data, many=True).data)
+
+
+# --- Webhooks firmados (T3-10)
+
+
+def _webhook_payload(endpoint: WebhookEndpoint) -> dict[str, Any]:
+    return {
+        "id": endpoint.id,
+        "organization_id": endpoint.organization_id,
+        "slug": endpoint.slug,
+        "direction": endpoint.direction,
+        "url": endpoint.url,
+        "events": list(endpoint.events),
+        "enabled": endpoint.enabled,
+        "created_at": endpoint.created_at,
+    }
+
+
+def _webhook(org: Organization, webhook_id: UUID) -> WebhookEndpoint:
+    return get_object_or_404(WebhookEndpoint.objects.in_organization(org), pk=webhook_id)
+
+
+class WebhookListView(AdminView):
+    @extend_schema(
+        operation_id="list_webhooks",
+        summary="Lista los webhooks configurados en la organización sin sus secretos.",
+        responses={200: s.WebhookEndpointSerializer(many=True), 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org)
+        rows = WebhookEndpoint.objects.in_organization(org).order_by("slug")
+        return Response(
+            s.WebhookEndpointSerializer([_webhook_payload(r) for r in rows], many=True).data
+        )
+
+    @extend_schema(
+        operation_id="create_webhook",
+        summary="Crea un webhook saliente o entrante y devuelve su secreto HMAC una sola vez.",
+        request=s.WebhookCreateSerializer,
+        responses={
+            201: s.WebhookCreatedSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+            409: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        body = s.WebhookCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        endpoint, secret = create_webhook(
+            org,
+            data["slug"],
+            data["direction"],
+            _user(request),
+            url=data["url"],
+            events=data["events"],
+            enabled=data["enabled"],
+        )
+        return Response(
+            s.WebhookCreatedSerializer(
+                {**_webhook_payload(endpoint), "secret": secret.reveal()}
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class WebhookDetailView(AdminView):
+    @extend_schema(
+        operation_id="get_webhook",
+        summary="Devuelve los datos de un webhook sin su secreto.",
+        responses={200: s.WebhookEndpointSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID, webhook_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org)
+        endpoint = _webhook(org, webhook_id)
+        return Response(s.WebhookEndpointSerializer(_webhook_payload(endpoint)).data)
+
+    @extend_schema(
+        operation_id="delete_webhook",
+        summary="Elimina un webhook y sus entregas o recibos asociados.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, webhook_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        endpoint = _webhook(org, webhook_id)
+        remove_webhook(endpoint, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WebhookRotateSecretView(AdminView):
+    @extend_schema(
+        operation_id="rotate_webhook_secret",
+        summary="Rota el secreto HMAC de un webhook y devuelve el nuevo una única vez.",
+        request=None,
+        responses={200: s.WebhookSecretSerializer, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def post(self, request: Request, org_id: UUID, webhook_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        endpoint = _webhook(org, webhook_id)
+        secret = rotate_webhook_secret(endpoint, _user(request))
+        return Response(s.WebhookSecretSerializer({"secret": secret.reveal()}).data)
+
+
+class WebhookDeliverView(AdminView):
+    @extend_schema(
+        operation_id="deliver_webhook",
+        summary="Envía un evento firmado a un webhook saliente con reintentos.",
+        request=s.WebhookDeliverSerializer,
+        responses={
+            200: s.WebhookDeliverySerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, webhook_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        endpoint = _webhook(org, webhook_id)
+        body = s.WebhookDeliverSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        cfg = django_settings.KRONMCP
+        eff = effective_network(
+            org,
+            installation_private=cfg.private_servers,
+            installation_origins=cfg.allowed_origins,
+        )
+        outcome = deliver_outgoing_webhook(
+            endpoint,
+            data["event"],
+            data["payload"],
+            Guard(private=eff.private_servers),
+            _user(request),
+        )
+        return Response(
+            s.WebhookDeliverySerializer(
+                {
+                    "delivery_id": outcome.delivery_id,
+                    "event": outcome.event,
+                    "delivered": outcome.delivered,
+                    "attempts": outcome.attempts,
+                    "status_code": outcome.status_code,
+                    "error_code": outcome.error_code,
+                }
+            ).data
+        )
+
+
+class WebhookIncomingReceiveView(APIView):
+    """Recibe webhooks entrantes autenticados por firma HMAC, fecha y sin repetición."""
+
+    authentication_classes = ()
+    permission_classes = ()
+
+    @extend_schema(
+        operation_id="receive_incoming_webhook",
+        summary="Recibe y verifica un webhook entrante firmado con HMAC-SHA256.",
+        request={"application/json": {"type": "object"}},
+        responses={
+            202: s.WebhookIncomingResponseSerializer,
+            401: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+            409: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, webhook_id: UUID) -> Response:
+        headers = {k: str(v) for k, v in request.headers.items()}
+        verified = receive_incoming_webhook(webhook_id, headers, request.body)
+        if verified is None:
+            raise Http404
+        return Response(
+            s.WebhookIncomingResponseSerializer(
+                {
+                    "accepted": True,
+                    "delivery_id": verified.webhook_id,
+                    "event": verified.event,
+                }
+            ).data,
+            status=status.HTTP_202_ACCEPTED,
+        )
