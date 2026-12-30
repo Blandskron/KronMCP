@@ -1,5 +1,6 @@
 """Une los dos planos en un proceso, según su papel. Requiere ``django.setup()``."""
 
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID
@@ -14,6 +15,7 @@ from starlette.routing import BaseRoute, Mount, Route
 
 from access.api_keys import identify, key_context
 from connectors.api import Api
+from core.changes import ChangeHub, default_hub
 from core.net import Guard
 from core.oauth import OAuthClaims, OAuthUnavailable, OAuthVerifier, protected_resource_metadata
 from core.settings import Settings
@@ -31,6 +33,7 @@ from gateway.app import (
     Exhausted,
     ProtectedResource,
     Unavailable,
+    WatchResources,
     build,
 )
 from gateway.limits import Limited, Limits
@@ -181,6 +184,50 @@ def _get_prompt(
     return fetch
 
 
+def _watch_resources(
+    servers: dict[str, McpServer],
+    upstream: Upstream,
+    *,
+    installation_private: frozenset[str],
+    project_id: UUID | None = None,
+    principal_subject: str | None = None,
+) -> WatchResources:
+    async def watch(
+        targets: Mapping[str, Mapping[str, str]],
+        on_update: Callable[[str], Awaitable[None]],
+    ) -> None:
+        async def _watch_one(server_slug: str, uri_map: Mapping[str, str]) -> None:
+            model = servers.get(server_slug)
+            if model is None:
+                return
+
+            def _resolve() -> Server:
+                try:
+                    return resolve_server_for_caller(
+                        model,
+                        project_id=project_id,
+                        principal_subject=principal_subject,
+                        installation_private=installation_private,
+                    )
+                finally:
+                    connection.close()
+
+            resolved = await anyio.to_thread.run_sync(_resolve)
+
+            async def _forward(upstream_uri: str) -> None:
+                public_uri = uri_map.get(upstream_uri)
+                if public_uri is not None:
+                    await on_update(public_uri)
+
+            await upstream.listen_resources(resolved, list(uri_map), _forward)
+
+        async with anyio.create_task_group() as tg:
+            for slug, mapping in targets.items():
+                tg.start_soon(_watch_one, slug, mapping)
+
+    return watch
+
+
 def _access_for(
     identity_id: str,
     granted: tuple[Granted, ...],
@@ -189,6 +236,8 @@ def _access_for(
     metrics: Metrics,
     *,
     installation_private: frozenset[str],
+    organization_id: UUID | None = None,
+    gateway_id: UUID | None = None,
     project_id: UUID | None = None,
     principal_subject: str | None = None,
     capabilities: GrantedCapabilities | None = None,
@@ -247,6 +296,15 @@ def _access_for(
             ),
         ),
         origins=network.allowed_origins,
+        organization_id=str(organization_id) if organization_id is not None else "",
+        gateway_id=str(gateway_id) if gateway_id is not None else "",
+        watch_resources=_watch_resources(
+            servers,
+            upstream,
+            installation_private=installation_private,
+            project_id=project_id,
+            principal_subject=principal_subject,
+        ),
     )
 
 
@@ -286,6 +344,7 @@ def _authenticate(
             resilience,
             metrics,
             installation_private=settings.private_servers,
+            organization_id=org_id,
             project_id=project_id,
             capabilities=caps,
         )
@@ -316,6 +375,7 @@ def _authenticate(
             resilience,
             metrics,
             installation_private=settings.private_servers,
+            organization_id=org_id,
             principal_subject=claims.subject,
         )
 
@@ -371,6 +431,8 @@ def _authenticate_gateway(
             resilience,
             metrics,
             installation_private=settings.private_servers,
+            organization_id=org_id,
+            gateway_id=gateway_id,
             project_id=project_id,
         )
 
@@ -410,6 +472,8 @@ def _authenticate_gateway(
             resilience,
             metrics,
             installation_private=settings.private_servers,
+            organization_id=org_id,
+            gateway_id=gateway_id,
             project_id=project_id,
             principal_subject=claims.subject,
         )
@@ -457,7 +521,9 @@ def _base_url(settings: Settings) -> str:
     return f"http://{host_part}:{settings.port}"
 
 
-def _gateway(settings: Settings, resilience: Resilience, metrics: Metrics) -> Starlette:
+def _gateway(
+    settings: Settings, resilience: Resilience, metrics: Metrics, changes: ChangeHub
+) -> Starlette:
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
     limits = Limits(settings.calls_per_minute, settings.calls_at_once)
@@ -479,6 +545,7 @@ def _gateway(settings: Settings, resilience: Resilience, metrics: Metrics) -> St
         gateway_authenticate=_authenticate_gateway(settings, limits, resilience, metrics, verifier),
         metrics=metrics,
         oauth=oauth_meta,
+        changes=changes,
     )
 
 
@@ -487,8 +554,10 @@ def create(
     *,
     resilience: Resilience | None = None,
     metrics: Metrics | None = None,
+    changes: ChangeHub | None = None,
 ) -> Starlette:
     active_metrics = metrics or Metrics()
+    active_changes = changes or default_hub()
     gateway_lifespan = None
     active_resilience: Resilience | None = None
     routes: list[BaseRoute] = [Route("/livez", _live), Route("/readyz", _readiness())]
@@ -496,7 +565,7 @@ def create(
         active_resilience = resilience or Resilience(
             Policy(max_concurrent=settings.calls_at_once), metrics=active_metrics
         )
-        gateway = _gateway(settings, active_resilience, active_metrics)
+        gateway = _gateway(settings, active_resilience, active_metrics, active_changes)
         routes.append(Route("/mcp", gateway))
         routes.append(Route(GATEWAY_PATH, gateway))
         # Starlette no arranca por su cuenta las aplicaciones que contiene.

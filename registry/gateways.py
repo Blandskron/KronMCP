@@ -15,6 +15,7 @@ from access.permissions import authorize
 from access.policy import Permission
 from access.services import Author
 from audit.services import record
+from core.changes import ChangeEvent, ChangeKind, emit_change
 from core.errors import KronError
 from registry.models import (
     SLUG_LENGTH,
@@ -129,6 +130,10 @@ def remove_gateway(gateway: Gateway, by: Author) -> None:
         tools=tools,
         grants=grants,
     )
+    org_id, gw_id = str(gateway.organization_id), str(gateway.pk)
+    transaction.on_commit(
+        lambda: emit_change(ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id, gateway_id=gw_id))
+    )
 
 
 def publish_to_gateway(gateway: Gateway, tool: ServerTool, by: Author, alias: str = "") -> str:
@@ -182,6 +187,12 @@ def publish_to_gateway(gateway: Gateway, tool: ServerTool, by: Author, alias: st
                     organization=gateway.organization_id,
                     gateway=str(current_gateway.pk),
                 )
+                org_id, gw_id = str(gateway.organization_id), str(current_gateway.pk)
+                transaction.on_commit(
+                    lambda: emit_change(
+                        ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id, gateway_id=gw_id)
+                    )
+                )
     except IntegrityError:
         raise NameInUse("Ya hay otra herramienta publicada con ese nombre en este gateway.") from (
             None
@@ -226,6 +237,10 @@ def unpublish_from_gateway(gateway: Gateway, tool: ServerTool, by: Author) -> No
         organization=gateway.organization_id,
         gateway=str(current_gateway.pk),
         grants=grants,
+    )
+    org_id, gw_id = str(gateway.organization_id), str(current_gateway.pk)
+    transaction.on_commit(
+        lambda: emit_change(ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id, gateway_id=gw_id))
     )
 
 
@@ -272,6 +287,12 @@ def grant_in_gateway(gateway: Gateway, tool: ServerTool, key: ApiKey, by: Author
         gateway=str(current_gateway.pk),
         key=str(key.pk),
     )
+    org_id, gw_id, key_id = str(gateway.organization_id), str(current_gateway.pk), str(key.pk)
+    transaction.on_commit(
+        lambda: emit_change(
+            ChangeEvent(ChangeKind.TOOLS_LIST_CHANGED, org_id, gateway_id=gw_id, identity_id=key_id)
+        )
+    )
 
 
 @transaction.atomic
@@ -298,6 +319,21 @@ def withdraw_from_gateway(gateway: Gateway, tool: ServerTool, key: ApiKey, by: A
             organization=gateway.organization_id,
             gateway=str(current_gateway.pk),
             key=str(key.pk),
+        )
+        org_id, gw_id, key_id = (
+            str(gateway.organization_id),
+            str(current_gateway.pk),
+            str(key.pk),
+        )
+        transaction.on_commit(
+            lambda: emit_change(
+                ChangeEvent(
+                    ChangeKind.TOOLS_LIST_CHANGED,
+                    org_id,
+                    gateway_id=gw_id,
+                    identity_id=key_id,
+                )
+            )
         )
 
 
