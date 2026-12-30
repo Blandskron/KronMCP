@@ -33,6 +33,7 @@ ACTIONS: dict[str, frozenset[str]] = {
     "tool.unpublished": frozenset({"grants"}),
     "tool.granted": frozenset({"key"}),
     "tool.withdrawn": frozenset({"key"}),
+    "tool.tested": frozenset({"execution", "outcome"}),
     "gateway.created": frozenset({"project"}),
     "gateway.removed": frozenset({"tools", "grants"}),
     "gateway.tool_published": frozenset({"gateway"}),

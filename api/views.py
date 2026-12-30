@@ -55,6 +55,7 @@ from registry.services import (
     remove_server,
     replace_credential,
 )
+from registry.testing import run_tool_test
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
 from tenancy.services import create_organization, create_project
@@ -513,6 +514,53 @@ class ToolPublishView(AdminView):
         )
         unpublish_tool(tool, _user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ToolTestView(AdminView):
+    @extend_schema(
+        operation_id="test_tool",
+        summary=(
+            "Ejecuta de verdad una herramienta aceptada con los mismos controles que un cliente."
+        ),
+        request=s.ToolTestRequestSerializer,
+        responses={
+            200: s.ToolTestOutcomeSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related(
+                "organization", "server", "accepted"
+            ),
+            pk=tool_id,
+        )
+        body = s.ToolTestRequestSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        outcome = run_tool_test(
+            tool,
+            data["arguments"],
+            _user(request),
+            confirmed_real=bool(data["confirm_real"]),
+            runner=django_settings.KRONMCP_TOOL_RUNNER,
+            installation_private=django_settings.KRONMCP.private_servers,
+        )
+        payload = {
+            "execution": outcome.execution,
+            "tool_name": outcome.tool_name,
+            "ok": outcome.ok,
+            "milliseconds": outcome.milliseconds,
+            "code": outcome.code,
+            "message": outcome.message,
+            "is_error": bool(outcome.result.is_error) if outcome.result is not None else False,
+            "content": list(outcome.result.content) if outcome.result is not None else [],
+            "structured": outcome.result.structured if outcome.result is not None else None,
+        }
+        return Response(s.ToolTestOutcomeSerializer(payload).data)
 
 
 class ToolGrantListView(AdminView):

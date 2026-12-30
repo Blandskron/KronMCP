@@ -58,6 +58,7 @@ from console.forms import (
     SetupForm,
     ToolAcceptForm,
     ToolPublishForm,
+    ToolTestForm,
 )
 from core.errors import KronError
 from core.secret import Secret
@@ -80,6 +81,7 @@ from registry.services import (
     remove_server,
     replace_credential,
 )
+from registry.testing import ToolTestOutcome, run_tool_test
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
 from tenancy.services import create_organization, create_project
@@ -562,6 +564,8 @@ def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpRespon
     error = ""
     notice = ""
     status_code = 200
+    test_form = ToolTestForm()
+    test_outcome: ToolTestOutcome | None = None
     if request.method == "POST":
         action = request.POST.get("action", "")
         try:
@@ -601,6 +605,40 @@ def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpRespon
                 key = get_object_or_404(ApiKey.objects.in_organization(org), pk=key_id)
                 withdraw_tool(tool, key, user)
                 notice = "Permiso retirado a la clave."
+            elif action == "test":
+                test_form = ToolTestForm(request.POST)
+                if test_form.is_valid():
+                    raw_args = test_form.cleaned_data["arguments_json"].strip() or "{}"
+                    try:
+                        parsed_args = json.loads(raw_args)
+                    except json.JSONDecodeError:
+                        error = "Los argumentos deben ser un objeto JSON válido."
+                        status_code = 400
+                    else:
+                        if not isinstance(parsed_args, dict):
+                            error = "Los argumentos deben formar un objeto JSON."
+                            status_code = 400
+                        else:
+                            test_outcome = run_tool_test(
+                                tool,
+                                parsed_args,
+                                user,
+                                confirmed_real=bool(test_form.cleaned_data["confirm_real"]),
+                                runner=django_settings.KRONMCP_TOOL_RUNNER,
+                                installation_private=django_settings.KRONMCP.private_servers,
+                            )
+                            if test_outcome.ok:
+                                notice = (
+                                    f"Prueba real completada en {test_outcome.milliseconds} ms."
+                                )
+                            else:
+                                error = (
+                                    test_outcome.message
+                                    or "La herramienta devolvió un error en la prueba real."
+                                )
+                else:
+                    error = "Datos de prueba no válidos."
+                    status_code = 400
         except ValueError:
             raise Http404 from None
         except NotAllowed as exc:
@@ -648,6 +686,18 @@ def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpRespon
         .select_related("project")
         .order_by("name")
     )
+    test_content_json = (
+        json.dumps(list(test_outcome.result.content), indent=2, ensure_ascii=False)
+        if test_outcome is not None and test_outcome.result is not None
+        else ""
+    )
+    test_structured_json = (
+        json.dumps(test_outcome.result.structured, indent=2, ensure_ascii=False)
+        if test_outcome is not None
+        and test_outcome.result is not None
+        and test_outcome.result.structured is not None
+        else ""
+    )
     return render(
         request,
         "console/tool_review.html",
@@ -664,6 +714,10 @@ def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpRespon
             diffs=diffs,
             accept_form=accept_form,
             publish_form=publish_form,
+            test_form=test_form,
+            test_outcome=test_outcome,
+            test_content_json=test_content_json,
+            test_structured_json=test_structured_json,
             grants=grants,
             active_keys=active_keys,
             approval_effects=sorted(e.value for e in NEEDS_APPROVAL),

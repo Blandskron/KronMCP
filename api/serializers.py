@@ -277,3 +277,23 @@ class NetworkPolicySerializer(serializers.Serializer[Any]):
     allowed_origins = serializers.ListField(child=serializers.CharField())
     effective_private_servers = serializers.ListField(child=serializers.CharField())
     effective_allowed_origins = serializers.ListField(child=serializers.CharField())
+
+
+# --- Prueba real de herramienta (T1-11)
+
+
+class ToolTestRequestSerializer(serializers.Serializer[Any]):
+    arguments = serializers.DictField(child=serializers.JSONField(), required=False, default=dict)
+    confirm_real = serializers.BooleanField(required=False, default=False)
+
+
+class ToolTestOutcomeSerializer(serializers.Serializer[Any]):
+    execution = serializers.CharField()
+    tool_name = serializers.CharField()
+    ok = serializers.BooleanField()
+    milliseconds = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    message = serializers.CharField()
+    is_error = serializers.BooleanField()
+    content = serializers.ListField(child=serializers.DictField(child=serializers.JSONField()))
+    structured = serializers.JSONField(allow_null=True)

@@ -106,6 +106,7 @@ Los módulos **puros** no llegan a Django ni a la base de datos. Solo `engine` i
 | `Guard`: destino → IP permitida | [core.net](../core/net.py) | Toda salida, sin excepción |
 | `Publication`: lo que una persona aceptó | [tools](../tools/model.py) | `registry` guarda ya lo aceptado; [publicarlo y concederlo](../registry/publishing.py), también |
 | `Discover`: servidor → lo que ofrece | [registry](../registry/services.py) | [config](../config/discovery.py), con `upstream` o `connectors` |
+| `ToolRunner`: publicación y argumentos → resultado real | [registry](../registry/testing.py) | [config](../config/execution.py), con `engine`, `upstream` y `connectors` |
 
 Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el contrato está mal.
 
@@ -201,7 +202,7 @@ Además del extremo general `/mcp`, una organización puede crear varios gateway
 
 La consola ([console](../console/views.py)) sirve plantillas HTML de Django con los activos estáticos fijados de `KronDesignSystem` (`0.1.0-alpha.1`, sin CDN ni Node en tiempo de ejecución, [ADR-13](#adr-13-la-interfaz-usa-krondesignsystem-sin-cdn)).
 
-- **Mismos servicios, cero escrituras directas:** cubre organizaciones, proyectos, servidores, revisión de herramientas con diferencias pendientes, publicación, gateways dedicados, claves de API (mostradas una sola vez), personas, roles, permisos finos, política de red y auditoría filtrable.
+- **Mismos servicios, cero escrituras directas:** cubre organizaciones, proyectos, servidores, revisión de herramientas con diferencias pendientes, prueba real avisada de herramientas aceptadas (por el mismo motor, red, resiliencia y bloqueo de aprobación que un cliente MCP), publicación, gateways dedicados, claves de API (mostradas una sola vez), personas, roles, permisos finos, política de red y auditoría filtrable.
 - **Defensa ante datos hostiles (A-19):** todo texto ajeno se escapa con el autoescape de Django y todas las respuestas llevan CSP estricta (`script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'`) sin código ni estilos en línea ([middleware.py](../console/middleware.py)).
 - **Aislamiento y accesibilidad:** toda ruta de organización devuelve `404` ante organizaciones o recursos ajenos; soporta tema claro, oscuro y del sistema, salto al contenido, regiones accesibles y diseño adaptable a móvil ([test_console.py](../tests/test_console.py)).
 
