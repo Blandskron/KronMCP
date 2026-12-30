@@ -37,6 +37,14 @@ from api import serializers as s
 from audit.models import Event
 from audit.services import Actor
 from core.secret import Secret
+from registry.capabilities import (
+    accept_capability,
+    grant_capability,
+    pending_capability_differences,
+    publish_capability,
+    unpublish_capability,
+    withdraw_capability,
+)
 from registry.gateways import (
     create_gateway,
     gateway_path,
@@ -47,11 +55,13 @@ from registry.gateways import (
     withdraw_from_gateway,
 )
 from registry.models import (
+    CapabilityGrant,
     Gateway,
     GatewayTool,
     Grant,
     McpServer,
     OAuthGrant,
+    ServerCapability,
     ServerTool,
     UpstreamOAuthCredential,
 )
@@ -912,6 +922,220 @@ class ServerOAuthCredentialRefreshView(AdminView):
         )
         cred.refresh_from_db()
         return Response(s.UpstreamOAuthSerializer(_upstream_oauth_payload(cred)).data)
+
+
+def _capability_payload(cap: ServerCapability) -> dict[str, Any]:
+    return {
+        "id": cap.id,
+        "server_id": cap.server_id,
+        "kind": cap.kind,
+        "key": cap.key,
+        "name": cap.name,
+        "state": cap.state.value,
+        "fingerprint": cap.fingerprint,
+        "public_id": cap.public_id,
+        "accepted_effects": list(cap.accepted.effects) if cap.accepted is not None else [],
+        "differences": [
+            {"path": d.path, "before": d.before, "after": d.after}
+            for d in pending_capability_differences(cap)
+        ],
+    }
+
+
+class ServerCapabilityListView(AdminView):
+    @extend_schema(
+        operation_id="list_server_capabilities",
+        summary="Lista recursos, plantillas de URI y prompts descubiertos en un servidor.",
+        responses={
+            200: s.CapabilitySummarySerializer(many=True),
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def get(self, request: Request, org_id: UUID, server_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        server = get_object_or_404(McpServer.objects.in_organization(org), pk=server_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org, server_id=server.id)
+        rows = (
+            ServerCapability.objects.in_organization(org)
+            .filter(server=server)
+            .select_related("accepted")
+            .order_by("kind", "name")
+        )
+        return Response(
+            s.CapabilitySummarySerializer(
+                [_capability_payload(row) for row in rows], many=True
+            ).data
+        )
+
+
+class CapabilityAcceptView(AdminView):
+    @extend_schema(
+        operation_id="accept_capability",
+        summary="Acepta la huella leída de un recurso, plantilla o prompt con su clasificación.",
+        request=s.CapabilityAcceptSerializer,
+        responses={
+            200: s.CapabilitySummarySerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, cap_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        cap = get_object_or_404(
+            ServerCapability.objects.in_organization(org).select_related(
+                "organization", "accepted"
+            ),
+            pk=cap_id,
+        )
+        body = s.CapabilityAcceptSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        accept_capability(
+            cap,
+            data["fingerprint"],
+            [Effect(item) for item in data["effects"]],
+            _user(request),
+        )
+        cap = get_object_or_404(
+            ServerCapability.objects.in_organization(org).select_related("accepted"), pk=cap_id
+        )
+        return Response(s.CapabilitySummarySerializer(_capability_payload(cap)).data)
+
+
+class CapabilityPublishView(AdminView):
+    @extend_schema(
+        operation_id="publish_capability",
+        summary="Publica un recurso, plantilla o prompt aceptado en /mcp con prefijo del servidor.",
+        request=s.CapabilityPublishSerializer,
+        responses={
+            200: s.CapabilityPublishedSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+            409: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, cap_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        cap = get_object_or_404(
+            ServerCapability.objects.in_organization(org).select_related(
+                "organization", "server", "accepted"
+            ),
+            pk=cap_id,
+        )
+        body = s.CapabilityPublishSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        public_id = publish_capability(cap, _user(request), alias=body.validated_data["alias"])
+        return Response(s.CapabilityPublishedSerializer({"public_id": public_id}).data)
+
+    @extend_schema(
+        operation_id="unpublish_capability",
+        summary="Despublica un recurso, plantilla o prompt de /mcp y retira sus concesiones.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, cap_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        cap = get_object_or_404(
+            ServerCapability.objects.in_organization(org).select_related("organization"),
+            pk=cap_id,
+        )
+        unpublish_capability(cap, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CapabilityGrantListView(AdminView):
+    @extend_schema(
+        operation_id="list_capability_grants",
+        summary="Lista las claves de API con permiso sobre un recurso, plantilla o prompt.",
+        responses={
+            200: s.CapabilityGrantSerializer(many=True),
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def get(self, request: Request, org_id: UUID, cap_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        cap = get_object_or_404(ServerCapability.objects.in_organization(org), pk=cap_id)
+        authorize(_user(request), Permission.SERVER_VIEW, org, server_id=cap.server_id)
+        rows = (
+            CapabilityGrant.objects.in_organization(org)
+            .filter(capability=cap)
+            .select_related("key")
+            .order_by("created_at")
+        )
+        return Response(
+            s.CapabilityGrantSerializer(
+                [
+                    {
+                        "key_id": g.key_id,
+                        "key_name": g.key.name,
+                        "key_hint": g.key.hint,
+                        "created_at": g.created_at,
+                    }
+                    for g in rows
+                ],
+                many=True,
+            ).data
+        )
+
+    @extend_schema(
+        operation_id="grant_capability",
+        summary="Concede a una clave de API un recurso, plantilla o prompt publicado.",
+        request=s.GrantCreateSerializer,
+        responses={
+            201: s.CapabilityGrantSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, cap_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        cap = get_object_or_404(
+            ServerCapability.objects.in_organization(org).select_related("organization"),
+            pk=cap_id,
+        )
+        body = s.GrantCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        key = get_object_or_404(
+            ApiKey.objects.in_organization(org), pk=body.validated_data["key_id"]
+        )
+        grant_capability(cap, key, _user(request))
+        row = get_object_or_404(
+            CapabilityGrant.objects.in_organization(org).select_related("key"),
+            capability=cap,
+            key=key,
+        )
+        return Response(
+            s.CapabilityGrantSerializer(
+                {
+                    "key_id": row.key_id,
+                    "key_name": row.key.name,
+                    "key_hint": row.key.hint,
+                    "created_at": row.created_at,
+                }
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CapabilityGrantDetailView(AdminView):
+    @extend_schema(
+        operation_id="withdraw_capability",
+        summary="Retira a una clave de API el permiso sobre un recurso, plantilla o prompt.",
+        responses={204: None, 403: s.ErrorSerializer, 404: s.ErrorSerializer},
+    )
+    def delete(self, request: Request, org_id: UUID, cap_id: UUID, key_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        cap = get_object_or_404(
+            ServerCapability.objects.in_organization(org).select_related("organization"),
+            pk=cap_id,
+        )
+        key = get_object_or_404(ApiKey.objects.in_organization(org), pk=key_id)
+        withdraw_capability(cap, key, _user(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ToolGrantListView(AdminView):

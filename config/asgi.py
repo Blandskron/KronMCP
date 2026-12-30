@@ -18,7 +18,7 @@ from core.net import Guard
 from core.oauth import OAuthClaims, OAuthUnavailable, OAuthVerifier, protected_resource_metadata
 from core.settings import Settings
 from core.telemetry import Metrics, configure_tracing, shutdown_tracing
-from engine.engine import Engine, Identity, Invoke, Record, log
+from engine.engine import Engine, GetPrompt, Identity, Invoke, ReadResource, Record, log
 from engine.resilience import Policy, Resilience
 from gateway.app import (
     GATEWAY_PATH,
@@ -34,6 +34,7 @@ from gateway.app import (
     build,
 )
 from gateway.limits import Limited, Limits
+from registry.capabilities import GrantedCapabilities, granted_capabilities_to
 from registry.gateways import granted_in_gateway
 from registry.models import Gateway, McpServer
 from registry.oauth import granted_to_oauth
@@ -41,6 +42,7 @@ from registry.publishing import Granted, granted_to
 from registry.upstream_auth import resolve_server_for_caller
 from tenancy.models import Organization
 from tenancy.network import EffectiveNetwork, effective_network
+from tools.capabilities import PromptGetResult, ResourceReadResult
 from tools.model import Publication, Result
 from tools.server import Server
 from upstream.client import Upstream
@@ -127,6 +129,58 @@ def _org_network(organization_id: UUID, settings: Settings) -> EffectiveNetwork:
     )
 
 
+def _read_resource(
+    servers: dict[str, McpServer],
+    upstream: Upstream,
+    *,
+    installation_private: frozenset[str],
+    project_id: UUID | None = None,
+    principal_subject: str | None = None,
+) -> ReadResource:
+    async def read(server: str, uri: str) -> ResourceReadResult:
+        def _resolve() -> Server:
+            try:
+                return resolve_server_for_caller(
+                    servers[server],
+                    project_id=project_id,
+                    principal_subject=principal_subject,
+                    installation_private=installation_private,
+                )
+            finally:
+                connection.close()
+
+        resolved = await anyio.to_thread.run_sync(_resolve)
+        return await upstream.read_resource(resolved, uri)
+
+    return read
+
+
+def _get_prompt(
+    servers: dict[str, McpServer],
+    upstream: Upstream,
+    *,
+    installation_private: frozenset[str],
+    project_id: UUID | None = None,
+    principal_subject: str | None = None,
+) -> GetPrompt:
+    async def fetch(server: str, name: str, arguments: dict[str, str]) -> PromptGetResult:
+        def _resolve() -> Server:
+            try:
+                return resolve_server_for_caller(
+                    servers[server],
+                    project_id=project_id,
+                    principal_subject=principal_subject,
+                    installation_private=installation_private,
+                )
+            finally:
+                connection.close()
+
+        resolved = await anyio.to_thread.run_sync(_resolve)
+        return await upstream.get_prompt(resolved, name, arguments)
+
+    return fetch
+
+
 def _access_for(
     identity_id: str,
     granted: tuple[Granted, ...],
@@ -137,10 +191,20 @@ def _access_for(
     installation_private: frozenset[str],
     project_id: UUID | None = None,
     principal_subject: str | None = None,
+    capabilities: GrantedCapabilities | None = None,
 ) -> Access:
+    caps = capabilities or GrantedCapabilities()
     publications = [item.publication for item in granted]
     servers = {item.server.slug: item.server for item in granted}
-    identity = Identity(identity_id, frozenset(item.name for item in publications))
+    for srv in caps.servers:
+        servers.setdefault(srv.slug, srv)
+    identity = Identity(
+        identity_id,
+        frozenset(item.name for item in publications),
+        resources=frozenset(r.uri for r in caps.resources),
+        templates=frozenset(t.uri_template for t in caps.templates),
+        prompts=frozenset(p.name for p in caps.prompts),
+    )
     guard = Guard(private=network.private_servers)
     upstream, api = Upstream(guard), Api(guard)
 
@@ -164,6 +228,23 @@ def _access_for(
             resilience=resilience,
             # Por identificador único: dos organizaciones con el mismo slug no se cortan entre sí.
             server_key=lambda publication: str(servers[publication.server].id),
+            resources=caps.resources,
+            templates=caps.templates,
+            prompts=caps.prompts,
+            read_resource=_read_resource(
+                servers,
+                upstream,
+                installation_private=installation_private,
+                project_id=project_id,
+                principal_subject=principal_subject,
+            ),
+            get_prompt=_get_prompt(
+                servers,
+                upstream,
+                installation_private=installation_private,
+                project_id=project_id,
+                principal_subject=principal_subject,
+            ),
         ),
         origins=network.allowed_origins,
     )
@@ -183,6 +264,7 @@ def _authenticate(
                 return None
             limits.spend(str(found))
             granted = granted_to(found)
+            caps = granted_capabilities_to(found)
             ctx = key_context(found)
             org_id, project_id = ctx if ctx is not None else (None, None)
             network = (
@@ -205,6 +287,7 @@ def _authenticate(
             metrics,
             installation_private=settings.private_servers,
             project_id=project_id,
+            capabilities=caps,
         )
 
     def read_oauth(claims: OAuthClaims) -> Access | None:

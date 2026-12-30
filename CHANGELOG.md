@@ -21,6 +21,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 **Servir herramientas**
 
 - Gateway MCP sin sesiones, con motor sobre Agnara. Cada clave ve y usa solo lo concedido, y retirarlo se nota en la petición siguiente.
+- Recursos, plantillas de recursos y prompts MCP (`resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get`) por el mismo camino que las herramientas: descubrimiento con detección de diferencias por huella, revisión explícita, clasificación con bloqueo de aprobación, publicación con URI/nombre público sin exponer destinos internos ni permitir saltos de ruta, permisos por clave, límites, trazas y registro sin argumentos ni resultados, gestionables desde consola y API v1 ([capabilities.py](tools/capabilities.py), [registry/capabilities.py](registry/capabilities.py), [test_capabilities.py](tests/test_capabilities.py)).
 - Varios gateways dedicados (`/g/<id>/mcp`) por organización, proyecto o aplicación, cada uno con sus herramientas, sus propios alias y aislamiento total entre gateways y respecto a `/mcp` ([gateways.py](registry/gateways.py), [test_gateways.py](tests/test_gateways.py)).
 - Paginación por cursor, salida estructurada (`outputSchema`) y cancelación por HTTP probadas en ambas eras con los SDK oficiales de Python (`mcp` 2.4) y TypeScript (`@modelcontextprotocol/client` 2.6); cifras de carga en SQLite y PostgreSQL publicadas en [arquitectura](docs/arquitectura.md#rendimiento-y-límites).
 - Claves de API que se enseñan una vez, caducan y se revocan al momento.

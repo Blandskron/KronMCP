@@ -69,6 +69,69 @@
   {% endif %}
 </section>
 
+<section class="k-card k-stack">
+  <h2>Recursos, plantillas y prompts</h2>
+  {% if capabilities %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Recursos y prompts de {{ server.slug }}">
+    <table class="k-table">
+      <caption>Recursos, plantillas de URI y prompts ofrecidos por {{ server.slug }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Tipo</th>
+          <th scope="col">Nombre</th>
+          <th scope="col">Estado</th>
+          <th scope="col">Publicado en /mcp</th>
+          <th scope="col">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for cap in capabilities %}
+        <tr>
+          <td><code>{{ cap.kind }}</code></td>
+          <td><code>{{ cap.name }}</code></td>
+          <td><code>{{ cap.state.value }}</code></td>
+          <td>{% if cap.public_id %}<code>{{ cap.public_id }}</code>{% else %}—{% endif %}</td>
+          <td>
+            {% if can_manage %}
+            <div class="k-row">
+              {% if cap.state.value != "missing" and cap.state.value != "accepted" %}
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="accept_cap">
+                <input type="hidden" name="cap_id" value="{{ cap.id }}">
+                <button type="submit" class="k-button" data-variant="secondary" aria-label="Aceptar {{ cap.name }}">Aceptar</button>
+              </form>
+              {% endif %}
+              {% if cap.accepted and not cap.public_id %}
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="publish_cap">
+                <input type="hidden" name="cap_id" value="{{ cap.id }}">
+                <button type="submit" class="k-button" data-variant="secondary" aria-label="Publicar {{ cap.name }}">Publicar</button>
+              </form>
+              {% elif cap.public_id %}
+              <form method="post" class="k-inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="unpublish_cap">
+                <input type="hidden" name="cap_id" value="{{ cap.id }}">
+                <button type="submit" class="k-button" data-variant="danger" aria-label="Retirar {{ cap.name }}">Retirar</button>
+              </form>
+              {% endif %}
+            </div>
+            {% else %}
+            <span class="k-muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">Este servidor no ofrece recursos, plantillas ni prompts.</p>
+  {% endif %}
+</section>
+
 {% if can_manage %}
 <section class="k-card k-stack">
   <h2>Credenciales OAuth hacia este servidor</h2>

@@ -51,6 +51,9 @@ ACROSS = {
     "tenancy/scope.py": "define la regla",
     "access/api_keys.py": "la clave dice de qué organización es; antes no se sabe",
     "manifest/services.py": "quien instala dice qué proyecto es; antes no hay organización",
+    "registry/capabilities.py": (
+        "lee recursos, plantillas y prompts concedidos a una clave ya comprobada"
+    ),
     "registry/gateways.py": "lo mismo: lee lo concedido a una clave ya comprobada en su gateway",
     "registry/oauth.py": (
         "el token OAuth verificado busca sus concesiones; antes no se sabe de qué organización es"
@@ -124,6 +127,21 @@ ROUTES = {
     ): "cruce con 404 probado en test_upstream_oauth.py",
     "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/tools/": (
         "cruce con 404 probado en test_api.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/servers/<uuid:server_id>/capabilities/": (
+        "cruce con 404 probado en test_capabilities.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/capabilities/<uuid:cap_id>/accept/": (
+        "cruce con 404 probado en test_capabilities.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/capabilities/<uuid:cap_id>/publish/": (
+        "cruce con 404 probado en test_capabilities.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/capabilities/<uuid:cap_id>/grants/": (
+        "cruce con 404 probado en test_capabilities.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/capabilities/<uuid:cap_id>/grants/<uuid:key_id>/": (
+        "cruce con 404 probado en test_capabilities.py"
     ),
     "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/": (
         "cruce con 404 probado en test_api.py"

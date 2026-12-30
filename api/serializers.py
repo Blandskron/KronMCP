@@ -414,3 +414,42 @@ class UpstreamOAuthSerializer(serializers.Serializer[Any]):
     expires_at = serializers.DateTimeField(allow_null=True)
     revoked_at = serializers.DateTimeField(allow_null=True)
     updated_at = serializers.DateTimeField()
+
+
+# --- Recursos, plantillas y prompts (T2-03)
+
+
+class CapabilitySummarySerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    server_id = serializers.UUIDField()
+    kind = serializers.CharField()
+    key = serializers.CharField()
+    name = serializers.CharField()
+    state = serializers.CharField()
+    fingerprint = serializers.CharField()
+    public_id = serializers.CharField(allow_null=True)
+    accepted_effects = serializers.ListField(child=serializers.CharField())
+    differences = DifferenceSerializer(many=True)
+
+
+class CapabilityAcceptSerializer(serializers.Serializer[Any]):
+    fingerprint = serializers.CharField(max_length=64)
+    effects = serializers.ListField(
+        child=serializers.ChoiceField(choices=[e.value for e in Effect]),
+        min_length=1,
+    )
+
+
+class CapabilityPublishSerializer(serializers.Serializer[Any]):
+    alias = serializers.CharField(max_length=64, required=False, default="", allow_blank=True)
+
+
+class CapabilityPublishedSerializer(serializers.Serializer[Any]):
+    public_id = serializers.CharField()
+
+
+class CapabilityGrantSerializer(serializers.Serializer[Any]):
+    key_id = serializers.UUIDField()
+    key_name = serializers.CharField()
+    key_hint = serializers.CharField()
+    created_at = serializers.DateTimeField()

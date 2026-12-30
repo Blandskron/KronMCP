@@ -20,6 +20,8 @@ from core.secret import Secret
 from registry.models import (
     SLUG_LENGTH,
     URL_LENGTH,
+    CapabilityGrant,
+    CapabilityRevision,
     GatewayGrant,
     GatewayTool,
     Grant,
@@ -27,11 +29,13 @@ from registry.models import (
     OAuthGrant,
     PlaygroundRun,
     Revision,
+    ServerCapability,
     ServerTool,
     State,
     UpstreamOAuthCredential,
 )
 from tenancy.models import Organization
+from tools.capabilities import CapabilityKind
 from tools.model import SLUG, Definition, Difference, Effect, differences
 from tools.server import Credential, Discovery, Server
 from vault.services import open_, seal
@@ -161,6 +165,15 @@ def remove_server(server: McpServer, by: Author) -> None:
     UpstreamOAuthCredential.objects.in_organization(server.organization).filter(
         server=current
     ).delete()
+    caps = ServerCapability.objects.in_organization(server.organization).filter(server=current)
+    CapabilityGrant.objects.in_organization(server.organization).filter(
+        capability__server=current
+    ).delete()
+    caps.update(accepted=None)
+    CapabilityRevision.objects.in_organization(server.organization).filter(
+        capability__server=current
+    ).delete()
+    caps.delete()
     tools.update(accepted=None)
     Revision.objects.in_organization(server.organization).filter(tool__server=current).delete()
     tools.delete()
@@ -197,6 +210,42 @@ def check_server(server: McpServer, by: Author, discover: Discover) -> Discovery
             if name not in known
         ]
         rows.bulk_create(new, batch_size=100)
+        # Sincroniza también recursos, plantillas y prompts sin alterar revisiones aceptadas.
+        cap_offered: dict[tuple[str, str], tuple[str, str]] = {}
+        for res in found.resources:
+            cap_offered[(CapabilityKind.RESOURCE.value, res.uri)] = (res.name, res.text)
+        for tpl in found.resource_templates:
+            cap_offered[(CapabilityKind.RESOURCE_TEMPLATE.value, tpl.uri_template)] = (
+                tpl.name,
+                tpl.text,
+            )
+        for prompt in found.prompts:
+            cap_offered[(CapabilityKind.PROMPT.value, prompt.name)] = (prompt.name, prompt.text)
+        cap_rows = ServerCapability.objects.in_organization(server.organization)
+        known_caps = {(c.kind, c.key): c for c in cap_rows.filter(server=current)}
+        changed_caps = []
+        for pair, cap in known_caps.items():
+            next_name, next_text = cap_offered.get(pair, (cap.name, ""))
+            if cap.offered != next_text or cap.name != next_name:
+                cap.name, cap.offered = next_name, next_text
+                changed_caps.append(cap)
+        if changed_caps:
+            cap_rows.bulk_update(changed_caps, ["name", "offered"], batch_size=100)
+        cap_rows.filter(server=current, offered="", accepted=None).delete()
+        new_caps = [
+            ServerCapability(
+                organization_id=server.organization_id,
+                server=current,
+                kind=kind,
+                key=key,
+                name=name,
+                offered=text,
+            )
+            for (kind, key), (name, text) in cap_offered.items()
+            if (kind, key) not in known_caps
+        ]
+        if new_caps:
+            cap_rows.bulk_create(new_caps, batch_size=100)
         current.protocol, current.checked_at = found.protocol, timezone.now()
         current.save(update_fields=["protocol", "checked_at"])
         record(
