@@ -111,7 +111,6 @@ def publish_capability(cap: ServerCapability, by: Author, alias: str = "") -> st
         with transaction.atomic():
             current = (
                 ServerCapability.objects.in_organization(cap.organization)
-                .select_related("server", "accepted")
                 .select_for_update()
                 .filter(pk=cap.pk)
                 .first()
