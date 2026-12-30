@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import time
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -40,8 +41,15 @@ from agnara.execution import (
 from agnara.execution import invoke_result as run
 
 from core import telemetry
-from core.errors import InvalidResult, KronError, UnknownTool
+from core.errors import InvalidResult, KronError, UnknownTool, UnsafeDefinition
 from engine.resilience import Resilience
+from tools.capabilities import (
+    PromptGetResult,
+    PromptPublication,
+    ResourcePublication,
+    ResourceReadResult,
+    TemplatePublication,
+)
 from tools.model import NEEDS_APPROVAL, Publication, Result
 from tools.schema import Checker, InvalidValue
 
@@ -58,12 +66,29 @@ class Invoke(Protocol):
     async def __call__(self, publication: Publication, arguments: dict[str, Any]) -> Result: ...
 
 
+class ReadResource(Protocol):
+    """Lee un recurso del servidor remoto por su URI upstream ya validada."""
+
+    async def __call__(self, server: str, uri: str) -> ResourceReadResult: ...
+
+
+class GetPrompt(Protocol):
+    """Obtiene un prompt del servidor remoto con argumentos ya validados."""
+
+    async def __call__(
+        self, server: str, name: str, arguments: dict[str, str]
+    ) -> PromptGetResult: ...
+
+
 @dataclass(frozen=True)
 class Identity:
-    """Quién llama y qué herramientas tiene concedidas, por su nombre público."""
+    """Quién llama y qué herramientas, recursos, plantillas y prompts tiene concedidos."""
 
     id: str
     tools: frozenset[str]
+    resources: frozenset[str] = frozenset()
+    templates: frozenset[str] = frozenset()
+    prompts: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -72,6 +97,22 @@ class Outcome:
 
     execution: str
     result: Result | None = None
+    code: str | None = None
+    message: str = ""
+
+
+@dataclass(frozen=True)
+class ResourceOutcome:
+    execution: str
+    result: ResourceReadResult | None = None
+    code: str | None = None
+    message: str = ""
+
+
+@dataclass(frozen=True)
+class PromptOutcome:
+    execution: str
+    result: PromptGetResult | None = None
     code: str | None = None
     message: str = ""
 
@@ -234,6 +275,11 @@ class Engine:
         observe: Callable[[Record], None] = log,
         resilience: Resilience | None = None,
         server_key: Callable[[Publication], str] | None = None,
+        resources: Iterable[ResourcePublication] = (),
+        templates: Iterable[TemplatePublication] = (),
+        prompts: Iterable[PromptPublication] = (),
+        read_resource: ReadResource | None = None,
+        get_prompt: GetPrompt | None = None,
     ) -> None:
         # Orden estable: los clientes guardan la lista y los modelos reutilizan su contexto.
         ordered = sorted(publications, key=lambda item: item.name)
@@ -241,7 +287,18 @@ class Engine:
         if len(published) != len(ordered):
             raise ValueError("dos herramientas publicadas comparten nombre")
         self._published: Mapping[str, Publication] = MappingProxyType(published)
+        self._resources: Mapping[str, ResourcePublication] = MappingProxyType(
+            {item.uri: item for item in sorted(resources, key=lambda r: r.uri)}
+        )
+        self._templates: Mapping[str, TemplatePublication] = MappingProxyType(
+            {item.uri_template: item for item in sorted(templates, key=lambda t: t.uri_template)}
+        )
+        self._prompts: Mapping[str, PromptPublication] = MappingProxyType(
+            {item.name: item for item in sorted(prompts, key=lambda p: p.name)}
+        )
         self._invoke = invoke
+        self._read_resource = read_resource
+        self._get_prompt = get_prompt
         # Solo de lo que se llama: hay un motor por petición, y listar no necesita ninguno.
         self._plans: dict[str, ExecutionPlan] = {}
         self._timeout = timeout
@@ -253,6 +310,15 @@ class Engine:
     def visible(self, identity: Identity) -> tuple[Publication, ...]:
         """Se lista exactamente lo que se puede usar."""
         return tuple(item for name, item in self._published.items() if name in identity.tools)
+
+    def visible_resources(self, identity: Identity) -> tuple[ResourcePublication, ...]:
+        return tuple(item for uri, item in self._resources.items() if uri in identity.resources)
+
+    def visible_templates(self, identity: Identity) -> tuple[TemplatePublication, ...]:
+        return tuple(item for tpl, item in self._templates.items() if tpl in identity.templates)
+
+    def visible_prompts(self, identity: Identity) -> tuple[PromptPublication, ...]:
+        return tuple(item for name, item in self._prompts.items() if name in identity.prompts)
 
     async def call(
         self,
@@ -313,6 +379,174 @@ class Engine:
                         identity=identity.id,
                         tool=name,
                         server=publication.server,
+                        outcome=outcome,
+                        milliseconds=duration_ms,
+                    )
+                )
+
+    async def read(
+        self, identity: Identity, public_uri: str, *, request: str | None = None
+    ) -> ResourceOutcome:
+        """Lee un recurso fijo o por plantilla concedido a ``identity`` con plazo y registro."""
+        server_slug = ""
+        upstream_uri = ""
+        needs_approval = False
+        log_name = ""
+
+        res_pub = self._resources.get(public_uri)
+        if res_pub is not None and public_uri in identity.resources:
+            server_slug = res_pub.server
+            upstream_uri = res_pub.definition.uri
+            needs_approval = res_pub.needs_approval
+            log_name = f"resource:{res_pub.uri}"
+        else:
+            for tpl_uri, tpl_pub in self._templates.items():
+                if tpl_uri not in identity.templates:
+                    continue
+                expanded = tpl_pub.match_and_expand(public_uri)
+                if expanded is not None:
+                    server_slug = tpl_pub.server
+                    upstream_uri = expanded
+                    needs_approval = tpl_pub.needs_approval
+                    # Solo la plantilla, nunca los parámetros del cliente (A-11).
+                    log_name = f"template:{tpl_pub.uri_template}"
+                    break
+        if not server_slug:
+            raise UnknownTool("No existe ese recurso.")
+
+        execution = uuid.uuid4().hex
+        started = time.monotonic()
+        outcome = "cancelled"
+        with telemetry.span(
+            "kronmcp.engine.read_resource",
+            attributes={
+                "kronmcp.execution_id": execution,
+                "kronmcp.server": server_slug,
+                "kronmcp.resource": log_name,
+            },
+        ) as current_span:
+            try:
+                if needs_approval:
+                    outcome = "approval_required"
+                    return ResourceOutcome(
+                        execution,
+                        code="approval_required",
+                        message=(
+                            "Este recurso necesita la aprobación de una persona y no se ha leído."
+                        ),
+                    )
+                if self._read_resource is None:
+                    outcome = "internal_failure"
+                    return ResourceOutcome(
+                        execution,
+                        code="internal_failure",
+                        message="No hay lector de recursos configurado.",
+                    )
+                try:
+                    data = await asyncio.wait_for(
+                        self._read_resource(server_slug, upstream_uri), timeout=self._timeout
+                    )
+                except TimeoutError:
+                    outcome = "timeout"
+                    return ResourceOutcome(
+                        execution, code="timeout", message="Se agotó el tiempo al leer el recurso."
+                    )
+                except KronError as error:
+                    outcome = error.code
+                    return ResourceOutcome(execution, code=error.code, message=str(error))
+                outcome = "ok"
+                return ResourceOutcome(execution, result=data)
+            finally:
+                duration_ms = round((time.monotonic() - started) * 1000)
+                current_span.set_attribute("kronmcp.outcome", outcome)
+                current_span.set_attribute("kronmcp.duration_ms", duration_ms)
+                if outcome != "ok":
+                    telemetry.mark_error(current_span, outcome)
+                self._observe(
+                    Record(
+                        execution=execution,
+                        request=request,
+                        identity=identity.id,
+                        tool=log_name,
+                        server=server_slug,
+                        outcome=outcome,
+                        milliseconds=duration_ms,
+                    )
+                )
+
+    async def prompt(
+        self,
+        identity: Identity,
+        name: str,
+        arguments: Mapping[str, Any],
+        *,
+        request: str | None = None,
+    ) -> PromptOutcome:
+        """Obtiene un prompt concedido a ``identity`` validando argumentos, plazo y registro."""
+        pub = self._prompts.get(name)
+        if pub is None or name not in identity.prompts:
+            raise UnknownTool("No existe ese prompt.")
+
+        execution = uuid.uuid4().hex
+        started = time.monotonic()
+        outcome = "cancelled"
+        log_name = f"prompt:{pub.name}"
+        with telemetry.span(
+            "kronmcp.engine.get_prompt",
+            attributes={
+                "kronmcp.execution_id": execution,
+                "kronmcp.server": pub.server,
+                "kronmcp.prompt": pub.name,
+            },
+        ) as current_span:
+            try:
+                if pub.needs_approval:
+                    outcome = "approval_required"
+                    return PromptOutcome(
+                        execution,
+                        code="approval_required",
+                        message="Este prompt necesita la aprobación de una persona.",
+                    )
+                try:
+                    clean_args = pub.validate_arguments(arguments)
+                except UnsafeDefinition as error:
+                    outcome = "invalid_input"
+                    return PromptOutcome(execution, code="invalid_input", message=str(error))
+                if self._get_prompt is None:
+                    outcome = "internal_failure"
+                    return PromptOutcome(
+                        execution,
+                        code="internal_failure",
+                        message="No hay lector de prompts configurado.",
+                    )
+                try:
+                    data = await asyncio.wait_for(
+                        self._get_prompt(pub.server, pub.definition.name, clean_args),
+                        timeout=self._timeout,
+                    )
+                except TimeoutError:
+                    outcome = "timeout"
+                    return PromptOutcome(
+                        execution, code="timeout", message="Se agotó el tiempo al pedir el prompt."
+                    )
+                except KronError as error:
+                    outcome = error.code
+                    return PromptOutcome(execution, code=error.code, message=str(error))
+                outcome = "ok"
+                return PromptOutcome(execution, result=data)
+            finally:
+                duration_ms = round((time.monotonic() - started) * 1000)
+                current_span.set_attribute("kronmcp.outcome", outcome)
+                current_span.set_attribute("kronmcp.duration_ms", duration_ms)
+                if outcome != "ok":
+                    telemetry.mark_error(current_span, outcome)
+                self._observe(
+                    Record(
+                        execution=execution,
+                        request=request,
+                        identity=identity.id,
+                        tool=log_name,
+                        server=pub.server,
                         outcome=outcome,
                         milliseconds=duration_ms,
                     )

@@ -23,11 +23,25 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
+    BlobResourceContents,
     CallToolRequestParams,
     CallToolResult,
+    GetPromptRequestParams,
+    GetPromptResult,
+    ListPromptsResult,
+    ListResourcesResult,
+    ListResourceTemplatesResult,
     ListToolsResult,
     PaginatedRequestParams,
+    Prompt,
+    PromptArgument,
+    PromptMessage,
+    ReadResourceRequestParams,
+    ReadResourceResult,
+    Resource,
+    ResourceTemplate,
     TextContent,
+    TextResourceContents,
     Tool,
     ToolAnnotations,
 )
@@ -45,6 +59,7 @@ from core.errors import UnknownTool
 from core.telemetry import Metrics
 from engine.engine import Engine, Identity, Outcome
 from gateway.limits import Limited, Limits
+from tools.capabilities import PromptPublication, ResourcePublication, TemplatePublication
 from tools.model import Effect, Publication
 
 MAX_BODY = 1024 * 1024
@@ -309,6 +324,44 @@ def _describe(item: Publication) -> Tool:
     )
 
 
+def _describe_resource(item: ResourcePublication) -> Resource:
+    return Resource(
+        name=item.definition.name,
+        title=item.definition.title,
+        uri=item.uri,
+        description=item.definition.description,
+        mime_type=item.definition.mime_type,
+    )
+
+
+def _describe_template(item: TemplatePublication) -> ResourceTemplate:
+    return ResourceTemplate(
+        name=item.definition.name,
+        title=item.definition.title,
+        uri_template=item.uri_template,
+        description=item.definition.description,
+        mime_type=item.definition.mime_type,
+    )
+
+
+def _describe_prompt(item: PromptPublication) -> Prompt:
+    args = [
+        PromptArgument(
+            name=arg.name,
+            title=arg.title,
+            description=arg.description,
+            required=arg.required,
+        )
+        for arg in item.definition.arguments
+    ]
+    return Prompt(
+        name=item.name,
+        title=item.definition.title,
+        description=item.definition.description,
+        arguments=args or None,
+    )
+
+
 def _answer(outcome: Outcome) -> CallToolResult:
     if outcome.result is None:
         # Como resultado y no como error del protocolo: así el modelo lo lee y puede corregirse.
@@ -374,7 +427,116 @@ def build(
             raise MCPError(code=INVALID_PARAMS, message="Unknown tool") from None
         return _answer(outcome)
 
-    server: Server[Any] = Server("kronmcp", on_list_tools=list_tools, on_call_tool=call_tool)
+    async def list_resources(
+        ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
+    ) -> ListResourcesResult:
+        access = _access()
+        visible = access.engine.visible_resources(access.identity)
+        cursor = params.cursor if params else None
+        rest = [item for item in visible if cursor is None or item.uri > cursor]
+        page = rest[:PAGE]
+        return ListResourcesResult(
+            resources=[_describe_resource(item) for item in page],
+            next_cursor=page[-1].uri if len(rest) > PAGE else None,
+            ttl_ms=0,
+            cache_scope="private",
+        )
+
+    async def list_resource_templates(
+        ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
+    ) -> ListResourceTemplatesResult:
+        access = _access()
+        visible = access.engine.visible_templates(access.identity)
+        cursor = params.cursor if params else None
+        rest = [item for item in visible if cursor is None or item.uri_template > cursor]
+        page = rest[:PAGE]
+        return ListResourceTemplatesResult(
+            resource_templates=[_describe_template(item) for item in page],
+            next_cursor=page[-1].uri_template if len(rest) > PAGE else None,
+            ttl_ms=0,
+            cache_scope="private",
+        )
+
+    async def read_resource(
+        ctx: ServerRequestContext[Any], params: ReadResourceRequestParams
+    ) -> ReadResourceResult:
+        access = _access()
+        request = str(ctx.request_id)
+        requested_uri = str(params.uri)
+        try:
+            outcome = await access.engine.read(
+                access.identity,
+                requested_uri,
+                request=request if _REQUEST.fullmatch(request) else None,
+            )
+        except UnknownTool:
+            raise MCPError(code=INVALID_PARAMS, message="Unknown resource") from None
+        if outcome.result is None:
+            raise MCPError(code=INVALID_PARAMS, message=f"{outcome.code}: {outcome.message}")
+        contents: list[TextResourceContents | BlobResourceContents] = []
+        for item in outcome.result.contents:
+            # Devuelve siempre la URI pública solicitada para no filtrar direcciones internas.
+            if item.text is not None:
+                contents.append(
+                    TextResourceContents(
+                        uri=requested_uri, mime_type=item.mime_type, text=item.text
+                    )
+                )
+            elif item.blob is not None:
+                contents.append(
+                    BlobResourceContents(
+                        uri=requested_uri, mime_type=item.mime_type, blob=item.blob
+                    )
+                )
+        return ReadResourceResult(contents=contents, ttl_ms=0, cache_scope="private")
+
+    async def list_prompts(
+        ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
+    ) -> ListPromptsResult:
+        access = _access()
+        visible = access.engine.visible_prompts(access.identity)
+        cursor = params.cursor if params else None
+        rest = [item for item in visible if cursor is None or item.name > cursor]
+        page = rest[:PAGE]
+        return ListPromptsResult(
+            prompts=[_describe_prompt(item) for item in page],
+            next_cursor=page[-1].name if len(rest) > PAGE else None,
+            ttl_ms=0,
+            cache_scope="private",
+        )
+
+    async def get_prompt(
+        ctx: ServerRequestContext[Any], params: GetPromptRequestParams
+    ) -> GetPromptResult:
+        access = _access()
+        request = str(ctx.request_id)
+        try:
+            outcome = await access.engine.prompt(
+                access.identity,
+                params.name,
+                params.arguments or {},
+                request=request if _REQUEST.fullmatch(request) else None,
+            )
+        except UnknownTool:
+            raise MCPError(code=INVALID_PARAMS, message="Unknown prompt") from None
+        if outcome.result is None:
+            raise MCPError(code=INVALID_PARAMS, message=f"{outcome.code}: {outcome.message}")
+        messages = [
+            PromptMessage.model_validate({"role": msg.role, "content": msg.content})
+            for msg in outcome.result.messages
+        ]
+        return GetPromptResult(description=outcome.result.description, messages=messages)
+
+    server: Server[Any] = Server(
+        "kronmcp",
+        on_list_tools=list_tools,
+        on_call_tool=call_tool,
+        on_list_resources=list_resources,
+        on_list_resource_templates=list_resource_templates,
+        on_read_resource=read_resource,
+        on_list_prompts=list_prompts,
+        on_get_prompt=get_prompt,
+    )
     manager = StreamableHTTPSessionManager(
         server,
         stateless=True,

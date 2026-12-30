@@ -58,6 +58,31 @@ urlpatterns = [
         name="api-v1-server-tools",
     ),
     path(
+        "organizations/<uuid:org_id>/servers/<uuid:server_id>/capabilities/",
+        views.ServerCapabilityListView.as_view(),
+        name="api-v1-server-capabilities",
+    ),
+    path(
+        "organizations/<uuid:org_id>/capabilities/<uuid:cap_id>/accept/",
+        views.CapabilityAcceptView.as_view(),
+        name="api-v1-capability-accept",
+    ),
+    path(
+        "organizations/<uuid:org_id>/capabilities/<uuid:cap_id>/publish/",
+        views.CapabilityPublishView.as_view(),
+        name="api-v1-capability-publish",
+    ),
+    path(
+        "organizations/<uuid:org_id>/capabilities/<uuid:cap_id>/grants/",
+        views.CapabilityGrantListView.as_view(),
+        name="api-v1-capability-grants",
+    ),
+    path(
+        "organizations/<uuid:org_id>/capabilities/<uuid:cap_id>/grants/<uuid:key_id>/",
+        views.CapabilityGrantDetailView.as_view(),
+        name="api-v1-capability-grant-detail",
+    ),
+    path(
         "organizations/<uuid:org_id>/tools/<uuid:tool_id>/",
         views.ToolDetailView.as_view(),
         name="api-v1-tool-detail",

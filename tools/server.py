@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from core.errors import InvalidCredential
 from core.secret import Secret
+from tools.capabilities import PromptDefinition, ResourceDefinition, TemplateDefinition
 from tools.model import Definition
 
 _HEADER = re.compile(r"[A-Za-z0-9-]{1,64}")
@@ -63,3 +64,6 @@ class Discovery:
     version: str | None
     tools: tuple[Definition, ...]
     rejected: tuple[Rejected, ...]
+    resources: tuple[ResourceDefinition, ...] = ()
+    resource_templates: tuple[TemplateDefinition, ...] = ()
+    prompts: tuple[PromptDefinition, ...] = ()

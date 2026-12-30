@@ -128,7 +128,7 @@ Un origen nuevo de herramientas es otro `Invoke`. Si exige cambiar el motor, el 
 | Paginación | Probado por HTTP (cursor estable) | Probado por HTTP y acotado |
 | Cancelación | Probado por HTTP (ambas eras) | Probado por HTTP |
 | Autorización | Clave de API o OAuth 2.1 / OIDC / KronIAM opcional con RFC 9728 (emisor y audiencia obligatorios) | Cabecera fija u OAuth cifrado por servidor, proyecto o persona (renovación y revocación por `core.net`) |
-| Recursos, plantillas y prompts | T2-03 | T2-03 |
+| Recursos, plantillas y prompts | Probado por HTTP (`resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get`) | Probado por HTTP (misma revisión, permiso, límite y registro) |
 | Avisos de cambios (`subscriptions/listen`) | T2-04 | T2-04 |
 | Progreso | T2-04 | T2-04 |
 | Pedir datos a la persona (elicitation) | T2-05 | Se rechaza; T2-05 |
@@ -140,6 +140,8 @@ No hay extensiones propias: un cliente MCP estándar no necesita saber que habla
 ## Nombres públicos
 
 `github` y `issues.create` se publican como `github__issues_create`. Es el subconjunto que aceptan los clientes más estrictos: letras, cifras, `_` y `-`, hasta 64 caracteres. Si no cabe, se pide un alias; nunca se recorta. Un identificador de servidor no lleva guion bajo, así que dos servidores no pueden producir el mismo nombre.
+
+Para recursos, plantillas de recursos y prompts ([tools/capabilities.py](../tools/capabilities.py), [registry/capabilities.py](../registry/capabilities.py)) se aplica el mismo principio sin ambigüedad: cada recurso se publica bajo `kronmcp://<servidor>/resources/<nombre>`, cada plantilla bajo `kronmcp://<servidor>/templates/<nombre>/{var}` (impidiendo saltos de ruta y caracteres de control al sustituir variables RFC 6570) y cada prompt como `<servidor>__<prompt>`. Ninguna dirección interna del servidor remoto se expone al cliente. Todos pasan por revisión explícita, detección de cambios por huella, clasificación, bloqueo de aprobación, permiso por clave, límite y registro sin secretos ni contenidos ([test_capabilities.py](../tests/test_capabilities.py)).
 
 ## Comportamiento
 

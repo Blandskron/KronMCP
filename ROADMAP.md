@@ -10,7 +10,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 0 |
-| [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 43 |
+| [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 35 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
 | [E6](#e6-madurez) | 1.0 | Operarlo con réplicas y depender de un contrato estable | 45 |
@@ -60,9 +60,8 @@ Completada: todas las tareas de E2 están implementadas y probadas (véase el [r
 | T2-17 | Piloto con KronDocs | P0 | — | Dos personas hacen la misma búsqueda y cada una recibe solo sus documentos | 5 |
 | T4-07 | KronRAG opcional | P1 | — | Sus búsquedas como herramientas, con los permisos de la persona | 5 |
 | T3-08 | Servicios con servidor MCP propio | P1 | — | Plantillas probadas para los que lo tengan (GitHub, GitLab, Slack, Notion, Atlassian…): dirección, permisos mínimos y clasificación sugerida | 5 |
-| T2-03 | Recursos, plantillas y prompts | P0 | — | Mismo camino que las herramientas: revisión, permiso, límite y registro | 8 |
-| T2-04 | Progreso y avisos de cambios | P1 | T2-03 | Llegan al cliente que los pidió y a ningún otro; nada se guarda en memoria sin tope | 5 |
-| T2-05 | Pedir datos a la persona | P1 | T2-03 | El cliente ve qué servidor pregunta; el estado viaja firmado y caduca | 5 |
+| T2-04 | Progreso y avisos de cambios | P1 | — | Llegan al cliente que los pidió y a ningún otro; nada se guarda en memoria sin tope | 5 |
+| T2-05 | Pedir datos a la persona | P1 | — | El cliente ve qué servidor pregunta; el estado viaja firmado y caduca | 5 |
 | T2-12 | Registro privado | P1 | — | Versiones, procedencia, historial y retirada con aviso; importa del registro oficial, siempre apagado | 5 |
 
 ## E4. Más orígenes

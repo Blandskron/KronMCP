@@ -63,6 +63,7 @@ from console.forms import (
 from core.errors import KronError
 from core.secret import Secret
 from installation.setup import InvalidCode, install_with_code, is_installed
+from registry.capabilities import accept_capability, publish_capability, unpublish_capability
 from registry.gateways import (
     create_gateway,
     gateway_path,
@@ -79,6 +80,7 @@ from registry.models import (
     Grant,
     McpServer,
     OAuthGrant,
+    ServerCapability,
     ServerTool,
     UpstreamOAuthCredential,
 )
@@ -619,11 +621,43 @@ def server_detail(request: HttpRequest, org_id: UUID, server_id: UUID) -> HttpRe
                 status_code = 400
             else:
                 notice = "Credencial OAuth revocada."
+        elif action in {"accept_cap", "publish_cap", "unpublish_cap"}:
+            try:
+                cap = get_object_or_404(
+                    ServerCapability.objects.in_organization(org).select_related(
+                        "organization", "server", "accepted"
+                    ),
+                    pk=UUID(request.POST.get("cap_id", "")),
+                    server=server,
+                )
+                if action == "accept_cap":
+                    accept_capability(cap, cap.fingerprint, [Effect.READ], user)
+                    notice = "Recurso, plantilla o prompt aceptado como lectura."
+                elif action == "publish_cap":
+                    pub_id = publish_capability(cap, user)
+                    notice = f"Publicado en /mcp como {pub_id}."
+                else:
+                    unpublish_capability(cap, user)
+                    notice = "Retirado de /mcp."
+            except ValueError:
+                raise Http404 from None
+            except NotAllowed as exc:
+                error = str(exc)
+                status_code = 403
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
     rows = list(
         ServerTool.objects.in_organization(org)
         .filter(server=server)
         .select_related("accepted")
         .order_by("name")
+    )
+    cap_rows = list(
+        ServerCapability.objects.in_organization(org)
+        .filter(server=server)
+        .select_related("accepted")
+        .order_by("kind", "name")
     )
     oauth_creds = list(
         UpstreamOAuthCredential.objects.in_organization(org)
@@ -643,6 +677,7 @@ def server_detail(request: HttpRequest, org_id: UUID, server_id: UUID) -> HttpRe
             error=error,
             server=server,
             tools=rows,
+            capabilities=cap_rows,
             oauth_creds=oauth_creds,
             org_projects=org_projects,
             cred_form=cred_form,
