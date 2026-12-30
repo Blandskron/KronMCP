@@ -98,6 +98,7 @@ from tenancy.network import effective_network, get_network_policy, set_network_p
 from tenancy.services import create_organization, create_project
 from tools.catalog import CatalogProvenance
 from tools.model import Effect
+from tools.presets import list_presets
 from tools.server import Credential
 
 
@@ -2027,3 +2028,37 @@ class CatalogImportView(AdminView):
                 }
             ).data
         )
+
+
+class ServicePresetListView(AdminView):
+    @extend_schema(
+        operation_id="list_service_presets",
+        summary="Lista las plantillas verificadas para servicios con servidor MCP oficial.",
+        responses={200: s.ServicePresetSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        _user(request)
+        data = [
+            {
+                "slug": p.slug,
+                "name": p.name,
+                "url": p.url,
+                "docs_url": p.docs_url,
+                "auth_mode": p.auth_mode,
+                "env_var": p.env_var,
+                "minimal_scopes": list(p.minimal_scopes),
+                "write_scopes": list(p.write_scopes),
+                "suggestions": [
+                    {
+                        "pattern": item.pattern,
+                        "effects": [e.value for e in item.effects],
+                        "reason": item.reason,
+                    }
+                    for item in p.suggestions
+                ],
+                "notes": p.notes,
+                "self_hosted_hint": p.self_hosted_hint,
+            }
+            for p in list_presets()
+        ]
+        return Response(s.ServicePresetSerializer(data, many=True).data)

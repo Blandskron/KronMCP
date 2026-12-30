@@ -28,6 +28,7 @@ from core.settings import (
     private_servers,
 )
 from tools.model import namespaced
+from tools.presets import get_preset, list_presets, render_manifest_template
 
 if TYPE_CHECKING:
     from config.diagnosis import Diagnosis
@@ -417,6 +418,61 @@ def _schema() -> None:
     print(json.dumps(SCHEMA, indent=2, ensure_ascii=False))
 
 
+def _presets(args: argparse.Namespace) -> int:
+    if args.preset_action == "show":
+        preset = get_preset(args.slug)
+        if preset is None:
+            known = ", ".join(item.slug for item in list_presets())
+            print(
+                f"Plantilla desconocida «{args.slug}». Disponibles: {known}.",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            rendered = render_manifest_template(
+                preset,
+                project=args.project,
+                url_override=args.url,
+            )
+        except (KronError, ValueError) as error:
+            print(str(error), file=sys.stderr)
+            return 2
+        print(rendered, end="")
+        return 0
+    presets = list_presets()
+    if args.json:
+        payload = [
+            {
+                "slug": p.slug,
+                "name": p.name,
+                "url": p.url,
+                "docs_url": p.docs_url,
+                "auth_mode": p.auth_mode,
+                "env_var": p.env_var,
+                "minimal_scopes": list(p.minimal_scopes),
+                "write_scopes": list(p.write_scopes),
+                "suggestions": [
+                    {
+                        "pattern": s.pattern,
+                        "effects": [e.value for e in s.effects],
+                        "reason": s.reason,
+                    }
+                    for s in p.suggestions
+                ],
+                "notes": p.notes,
+                "self_hosted_hint": p.self_hosted_hint,
+            }
+            for p in presets
+        ]
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+    for p in presets:
+        scopes = ", ".join(p.minimal_scopes)
+        print(f"{p.slug:<10} {p.name:<28} {p.url}")
+        print(f"           permisos mínimos: {scopes} | env: {p.env_var}")
+    return 0
+
+
 def _guide() -> int:
     """Escribe el manual empaquetado sin tocar red, disco ni base de datos."""
     bundled = resources.files("config").joinpath("manual.md")
@@ -713,6 +769,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     _add_file(check)
     commands.add_parser("schema", help="Escribe el esquema JSON de kronmcp.toml.")
     commands.add_parser("guide", help="Escribe el manual de integración en la salida estándar.")
+    presets_cmd = commands.add_parser(
+        "presets",
+        help="Plantillas de servicios con servidor MCP oficial (dirección, permisos y efectos).",
+    )
+    presets_cmd.add_argument("--json", action="store_true")
+    presets_sub = presets_cmd.add_subparsers(dest="preset_action")
+    preset_show = presets_sub.add_parser(
+        "show", help="Escribe un kronmcp.toml inicial para un servicio con servidor MCP oficial."
+    )
+    preset_show.add_argument(
+        "slug", metavar="SERVICIO", help="p. ej. github, gitlab, slack, stripe"
+    )
+    preset_show.add_argument("--project", default="mi-proyecto", help="Nombre del proyecto.")
+    preset_show.add_argument("--url", default=None, help="Dirección HTTPS propia (p. ej. GitLab).")
     look = commands.add_parser(
         "inspect", help="Conecta con un servidor MCP y enseña qué herramientas se podrían publicar."
     )
@@ -751,6 +821,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         case "guide":
             return _guide()
+        case "presets":
+            return _presets(args)
         case "key" if args.key == "new":
             print(new_line())
             return 0

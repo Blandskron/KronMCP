@@ -172,4 +172,43 @@
   <p class="k-muted">Todavía no hay entradas en el catálogo privado.</p>
   {% endif %}
 </section>
+
+<section class="k-card k-stack">
+  <h2>Plantillas de servicios con servidor MCP oficial</h2>
+  <p class="k-muted">
+    Registra directamente su servidor MCP oficial por HTTP en vez de escribir un conector propio.
+    Añadir una plantilla al catálogo la guarda siempre en estado <code>disabled</code>.
+  </p>
+  <table class="k-table">
+    <thead>
+      <tr>
+        <th>Servicio</th>
+        <th>Dirección oficial</th>
+        <th>Permisos mínimos</th>
+        <th>Variable de entorno</th>
+        {% if can_manage %}<th>Acción</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in presets %}
+      <tr>
+        <td><strong>{{ p.name }}</strong> (<code>{{ p.slug }}</code>)</td>
+        <td><code>{{ p.url }}</code></td>
+        <td>{{ p.minimal_scopes|join:", " }}</td>
+        <td><code>{{ p.env_var }}</code></td>
+        {% if can_manage %}
+        <td>
+          <form method="post" class="k-inline-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_preset">
+            <input type="hidden" name="preset_slug" value="{{ p.slug }}">
+            <button type="submit" class="k-button" data-variant="secondary">Añadir (apagado)</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
 {% endblock %}

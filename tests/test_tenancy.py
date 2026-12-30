@@ -104,6 +104,7 @@ ROUTES = {
         "test_gateways.py"
     ),
     "/api/v1/schema/": "contrato OpenAPI 3.1 de la API de administración; sin datos de clientes",
+    "/api/v1/presets/": "plantillas de servidores MCP oficiales; sin datos de organizaciones",
     "/api/v1/organizations/": "lista solo las organizaciones del usuario; el cruce, en test_api.py",
     "/api/v1/organizations/<uuid:org_id>/": "cruce con 404 probado en test_api.py",
     "/api/v1/organizations/<uuid:org_id>/projects/": "cruce con 404 probado en test_api.py",

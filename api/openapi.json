@@ -1321,6 +1321,28 @@
         ],
         "type": "object"
       },
+      "PresetSuggestion": {
+        "properties": {
+          "effects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "effects",
+          "pattern",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Project": {
         "properties": {
           "created_at": {
@@ -1588,6 +1610,66 @@
         },
         "required": [
           "credential"
+        ],
+        "type": "object"
+      },
+      "ServicePreset": {
+        "properties": {
+          "auth_mode": {
+            "type": "string"
+          },
+          "docs_url": {
+            "type": "string"
+          },
+          "env_var": {
+            "type": "string"
+          },
+          "minimal_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "self_hosted_hint": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/PresetSuggestion"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          },
+          "write_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "auth_mode",
+          "docs_url",
+          "env_var",
+          "minimal_scopes",
+          "name",
+          "notes",
+          "self_hosted_hint",
+          "slug",
+          "suggestions",
+          "url",
+          "write_scopes"
         ],
         "type": "object"
       },
@@ -6413,6 +6495,36 @@
         "summary": "Ejecuta de verdad una herramienta aceptada con los mismos controles que un cliente.",
         "tags": [
           "organizations"
+        ]
+      }
+    },
+    "/api/v1/presets/": {
+      "get": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "list_service_presets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServicePreset"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Lista las plantillas verificadas para servicios con servidor MCP oficial.",
+        "tags": [
+          "presets"
         ]
       }
     }

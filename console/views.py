@@ -124,6 +124,7 @@ from tenancy.services import create_organization, create_project
 from tools.catalog import CatalogProvenance
 from tools.form import extract_fields, parse_form_arguments
 from tools.model import NEEDS_APPROVAL, Definition, Effect
+from tools.presets import get_preset, list_presets
 from tools.server import Credential
 
 _ASSETS: dict[str, tuple[str, str]] = {
@@ -1841,6 +1842,29 @@ def catalog(request: HttpRequest, org_id: UUID) -> HttpResponse:
                     f"Importadas {result.imported} versiones en estado apagado "
                     f"(omitidas: {len(result.skipped)})."
                 )
+            elif action == "add_preset":
+                preset = get_preset(request.POST.get("preset_slug", ""))
+                if preset is None:
+                    raise ValueError
+                entry = create_catalog_entry(
+                    org,
+                    preset.slug,
+                    preset.name,
+                    user,
+                    provenance=CatalogProvenance.OFFICIAL_REGISTRY,
+                    source_url=preset.docs_url,
+                    description=preset.notes,
+                )
+                add_catalog_version(
+                    entry,
+                    "official",
+                    preset.url,
+                    user,
+                    provenance_note=(
+                        f"MCP oficial · permisos mínimos: {', '.join(preset.minimal_scopes)}"
+                    ),
+                )
+                notice = f"Plantilla «{preset.name}» añadida al catálogo privado en estado apagado."
         except ValueError:
             raise Http404 from None
         except NotAllowed as exc:
@@ -1873,6 +1897,7 @@ def catalog(request: HttpRequest, org_id: UUID) -> HttpResponse:
             notice=notice,
             error=error,
             entries=items,
+            presets=list_presets(),
             registry_url=cfg.registry_url,
             can_manage=decide(user, Permission.SERVER_MANAGE, org).allowed,
         ),
