@@ -14,7 +14,6 @@ from mcp.server import Server, ServerRequestContext
 from mcp.server.auth.middleware.auth_context import AuthContextMiddleware, get_access_token
 from mcp.server.auth.middleware.bearer_auth import (
     AuthenticatedUser,
-    BearerAuthBackend,
     RequireAuthMiddleware,
 )
 from mcp.server.auth.provider import AccessToken
@@ -32,12 +31,12 @@ from mcp_types import (
     ToolAnnotations,
 )
 from starlette.applications import Starlette
-from starlette.authentication import AuthenticationError
+from starlette.authentication import AuthCredentials, AuthenticationBackend, AuthenticationError
 from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse, PlainTextResponse, Response
-from starlette.routing import Route
+from starlette.routing import Match, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from core.errors import UnknownTool
@@ -47,6 +46,7 @@ from tools.model import Effect, Publication
 
 MAX_BODY = 1024 * 1024
 PAGE = 100
+GATEWAY_PATH = "/g/{gateway}/mcp"
 # De los que JSON-RPC deja a cada servidor. MCP no define uno para esto.
 _LIMITED = -32000
 _REQUEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,127}")
@@ -120,19 +120,56 @@ class Authenticate(Protocol):
     async def __call__(self, key: str) -> Access | None: ...
 
 
-class _Verifier:
-    """El puente con el SDK. La clave no sale de aquí: viaja el identificador de su dueño."""
+class AuthenticateGateway(Protocol):
+    """Como ``Authenticate``, pero para la dirección propia de un gateway."""
 
-    def __init__(self, authenticate: Authenticate) -> None:
+    async def __call__(self, key: str, gateway: str) -> Access | None: ...
+
+
+def _bearer(conn: HTTPConnection) -> str | None:
+    header = conn.headers.get("authorization")
+    if not header or not header.lower().startswith("bearer "):
+        return None
+    return header[7:]
+
+
+def _credentials(access: Access | None) -> tuple[AuthCredentials, AuthenticatedUser] | None:
+    if access is None:
+        return None
+    # La clave no sale de aquí: viaja solo el identificador de su dueño.
+    info = AccessToken(token="", client_id=access.identity.id, scopes=[], claims={"access": access})
+    return AuthCredentials([]), AuthenticatedUser(info)
+
+
+class _BearerAuth(AuthenticationBackend):
+    """Puente con el SDK que distingue el extremo general y los gateways dedicados."""
+
+    def __init__(
+        self,
+        authenticate: Authenticate,
+        default_route: Route,
+        authenticate_gateway: AuthenticateGateway | None = None,
+        gateway_route: Route | None = None,
+    ) -> None:
         self._authenticate = authenticate
+        self._default_route = default_route
+        self._authenticate_gateway = authenticate_gateway
+        self._gateway_route = gateway_route
 
-    async def verify_token(self, token: str) -> AccessToken | None:
-        access = await self._authenticate(token)
-        if access is None:
+    async def authenticate(
+        self, conn: HTTPConnection
+    ) -> tuple[AuthCredentials, AuthenticatedUser] | None:
+        token = _bearer(conn)
+        if token is None:
             return None
-        return AccessToken(
-            token="", client_id=access.identity.id, scopes=[], claims={"access": access}
-        )
+        if self._gateway_route is not None and self._authenticate_gateway is not None:
+            match, child = self._gateway_route.matches(conn.scope)
+            if match is Match.FULL:
+                gateway_id = str(child["path_params"]["gateway"])
+                return _credentials(await self._authenticate_gateway(token, gateway_id))
+        if self._default_route.matches(conn.scope)[0] is Match.FULL:
+            return _credentials(await self._authenticate(token))
+        return None
 
 
 def _access() -> Access:
@@ -188,6 +225,8 @@ def build(
     limits: Limits,
     origins: list[str] | None = None,
     path: str = "/mcp",
+    gateway_authenticate: AuthenticateGateway | None = None,
+    gateway_path: str = GATEWAY_PATH,
 ) -> Starlette:
     """``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
     navegador no puede usar el extremo desde otra página.
@@ -243,12 +282,21 @@ def build(
         async with manager.run():
             yield
 
+    endpoint = RequireAuthMiddleware(StreamableHTTPASGIApp(manager), [])
+    default_route = Route(path, endpoint=endpoint)
+    gateway_route = (
+        Route(gateway_path, endpoint=endpoint) if gateway_authenticate is not None else None
+    )
+    routes = [default_route, *([gateway_route] if gateway_route is not None else [])]
+
     return Starlette(
-        routes=[Route(path, endpoint=RequireAuthMiddleware(StreamableHTTPASGIApp(manager), []))],
+        routes=routes,
         middleware=[
             Middleware(
                 AuthenticationMiddleware,
-                backend=BearerAuthBackend(_Verifier(authenticate)),
+                backend=_BearerAuth(
+                    authenticate, default_route, gateway_authenticate, gateway_route
+                ),
                 on_error=_refuse,
             ),
             Middleware(_AtOnce, limits=limits),

@@ -1,6 +1,7 @@
 """Une los dos planos en un proceso, según su papel. Requiere ``django.setup()``."""
 
 from typing import Any
+from uuid import UUID
 
 import anyio
 from django.core.asgi import get_asgi_application
@@ -15,10 +16,19 @@ from connectors.api import Api
 from core.net import Guard
 from core.settings import Settings
 from engine.engine import Engine, Identity, Invoke
-from gateway.app import Access, Authenticate, Exhausted, Unavailable, build
+from gateway.app import (
+    GATEWAY_PATH,
+    Access,
+    Authenticate,
+    AuthenticateGateway,
+    Exhausted,
+    Unavailable,
+    build,
+)
 from gateway.limits import Limited, Limits
+from registry.gateways import granted_in_gateway
 from registry.models import McpServer
-from registry.publishing import granted_to
+from registry.publishing import Granted, granted_to
 from registry.services import reach
 from tools.model import Publication, Result
 from upstream.client import Upstream
@@ -64,6 +74,13 @@ def _invoke(servers: dict[str, McpServer], upstream: Upstream, api: Api) -> Invo
     return call
 
 
+def _access_for(key_id: UUID, granted: tuple[Granted, ...], upstream: Upstream, api: Api) -> Access:
+    publications = [item.publication for item in granted]
+    servers = {item.server.slug: item.server for item in granted}
+    identity = Identity(str(key_id), frozenset(item.name for item in publications))
+    return Access(identity, Engine(publications, _invoke(servers, upstream, api)))
+
+
 def _authenticate(upstream: Upstream, api: Api, limits: Limits) -> Authenticate:
     def read(key: str) -> Access | None:
         try:
@@ -80,13 +97,40 @@ def _authenticate(upstream: Upstream, api: Api, limits: Limits) -> Authenticate:
             connection.close()
         if found is None:
             return None
-        publications = [item.publication for item in granted]
-        servers = {item.server.slug: item.server for item in granted}
-        identity = Identity(str(found), frozenset(item.name for item in publications))
-        return Access(identity, Engine(publications, _invoke(servers, upstream, api)))
+        return _access_for(found, granted, upstream, api)
 
     async def authenticate(key: str) -> Access | None:
         return await anyio.to_thread.run_sync(read, key)
+
+    return authenticate
+
+
+def _authenticate_gateway(upstream: Upstream, api: Api, limits: Limits) -> AuthenticateGateway:
+    def read(key: str, gateway: str) -> Access | None:
+        try:
+            gateway_id = UUID(gateway)
+        except ValueError:
+            return None
+        if str(gateway_id) != gateway:
+            return None
+        try:
+            found = identify(key)
+            if found:
+                limits.spend(str(found))
+            granted = granted_in_gateway(found, gateway_id) if found else None
+        except Error:
+            # Sin el mensaje original: puede llevar el servidor y el usuario de la base.
+            raise Unavailable from None
+        except Limited as limited:
+            raise Exhausted(limited) from None
+        finally:
+            connection.close()
+        if found is None or granted is None:
+            return None
+        return _access_for(found, granted, upstream, api)
+
+    async def authenticate(key: str, gateway: str) -> Access | None:
+        return await anyio.to_thread.run_sync(read, key, gateway)
 
     return authenticate
 
@@ -96,7 +140,13 @@ def _gateway(settings: Settings) -> Starlette:
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
     guard = Guard(private=settings.private_servers)
     limits = Limits(settings.calls_per_minute, settings.calls_at_once)
-    return build(_authenticate(Upstream(guard), Api(guard), limits), hosts=hosts, limits=limits)
+    upstream, api = Upstream(guard), Api(guard)
+    return build(
+        _authenticate(upstream, api, limits),
+        hosts=hosts,
+        limits=limits,
+        gateway_authenticate=_authenticate_gateway(upstream, api, limits),
+    )
 
 
 def create(settings: Settings) -> Starlette:
@@ -105,6 +155,7 @@ def create(settings: Settings) -> Starlette:
     if settings.role.has_gateway:
         gateway = _gateway(settings)
         routes.append(Route("/mcp", gateway))
+        routes.append(Route(GATEWAY_PATH, gateway))
         # Starlette no arranca por su cuenta las aplicaciones que contiene.
         lifespan = gateway.router.lifespan_context
     if settings.role.has_console:

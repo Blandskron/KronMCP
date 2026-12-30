@@ -4,6 +4,7 @@ Se sirve siempre la última definición aceptada: aceptar otra es la decisión d
 clasificación más grave tiene que notarse en el momento.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -150,6 +151,38 @@ def withdraw_tool(tool: ServerTool, key: ApiKey, by: Author) -> None:
 _definitions = Definitions()
 
 
+def materialize(
+    allowed: Iterable[tuple[str | None, UUID, UUID, list[str]]],
+) -> tuple[Granted, ...]:
+    """Convierte filas ``(public_name, server_id, revision_id, effects)`` en publicaciones."""
+    rows = list(allowed)
+    if not rows:
+        return ()
+    servers = (
+        McpServer.objects.across_organizations()
+        .select_related("organization")
+        .in_bulk({row[1] for row in rows})
+    )
+    if not servers:
+        return ()
+    organization = next(iter(servers.values())).organization
+    definitions = _definitions.get(organization, {row[2] for row in rows})
+    found = []
+    for name, server_id, revision, effects in rows:
+        server, definition = servers.get(server_id), definitions.get(revision)
+        # Se retiró entre una consulta y otra, o ya no es admisible. Se deja de servir esa.
+        if name is None or server is None or definition is None:
+            continue
+        publication = Publication(
+            name=name,
+            server=server.slug,
+            definition=definition,
+            effects=frozenset(map(Effect, effects)),
+        )
+        found.append(Granted(publication, server))
+    return tuple(found)
+
+
 def granted_to(key: UUID) -> tuple[Granted, ...]:
     """Lo que puede usar **ahora** una clave ya comprobada. Se lee cada vez, como ella (ADR-21).
 
@@ -167,26 +200,4 @@ def granted_to(key: UUID) -> tuple[Granted, ...]:
             "tool__public_name", "tool__server_id", "tool__accepted_id", "tool__accepted__effects"
         )
     )
-    servers = (
-        McpServer.objects.across_organizations()
-        .select_related("organization")
-        .in_bulk({row[1] for row in allowed})
-    )
-    if not servers:
-        return ()
-    organization = next(iter(servers.values())).organization
-    definitions = _definitions.get(organization, {row[2] for row in allowed})
-    found = []
-    for name, server_id, revision, effects in allowed:
-        server, definition = servers.get(server_id), definitions.get(revision)
-        # Se retiró entre una consulta y otra, o ya no es admisible. Se deja de servir esa.
-        if name is None or server is None or definition is None:
-            continue
-        publication = Publication(
-            name=name,
-            server=server.slug,
-            definition=definition,
-            effects=frozenset(map(Effect, effects)),
-        )
-        found.append(Granted(publication, server))
-    return tuple(found)
+    return materialize(allowed)
