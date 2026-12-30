@@ -260,5 +260,101 @@
   </form>
   {% endif %}
 </section>
+
+<section class="k-card k-stack">
+  <h2>Concesiones OAuth / OIDC / KronIAM</h2>
+  {% if oauth_grants %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Concesiones OAuth de {{ tool.name }}">
+    <table class="k-table">
+      <caption>Principales OAuth autorizados para {{ tool.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Emisor</th>
+          <th scope="col">Criterio</th>
+          <th scope="col">Org externa</th>
+          <th scope="col">Tipo</th>
+          <th scope="col">Extremo</th>
+          <th scope="col">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for grant in oauth_grants %}
+        <tr>
+          <td><code>{{ grant.issuer }}</code></td>
+          <td><code>{{ grant.match_type }}={{ grant.match_value }}</code></td>
+          <td><code>{{ grant.external_org|default:"—" }}</code></td>
+          <td>{{ grant.subject_type|default:"cualquiera" }}</td>
+          <td>{% if grant.gateway %}<code>{{ grant.gateway.slug }}</code>{% else %}<code>/mcp</code>{% endif %}</td>
+          <td>
+            {% if can_grant %}
+            <form method="post" class="k-inline-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="withdraw_oauth">
+              <input type="hidden" name="grant_id" value="{{ grant.id }}">
+              <button type="submit" class="k-button" data-variant="danger" aria-label="Retirar concesión OAuth {{ grant.match_value }}">Retirar</button>
+            </form>
+            {% else %}
+            <span class="k-muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">Ningún principal OAuth tiene concesión explícita sobre esta herramienta.</p>
+  {% endif %}
+
+  {% if can_grant and tool.accepted %}
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="grant_oauth">
+    <div class="k-form-grid">
+      <label class="k-field">
+        Emisor (issuer)
+        <input type="url" name="issuer" value="{{ oauth_default_issuer }}" class="k-input" required>
+      </label>
+      <label class="k-field">
+        Coincidencia
+        <select name="match_type" class="k-input">
+          <option value="sub">sub (sujeto exacto)</option>
+          <option value="role">role (rol en org externa)</option>
+          <option value="scope">scope (alcance)</option>
+        </select>
+      </label>
+      <label class="k-field">
+        Valor (sub, rol o alcance)
+        <input type="text" name="match_value" class="k-input" required>
+      </label>
+      <label class="k-field">
+        Organización externa (obligatoria con role)
+        <input type="text" name="external_org" class="k-input">
+      </label>
+      <label class="k-field">
+        Tipo de sujeto (opcional)
+        <select name="subject_type" class="k-input">
+          <option value="">Cualquiera</option>
+          <option value="person">person</option>
+          <option value="service">service</option>
+          <option value="agent">agent</option>
+        </select>
+      </label>
+      <label class="k-field">
+        Extremo
+        <select name="gateway_id" class="k-input">
+          <option value="">/mcp (general)</option>
+          {% for gw in org_gateways %}
+          <option value="{{ gw.id }}">Gateway {{ gw.slug }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div>
+      <button type="submit" class="k-button" data-variant="secondary">Añadir concesión OAuth</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
 {% endif %}
 {% endblock %}

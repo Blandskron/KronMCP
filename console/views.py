@@ -72,7 +72,16 @@ from registry.gateways import (
     unpublish_from_gateway,
     withdraw_from_gateway,
 )
-from registry.models import Gateway, GatewayGrant, GatewayTool, Grant, McpServer, ServerTool
+from registry.models import (
+    Gateway,
+    GatewayGrant,
+    GatewayTool,
+    Grant,
+    McpServer,
+    OAuthGrant,
+    ServerTool,
+)
+from registry.oauth import grant_tool_oauth, withdraw_tool_oauth
 from registry.publishing import grant_tool, publish_tool, unpublish_tool, withdraw_tool
 from registry.services import (
     accept_tool,
@@ -613,6 +622,33 @@ def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpRespon
                 key = get_object_or_404(ApiKey.objects.in_organization(org), pk=key_id)
                 withdraw_tool(tool, key, user)
                 notice = "Permiso retirado a la clave."
+            elif action == "grant_oauth":
+                gw_raw = request.POST.get("gateway_id", "").strip()
+                gw_obj = (
+                    get_object_or_404(Gateway.objects.in_organization(org), pk=UUID(gw_raw))
+                    if gw_raw
+                    else None
+                )
+                grant_tool_oauth(
+                    tool,
+                    request.POST.get("issuer", ""),
+                    request.POST.get("match_type", ""),
+                    request.POST.get("match_value", ""),
+                    user,
+                    gateway=gw_obj,
+                    external_org=request.POST.get("external_org", ""),
+                    subject_type=request.POST.get("subject_type", ""),
+                )
+                notice = "Concesión OAuth añadida."
+            elif action == "withdraw_oauth":
+                grant_id = UUID(request.POST.get("grant_id", ""))
+                oauth_grant = get_object_or_404(
+                    OAuthGrant.objects.in_organization(org).select_related("organization", "tool"),
+                    pk=grant_id,
+                    tool=tool,
+                )
+                withdraw_tool_oauth(oauth_grant, user)
+                notice = "Concesión OAuth retirada."
             elif action == "test":
                 test_form = ToolTestForm(request.POST)
                 if test_form.is_valid():
@@ -688,6 +724,16 @@ def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpRespon
         .select_related("key", "key__project")
         .order_by("created_at")
     )
+    oauth_grants = list(
+        OAuthGrant.objects.in_organization(org)
+        .filter(tool=tool)
+        .select_related("gateway")
+        .order_by("created_at")
+    )
+    org_gateways = list(Gateway.objects.in_organization(org).order_by("slug"))
+    oauth_default_issuer = (
+        django_settings.KRONMCP.oauth.issuer if django_settings.KRONMCP.oauth else ""
+    )
     active_keys = list(
         ApiKey.objects.in_organization(org)
         .filter(revoked_at=None, expires_at__gt=timezone.now())
@@ -727,6 +773,9 @@ def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpRespon
             test_content_json=test_content_json,
             test_structured_json=test_structured_json,
             grants=grants,
+            oauth_grants=oauth_grants,
+            org_gateways=org_gateways,
+            oauth_default_issuer=oauth_default_issuer,
             active_keys=active_keys,
             approval_effects=sorted(e.value for e in NEEDS_APPROVAL),
             can_accept=decide(

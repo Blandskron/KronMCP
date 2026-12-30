@@ -329,3 +329,34 @@ class PlaygroundRunSerializer(serializers.Serializer[Any]):
     actor_type = serializers.CharField()
     actor_id = serializers.UUIDField(allow_null=True)
     created_at = serializers.DateTimeField()
+
+
+# --- Concesiones OAuth / KronIAM (T2-06)
+
+
+class OAuthGrantCreateSerializer(serializers.Serializer[Any]):
+    issuer = serializers.CharField(max_length=500)
+    match_type = serializers.ChoiceField(choices=["sub", "role", "scope"])
+    match_value = serializers.CharField(max_length=200)
+    external_org = serializers.CharField(
+        max_length=128, required=False, default="", allow_blank=True
+    )
+    subject_type = serializers.ChoiceField(
+        choices=["", "person", "service", "agent"],
+        required=False,
+        default="",
+        allow_blank=True,
+    )
+    gateway_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class OAuthGrantSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    tool_id = serializers.UUIDField()
+    gateway_id = serializers.UUIDField(allow_null=True)
+    issuer = serializers.CharField()
+    external_org = serializers.CharField()
+    match_type = serializers.CharField()
+    match_value = serializers.CharField()
+    subject_type = serializers.CharField()
+    created_at = serializers.DateTimeField()

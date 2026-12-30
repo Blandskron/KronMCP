@@ -21,6 +21,7 @@ from registry.models import (
     Gateway,
     GatewayGrant,
     GatewayTool,
+    OAuthGrant,
     ServerTool,
     State,
 )
@@ -115,6 +116,7 @@ def remove_gateway(gateway: Gateway, by: Author) -> None:
         .filter(gateway_tool__gateway=current)
         .delete()
     )
+    OAuthGrant.objects.in_organization(gateway.organization).filter(gateway=current).delete()
     tools, _ = (
         GatewayTool.objects.in_organization(gateway.organization).filter(gateway=current).delete()
     )
@@ -213,6 +215,9 @@ def unpublish_from_gateway(gateway: Gateway, tool: ServerTool, by: Author) -> No
         .filter(gateway_tool=published)
         .delete()
     )
+    OAuthGrant.objects.in_organization(gateway.organization).filter(
+        gateway=current_gateway, tool_id=tool.pk
+    ).delete()
     published.delete()
     record(
         "gateway.tool_unpublished",

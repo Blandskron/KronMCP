@@ -215,3 +215,64 @@ class PlaygroundRun(OrganizationOwned):
 
     def __str__(self) -> str:
         return f"{self.mode}:{self.tool_name}:{self.outcome}"
+
+
+class OAuthMatchType(StrEnum):
+    SUB = "sub"
+    ROLE = "role"
+    SCOPE = "scope"
+
+
+class OAuthGrant(OrganizationOwned):
+    """Concesión explícita de una herramienta publicada a un principal OAuth verificado (T2-06).
+
+    Una concesión por rol exige ``external_org`` para cumplir el contrato de KronIAM: un rol vale
+    únicamente dentro de la organización que lo acompaña.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tool = models.ForeignKey(ServerTool, on_delete=models.PROTECT, related_name="oauth_grants")
+    gateway = models.ForeignKey(
+        Gateway, on_delete=models.PROTECT, null=True, related_name="oauth_grants"
+    )
+    # «» para /mcp o str(gateway.id) para un gateway dedicado; garantiza unicidad en SQLite y PG.
+    gateway_key = models.CharField(max_length=36, default="")
+    issuer = models.CharField(max_length=500)
+    external_org = models.CharField(max_length=128, blank=True)
+    match_type = models.CharField(max_length=16)
+    match_value = models.CharField(max_length=200)
+    subject_type = models.CharField(max_length=20, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(match_type__in=sorted(item.value for item in OAuthMatchType)),
+                name="oauth_grant_valid_match_type",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(subject_type__in=("", "agent", "person", "service")),
+                name="oauth_grant_valid_subject_type",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(match_type=OAuthMatchType.ROLE.value)
+                | ~models.Q(external_org=""),
+                name="oauth_grant_role_needs_external_org",
+            ),
+            models.UniqueConstraint(
+                fields=(
+                    "organization",
+                    "tool",
+                    "gateway_key",
+                    "issuer",
+                    "external_org",
+                    "match_type",
+                    "match_value",
+                    "subject_type",
+                ),
+                name="oauth_grant_unique",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.match_type}:{self.match_value}"

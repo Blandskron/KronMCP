@@ -27,6 +27,11 @@ CALLS_PER_MINUTE = "KRONMCP_CALLS_PER_MINUTE"
 CALLS_AT_ONCE = "KRONMCP_CALLS_AT_ONCE"
 METRICS = "KRONMCP_METRICS"
 OTEL_ENDPOINT = "KRONMCP_OTEL_ENDPOINT"
+OAUTH_ISSUER = "KRONMCP_OAUTH_ISSUER"
+OAUTH_AUDIENCE = "KRONMCP_OAUTH_AUDIENCE"
+OAUTH_CLIENT_ID = "KRONMCP_OAUTH_CLIENT_ID"
+OAUTH_CLIENT_SECRET = "KRONMCP_OAUTH_CLIENT_SECRET"  # noqa: S105
+OAUTH_SCOPES = "KRONMCP_OAUTH_SCOPES"
 KNOWN = {
     DATA_DIR,
     MASTER_KEY_FILE,
@@ -41,6 +46,11 @@ KNOWN = {
     CALLS_AT_ONCE,
     METRICS,
     OTEL_ENDPOINT,
+    OAUTH_ISSUER,
+    OAUTH_AUDIENCE,
+    OAUTH_CLIENT_ID,
+    OAUTH_CLIENT_SECRET,
+    OAUTH_SCOPES,
 }
 HOST = re.compile(r"[0-9a-z_-][0-9a-z._-]*|[0-9a-f:.]*:[0-9a-f:.]*")
 POSTGRES_OPTIONS = {"sslmode", "sslrootcert", "sslcert", "sslkey", "connect_timeout"}
@@ -77,6 +87,17 @@ class PostgreSQL:
 
 
 @dataclass(frozen=True)
+class OAuthSettings:
+    """Configuración opcional de OAuth 2.1 / OIDC / KronIAM para clientes MCP (T2-06)."""
+
+    issuer: str
+    audience: str
+    client_id: str | None = None
+    client_secret: Secret[str] | None = None
+    scopes: tuple[str, ...] = ("openid", "roles")
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path
     master_key_file: Path
@@ -95,10 +116,11 @@ class Settings:
     # Lo que puede pedir cada clave. No se pueden quitar: MCP exige limitar las llamadas.
     calls_per_minute: int
     calls_at_once: int
-    # Lo opcional nace apagado: /metrics, OTLP y orígenes de navegador solo si se activan.
+    # Lo opcional nace apagado: /metrics, OTLP, orígenes y OAuth solo si se activan.
     metrics_enabled: bool = False
     otel_endpoint: str | None = None
     allowed_origins: frozenset[str] = frozenset()
+    oauth: OAuthSettings | None = None
 
     @property
     def local_host(self) -> str:
@@ -264,6 +286,87 @@ def _otel_endpoint(value: str | None) -> str | None:
     return value
 
 
+def _oauth_issuer(value: str) -> str:
+    wrong = ConfigurationError(
+        f"{OAUTH_ISSUER}: debe ser una URL http o https sin credenciales, parámetros ni fragmento"
+    )
+    raw = value.strip().rstrip("/")
+    if not raw or len(raw) > 500 or "?" in raw or "#" in raw or "@" in raw:
+        raise wrong
+    try:
+        parts = urlsplit(raw)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        raise wrong from None
+    if parts.scheme not in {"http", "https"} or not host or not HOST.fullmatch(host.lower()):
+        raise wrong
+    if port is not None and not 0 < port < 65536:
+        raise wrong
+    return raw
+
+
+def _oauth_audience(value: str) -> str:
+    raw = value.strip()
+    if not raw or len(raw) > 500 or any(ch.isspace() or ord(ch) < 32 for ch in raw):
+        raise ConfigurationError(
+            f"{OAUTH_AUDIENCE}: debe ser un identificador de audiencia válido sin espacios"
+        )
+    return raw
+
+
+def _oauth_scopes(value: str | None) -> tuple[str, ...]:
+    if value is None:
+        return ("openid", "roles")
+    scopes: list[str] = []
+    for raw in value.split(","):
+        item = raw.strip()
+        if not item:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,64}", item):
+            raise ConfigurationError(f"{OAUTH_SCOPES}: alcance no válido")
+        if item not in scopes:
+            scopes.append(item)
+    return tuple(scopes)
+
+
+def _oauth(environment: Mapping[str, str]) -> OAuthSettings | None:
+    raw_issuer = environment.get(OAUTH_ISSUER)
+    raw_audience = environment.get(OAUTH_AUDIENCE)
+    raw_client_id = environment.get(OAUTH_CLIENT_ID)
+    raw_client_secret = environment.get(OAUTH_CLIENT_SECRET)
+    raw_scopes = environment.get(OAUTH_SCOPES)
+    any_set = any(
+        val is not None
+        for val in (raw_issuer, raw_audience, raw_client_id, raw_client_secret, raw_scopes)
+    )
+    if not any_set:
+        return None
+    if not raw_issuer:
+        raise ConfigurationError(f"{OAUTH_ISSUER}: obligatorio cuando se configura OAuth")
+    if not raw_audience:
+        raise ConfigurationError(f"{OAUTH_AUDIENCE}: obligatorio cuando se activa {OAUTH_ISSUER}")
+    if (raw_client_id is None) != (raw_client_secret is None):
+        raise ConfigurationError(
+            f"{OAUTH_CLIENT_ID} y {OAUTH_CLIENT_SECRET}: deben declararse juntos"
+        )
+    client_id: str | None = None
+    client_secret: Secret[str] | None = None
+    if raw_client_id is not None and raw_client_secret is not None:
+        client_id = raw_client_id.strip()
+        if not client_id or len(client_id) > 200 or any(ch.isspace() for ch in client_id):
+            raise ConfigurationError(f"{OAUTH_CLIENT_ID}: identificador no válido")
+        if not raw_client_secret or len(raw_client_secret) > 2000:
+            raise ConfigurationError(f"{OAUTH_CLIENT_SECRET}: secreto vacío o demasiado largo")
+        client_secret = Secret(raw_client_secret)
+    return OAuthSettings(
+        issuer=_oauth_issuer(raw_issuer),
+        audience=_oauth_audience(raw_audience),
+        client_id=client_id,
+        client_secret=client_secret,
+        scopes=_oauth_scopes(raw_scopes),
+    )
+
+
 def load(environment: Mapping[str, str]) -> Settings:
     unknown = sorted(name for name in environment if name.startswith(PREFIX) and name not in KNOWN)
     if unknown:
@@ -293,4 +396,5 @@ def load(environment: Mapping[str, str]) -> Settings:
         metrics_enabled=_flag(METRICS, environment.get(METRICS, "false")),
         otel_endpoint=_otel_endpoint(environment.get(OTEL_ENDPOINT)),
         allowed_origins=allowed_origins(environment.get(ALLOWED_ORIGINS)),
+        oauth=_oauth(environment),
     )

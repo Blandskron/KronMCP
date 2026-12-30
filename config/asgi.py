@@ -9,28 +9,34 @@ from django.core.asgi import get_asgi_application
 from django.db import Error, connection
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
 from access.api_keys import identify, key_organization
 from connectors.api import Api
 from core.net import Guard
+from core.oauth import OAuthClaims, OAuthUnavailable, OAuthVerifier, protected_resource_metadata
 from core.settings import Settings
 from core.telemetry import Metrics, configure_tracing, shutdown_tracing
 from engine.engine import Engine, Identity, Invoke, Record, log
 from engine.resilience import Policy, Resilience
 from gateway.app import (
     GATEWAY_PATH,
+    WELL_KNOWN_GATEWAY,
+    WELL_KNOWN_MCP,
+    WELL_KNOWN_ROOT,
     Access,
     Authenticate,
     AuthenticateGateway,
     Exhausted,
+    ProtectedResource,
     Unavailable,
     build,
 )
 from gateway.limits import Limited, Limits
 from registry.gateways import granted_in_gateway
 from registry.models import McpServer
+from registry.oauth import granted_to_oauth
 from registry.publishing import Granted, granted_to
 from registry.services import reach
 from tenancy.models import Organization
@@ -102,7 +108,7 @@ def _org_network(organization_id: UUID, settings: Settings) -> EffectiveNetwork:
 
 
 def _access_for(
-    key_id: UUID,
+    identity_id: str,
     granted: tuple[Granted, ...],
     network: EffectiveNetwork,
     resilience: Resilience,
@@ -110,7 +116,7 @@ def _access_for(
 ) -> Access:
     publications = [item.publication for item in granted]
     servers = {item.server.slug: item.server for item in granted}
-    identity = Identity(str(key_id), frozenset(item.name for item in publications))
+    identity = Identity(identity_id, frozenset(item.name for item in publications))
     guard = Guard(private=network.private_servers)
     upstream, api = Upstream(guard), Api(guard)
 
@@ -133,9 +139,13 @@ def _access_for(
 
 
 def _authenticate(
-    settings: Settings, limits: Limits, resilience: Resilience, metrics: Metrics
+    settings: Settings,
+    limits: Limits,
+    resilience: Resilience,
+    metrics: Metrics,
+    oauth_verifier: OAuthVerifier | None,
 ) -> Authenticate:
-    def read(key: str) -> Access | None:
+    def read_api_key(key: str) -> Access | None:
         try:
             found = identify(key)
             if found is None:
@@ -155,24 +165,52 @@ def _authenticate(
             raise Exhausted(limited) from None
         finally:
             connection.close()
-        return _access_for(found, granted, network, resilience, metrics)
+        return _access_for(str(found), granted, network, resilience, metrics)
+
+    def read_oauth(claims: OAuthClaims) -> Access | None:
+        identity_id = f"oauth:{claims.subject_type}:{claims.subject}"
+        try:
+            limits.spend(identity_id)
+            resolved = granted_to_oauth(claims)
+            if resolved is None:
+                return None
+            org_id, granted = resolved
+            network = (
+                _org_network(org_id, settings)
+                if org_id is not None
+                else EffectiveNetwork(frozenset(), frozenset())
+            )
+        except Error:
+            raise Unavailable from None
+        except Limited as limited:
+            raise Exhausted(limited) from None
+        finally:
+            connection.close()
+        return _access_for(identity_id, granted, network, resilience, metrics)
 
     async def authenticate(key: str) -> Access | None:
-        return await anyio.to_thread.run_sync(read, key)
+        by_key = await anyio.to_thread.run_sync(read_api_key, key)
+        if by_key is not None or oauth_verifier is None:
+            return by_key
+        try:
+            claims = await oauth_verifier.verify(key)
+        except OAuthUnavailable:
+            raise Unavailable from None
+        if claims is None:
+            return None
+        return await anyio.to_thread.run_sync(read_oauth, claims)
 
     return authenticate
 
 
 def _authenticate_gateway(
-    settings: Settings, limits: Limits, resilience: Resilience, metrics: Metrics
+    settings: Settings,
+    limits: Limits,
+    resilience: Resilience,
+    metrics: Metrics,
+    oauth_verifier: OAuthVerifier | None,
 ) -> AuthenticateGateway:
-    def read(key: str, gateway: str) -> Access | None:
-        try:
-            gateway_id = UUID(gateway)
-        except ValueError:
-            return None
-        if str(gateway_id) != gateway:
-            return None
+    def read_api_key(key: str, gateway_id: UUID) -> Access | None:
         try:
             found = identify(key)
             if found is None:
@@ -194,25 +232,94 @@ def _authenticate_gateway(
             raise Exhausted(limited) from None
         finally:
             connection.close()
-        return _access_for(found, granted, network, resilience, metrics)
+        return _access_for(str(found), granted, network, resilience, metrics)
+
+    def read_oauth(claims: OAuthClaims, gateway_id: UUID) -> Access | None:
+        identity_id = f"oauth:{claims.subject_type}:{claims.subject}"
+        try:
+            limits.spend(identity_id)
+            resolved = granted_to_oauth(claims, gateway_id=gateway_id)
+            if resolved is None:
+                return None
+            org_id, granted = resolved
+            network = (
+                _org_network(org_id, settings)
+                if org_id is not None
+                else EffectiveNetwork(frozenset(), frozenset())
+            )
+        except Error:
+            raise Unavailable from None
+        except Limited as limited:
+            raise Exhausted(limited) from None
+        finally:
+            connection.close()
+        return _access_for(identity_id, granted, network, resilience, metrics)
 
     async def authenticate(key: str, gateway: str) -> Access | None:
-        return await anyio.to_thread.run_sync(read, key, gateway)
+        try:
+            gateway_id = UUID(gateway)
+        except ValueError:
+            return None
+        if str(gateway_id) != gateway:
+            return None
+        by_key = await anyio.to_thread.run_sync(read_api_key, key, gateway_id)
+        if by_key is not None or oauth_verifier is None:
+            return by_key
+        try:
+            claims = await oauth_verifier.verify(key)
+        except OAuthUnavailable:
+            raise Unavailable from None
+        if claims is None:
+            return None
+        return await anyio.to_thread.run_sync(read_oauth, claims, gateway_id)
 
     return authenticate
+
+
+def _oauth_metadata_endpoint(settings: Settings) -> Any:
+    async def endpoint(request: Request) -> Response:
+        if settings.oauth is None:
+            return PlainTextResponse("Not Found", status_code=404)
+        doc = protected_resource_metadata(
+            settings.oauth.audience,
+            settings.oauth.issuer,
+            settings.oauth.scopes,
+        )
+        return JSONResponse(doc, headers={"Cache-Control": "no-store"})
+
+    return endpoint
+
+
+def _base_url(settings: Settings) -> str:
+    if settings.public_url:
+        return settings.public_url
+    host = settings.local_host
+    host_part = f"[{host}]" if ":" in host else host
+    return f"http://{host_part}:{settings.port}"
 
 
 def _gateway(settings: Settings, resilience: Resilience, metrics: Metrics) -> Starlette:
     local = ["localhost:*", "127.0.0.1:*", "[::1]:*"]
     hosts = [settings.public_url.partition("://")[2]] if settings.public_url else local
     limits = Limits(settings.calls_per_minute, settings.calls_at_once)
+    verifier = (
+        OAuthVerifier(settings.oauth, Guard(private=settings.private_servers))
+        if settings.oauth is not None
+        else None
+    )
+    oauth_meta = (
+        ProtectedResource(_base_url(settings), settings.oauth.scopes)
+        if settings.oauth is not None
+        else None
+    )
     return build(
-        _authenticate(settings, limits, resilience, metrics),
+        _authenticate(settings, limits, resilience, metrics, verifier),
         hosts=hosts,
         limits=limits,
         origins=sorted(settings.allowed_origins),
-        gateway_authenticate=_authenticate_gateway(settings, limits, resilience, metrics),
+        gateway_authenticate=_authenticate_gateway(settings, limits, resilience, metrics, verifier),
         metrics=metrics,
+        oauth=oauth_meta,
     )
 
 
@@ -236,6 +343,10 @@ def create(
         # Starlette no arranca por su cuenta las aplicaciones que contiene.
         gateway_lifespan = gateway.router.lifespan_context
     routes.append(Route("/metrics", _metrics_endpoint(settings, active_metrics, active_resilience)))
+    oauth_meta_handler = _oauth_metadata_endpoint(settings)
+    routes.append(Route(WELL_KNOWN_ROOT, oauth_meta_handler))
+    routes.append(Route(WELL_KNOWN_MCP, oauth_meta_handler))
+    routes.append(Route(WELL_KNOWN_GATEWAY, oauth_meta_handler))
     if settings.role.has_console:
         console: Any = get_asgi_application()
         routes.append(Mount("", console))

@@ -8,7 +8,7 @@ import re
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from mcp import MCPError
 from mcp.server import Server, ServerRequestContext
@@ -50,9 +50,20 @@ from tools.model import Effect, Publication
 MAX_BODY = 1024 * 1024
 PAGE = 100
 GATEWAY_PATH = "/g/{gateway}/mcp"
+WELL_KNOWN_ROOT = "/.well-known/oauth-protected-resource"
+WELL_KNOWN_MCP = "/.well-known/oauth-protected-resource/mcp"
+WELL_KNOWN_GATEWAY = "/.well-known/oauth-protected-resource/g/{gateway}/mcp"
 # De los que JSON-RPC deja a cada servidor. MCP no define uno para esto.
 _LIMITED = -32000
 _REQUEST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,127}")
+
+
+@dataclass(frozen=True)
+class ProtectedResource:
+    """Datos para el encabezado WWW-Authenticate de RFC 9728 cuando OAuth está activo."""
+
+    base_url: str
+    scopes: tuple[str, ...] = ()
 
 
 class Unavailable(AuthenticationError):
@@ -322,6 +333,7 @@ def build(
     gateway_authenticate: AuthenticateGateway | None = None,
     gateway_path: str = GATEWAY_PATH,
     metrics: Metrics | None = None,
+    oauth: ProtectedResource | None = None,
 ) -> Starlette:
     """``hosts`` y ``origins`` son los valores admitidos de ``Host`` y ``Origin``. Sin orígenes, un
     navegador no puede usar el extremo desde otra página.
@@ -377,10 +389,31 @@ def build(
         async with manager.run():
             yield
 
-    endpoint = RequireAuthMiddleware(StreamableHTTPASGIApp(manager), [])
+    stream_app = StreamableHTTPASGIApp(manager)
+    scopes_hint = list(oauth.scopes) if oauth and oauth.scopes else None
+    default_meta_url: Any = (
+        cast(Any, f"{oauth.base_url}{WELL_KNOWN_ROOT}{path}") if oauth is not None else None
+    )
+    endpoint = RequireAuthMiddleware(
+        stream_app, [], resource_metadata_url=default_meta_url, scopes_supported=scopes_hint
+    )
+
+    class _GatewayEndpoint:
+        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+            gw_meta_url: Any = None
+            if oauth is not None:
+                gw_id = str(scope.get("path_params", {}).get("gateway", ""))
+                gw_meta_url = cast(Any, f"{oauth.base_url}{WELL_KNOWN_ROOT}/g/{gw_id}/mcp")
+            guard_app = RequireAuthMiddleware(
+                stream_app, [], resource_metadata_url=gw_meta_url, scopes_supported=scopes_hint
+            )
+            await guard_app(scope, receive, send)
+
     default_route = Route(path, endpoint=endpoint)
     gateway_route = (
-        Route(gateway_path, endpoint=endpoint) if gateway_authenticate is not None else None
+        Route(gateway_path, endpoint=_GatewayEndpoint())
+        if gateway_authenticate is not None
+        else None
     )
     routes = [default_route, *([gateway_route] if gateway_route is not None else [])]
 
