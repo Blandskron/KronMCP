@@ -8,6 +8,7 @@ from access.models import ApiKey
 from core.cipher import Purpose
 from tenancy.models import NAME_LENGTH, OrganizationOwned, Project
 from tools.capabilities import CapabilityDefinition, CapabilityKind, load_capability
+from tools.catalog import CatalogProvenance, CatalogStatus
 from tools.model import Definition, fingerprint
 from vault.fields import SealedField
 
@@ -448,3 +449,94 @@ class CapabilityGrant(OrganizationOwned):
 
     def __str__(self) -> str:
         return str(self.id)
+
+
+class CatalogEntry(OrganizationOwned):
+    """Entrada del registro privado de servidores MCP por organización (T2-12, ADR-15).
+
+    Lo importado del registro oficial entra siempre en estado ``disabled`` hasta revisión humana.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    slug = models.CharField(max_length=SLUG_LENGTH)
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    provenance = models.CharField(max_length=32, default=CatalogProvenance.MANUAL.value)
+    source_url = models.CharField(max_length=URL_LENGTH, blank=True)
+    upstream_name = models.CharField(max_length=200, blank=True)
+    status = models.CharField(max_length=24, default=CatalogStatus.DISABLED.value)
+    deprecation_notice = models.TextField(blank=True)
+    replacement_slug = models.CharField(max_length=SLUG_LENGTH, blank=True)
+    current_version = models.ForeignKey(
+        "CatalogVersion", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(
+                fields=("organization", "slug"), name="catalog_entry_unique_slug"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(provenance__in=sorted(p.value for p in CatalogProvenance)),
+                name="catalog_entry_valid_provenance",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=sorted(s.value for s in CatalogStatus)),
+                name="catalog_entry_valid_status",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return self.slug
+
+
+class CatalogVersion(OrganizationOwned):
+    """Versión inmutable de una entrada del catálogo privado con su procedencia y huella."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    entry = models.ForeignKey(CatalogEntry, on_delete=models.PROTECT, related_name="versions")
+    version = models.CharField(max_length=64)
+    url = models.CharField(max_length=URL_LENGTH)
+    digest = models.CharField(max_length=64)
+    provenance_note = models.CharField(max_length=500, blank=True)
+    changelog = models.TextField(blank=True)
+    imported_from = models.CharField(max_length=URL_LENGTH, blank=True)
+    status = models.CharField(max_length=24, default=CatalogStatus.DISABLED.value)
+    deprecation_notice = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("entry", "version"), name="catalog_version_unique_per_entry"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=sorted(s.value for s in CatalogStatus)),
+                name="catalog_version_valid_status",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.entry_id}@{self.version}"
+
+
+class CatalogHistory(OrganizationOwned):
+    """Historial de ciclo de vida de cada entrada del catálogo privado (sin secretos)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    entry = models.ForeignKey(CatalogEntry, on_delete=models.PROTECT, related_name="history")
+    action = models.CharField(max_length=40)
+    version = models.CharField(max_length=64, blank=True)
+    status = models.CharField(max_length=24, blank=True)
+    notice = models.TextField(blank=True)
+    actor = models.CharField(max_length=160)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self) -> str:
+        return f"{self.action}:{self.entry_id}"

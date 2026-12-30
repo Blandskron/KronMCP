@@ -32,6 +32,7 @@ OAUTH_AUDIENCE = "KRONMCP_OAUTH_AUDIENCE"
 OAUTH_CLIENT_ID = "KRONMCP_OAUTH_CLIENT_ID"
 OAUTH_CLIENT_SECRET = "KRONMCP_OAUTH_CLIENT_SECRET"  # noqa: S105
 OAUTH_SCOPES = "KRONMCP_OAUTH_SCOPES"
+REGISTRY_URL = "KRONMCP_REGISTRY_URL"
 KNOWN = {
     DATA_DIR,
     MASTER_KEY_FILE,
@@ -51,6 +52,7 @@ KNOWN = {
     OAUTH_CLIENT_ID,
     OAUTH_CLIENT_SECRET,
     OAUTH_SCOPES,
+    REGISTRY_URL,
 }
 HOST = re.compile(r"[0-9a-z_-][0-9a-z._-]*|[0-9a-f:.]*:[0-9a-f:.]*")
 POSTGRES_OPTIONS = {"sslmode", "sslrootcert", "sslcert", "sslkey", "connect_timeout"}
@@ -121,6 +123,7 @@ class Settings:
     otel_endpoint: str | None = None
     allowed_origins: frozenset[str] = frozenset()
     oauth: OAuthSettings | None = None
+    registry_url: str | None = None
 
     @property
     def local_host(self) -> str:
@@ -367,6 +370,20 @@ def _oauth(environment: Mapping[str, str]) -> OAuthSettings | None:
     )
 
 
+def _registry_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    raw = value.strip()
+    if not raw:
+        raise ConfigurationError(f"{REGISTRY_URL}: no puede estar vacía si se define")
+    parts = urlsplit(raw)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ConfigurationError(f"{REGISTRY_URL}: debe ser una dirección http:// o https://")
+    if parts.username or parts.password or parts.fragment:
+        raise ConfigurationError(f"{REGISTRY_URL}: no admite credenciales ni fragmentos")
+    return raw.rstrip("/")
+
+
 def load(environment: Mapping[str, str]) -> Settings:
     unknown = sorted(name for name in environment if name.startswith(PREFIX) and name not in KNOWN)
     if unknown:
@@ -397,4 +414,5 @@ def load(environment: Mapping[str, str]) -> Settings:
         otel_endpoint=_otel_endpoint(environment.get(OTEL_ENDPOINT)),
         allowed_origins=allowed_origins(environment.get(ALLOWED_ORIGINS)),
         oauth=_oauth(environment),
+        registry_url=_registry_url(environment.get(REGISTRY_URL)),
     )

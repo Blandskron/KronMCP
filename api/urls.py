@@ -197,4 +197,34 @@ urlpatterns = [
         views.NetworkPolicyView.as_view(),
         name="api-v1-network",
     ),
+    path(
+        "organizations/<uuid:org_id>/catalog/",
+        views.CatalogEntryListView.as_view(),
+        name="api-v1-catalog",
+    ),
+    path(
+        "organizations/<uuid:org_id>/catalog/import/",
+        views.CatalogImportView.as_view(),
+        name="api-v1-catalog-import",
+    ),
+    path(
+        "organizations/<uuid:org_id>/catalog/<uuid:entry_id>/",
+        views.CatalogEntryDetailView.as_view(),
+        name="api-v1-catalog-detail",
+    ),
+    path(
+        "organizations/<uuid:org_id>/catalog/<uuid:entry_id>/versions/",
+        views.CatalogVersionListView.as_view(),
+        name="api-v1-catalog-versions",
+    ),
+    path(
+        "organizations/<uuid:org_id>/catalog/<uuid:entry_id>/status/",
+        views.CatalogStatusView.as_view(),
+        name="api-v1-catalog-status",
+    ),
+    path(
+        "organizations/<uuid:org_id>/catalog/<uuid:entry_id>/adopt/",
+        views.CatalogAdoptView.as_view(),
+        name="api-v1-catalog-adopt",
+    ),
 ]

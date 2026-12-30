@@ -12,6 +12,7 @@ urlpatterns = [
     path("setup/", views.setup, name="setup"),
     path("org/<uuid:org_id>/", views.org_overview, name="console-org"),
     path("org/<uuid:org_id>/servers/", views.servers, name="console-servers"),
+    path("org/<uuid:org_id>/catalog/", views.catalog, name="console-catalog"),
     path(
         "org/<uuid:org_id>/servers/<uuid:server_id>/",
         views.server_detail,

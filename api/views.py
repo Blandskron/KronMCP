@@ -36,6 +36,7 @@ from access.services import NewUser, NotAllowed, create_account
 from api import serializers as s
 from audit.models import Event
 from audit.services import Actor
+from core.net import Guard
 from core.secret import Secret
 from registry.capabilities import (
     accept_capability,
@@ -44,6 +45,15 @@ from registry.capabilities import (
     publish_capability,
     unpublish_capability,
     withdraw_capability,
+)
+from registry.catalog import (
+    activate_catalog_entry,
+    add_catalog_version,
+    adopt_catalog_version,
+    create_catalog_entry,
+    deprecate_catalog_entry,
+    import_official_catalog,
+    retire_catalog_entry,
 )
 from registry.gateways import (
     create_gateway,
@@ -56,6 +66,9 @@ from registry.gateways import (
 )
 from registry.models import (
     CapabilityGrant,
+    CatalogEntry,
+    CatalogHistory,
+    CatalogVersion,
     Gateway,
     GatewayTool,
     Grant,
@@ -83,6 +96,7 @@ from registry.upstream_auth import (
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
 from tenancy.services import create_organization, create_project
+from tools.catalog import CatalogProvenance
 from tools.model import Effect
 from tools.server import Credential
 
@@ -1734,6 +1748,282 @@ class NetworkPolicyView(AdminView):
                     "allowed_origins": list(stored.allowed_origins),
                     "effective_private_servers": sorted(eff.private_servers),
                     "effective_allowed_origins": sorted(eff.allowed_origins),
+                }
+            ).data
+        )
+
+
+# --- Registro privado (T2-12)
+
+
+def _catalog_entry_dict(entry: CatalogEntry) -> dict[str, Any]:
+    return {
+        "id": entry.id,
+        "slug": entry.slug,
+        "name": entry.name,
+        "description": entry.description,
+        "provenance": entry.provenance,
+        "source_url": entry.source_url,
+        "upstream_name": entry.upstream_name,
+        "status": entry.status,
+        "deprecation_notice": entry.deprecation_notice,
+        "replacement_slug": entry.replacement_slug,
+        "current_version": entry.current_version.version if entry.current_version else None,
+        "created_at": entry.created_at,
+        "updated_at": entry.updated_at,
+    }
+
+
+def _catalog_version_dict(ver: CatalogVersion) -> dict[str, Any]:
+    return {
+        "id": ver.id,
+        "version": ver.version,
+        "url": ver.url,
+        "digest": ver.digest,
+        "provenance_note": ver.provenance_note,
+        "changelog": ver.changelog,
+        "imported_from": ver.imported_from,
+        "status": ver.status,
+        "deprecation_notice": ver.deprecation_notice,
+        "created_at": ver.created_at,
+    }
+
+
+def _catalog_entry(org: Organization, entry_id: UUID) -> CatalogEntry:
+    return get_object_or_404(
+        CatalogEntry.objects.in_organization(org).select_related("current_version", "organization"),
+        pk=entry_id,
+    )
+
+
+class CatalogEntryListView(AdminView):
+    @extend_schema(
+        operation_id="list_catalog_entries",
+        summary="Lista las entradas del registro privado de la organización.",
+        responses={200: s.CatalogEntrySerializer(many=True), 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.ORG_VIEW, org)
+        rows = (
+            CatalogEntry.objects.in_organization(org)
+            .select_related("current_version")
+            .order_by("slug")
+        )
+        return Response(
+            s.CatalogEntrySerializer([_catalog_entry_dict(e) for e in rows], many=True).data
+        )
+
+    @extend_schema(
+        operation_id="create_catalog_entry",
+        summary="Crea una entrada en el registro privado (nace apagada hasta activar una versión).",
+        request=s.CatalogEntryCreateSerializer,
+        responses={
+            201: s.CatalogEntrySerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        body = s.CatalogEntryCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        entry = create_catalog_entry(
+            org,
+            data["slug"],
+            data["name"],
+            _user(request),
+            provenance=CatalogProvenance(data["provenance"]),
+            source_url=data["source_url"],
+            description=data["description"],
+            upstream_name=data["upstream_name"],
+        )
+        return Response(
+            s.CatalogEntrySerializer(_catalog_entry_dict(entry)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CatalogEntryDetailView(AdminView):
+    @extend_schema(
+        operation_id="get_catalog_entry",
+        summary="Devuelve una entrada del catálogo privado con sus versiones e historial.",
+        responses={200: s.CatalogEntryDetailSerializer, 404: s.ErrorSerializer},
+    )
+    def get(self, request: Request, org_id: UUID, entry_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        authorize(_user(request), Permission.ORG_VIEW, org)
+        entry = _catalog_entry(org, entry_id)
+        versions = list(CatalogVersion.objects.in_organization(org).filter(entry=entry))
+        history = list(CatalogHistory.objects.in_organization(org).filter(entry=entry)[:100])
+        payload = {
+            **_catalog_entry_dict(entry),
+            "versions": [_catalog_version_dict(v) for v in versions],
+            "history": [
+                {
+                    "id": h.id,
+                    "action": h.action,
+                    "version": h.version,
+                    "status": h.status,
+                    "notice": h.notice,
+                    "actor": h.actor,
+                    "created_at": h.created_at,
+                }
+                for h in history
+            ],
+        }
+        return Response(s.CatalogEntryDetailSerializer(payload).data)
+
+
+class CatalogVersionListView(AdminView):
+    @extend_schema(
+        operation_id="add_catalog_version",
+        summary="Añade una versión inmutable con procedencia al historial de la entrada.",
+        request=s.CatalogVersionCreateSerializer,
+        responses={
+            201: s.CatalogVersionSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, entry_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        entry = _catalog_entry(org, entry_id)
+        body = s.CatalogVersionCreateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        ver = add_catalog_version(
+            entry,
+            data["version"],
+            data["url"],
+            _user(request),
+            provenance_note=data["provenance_note"],
+            changelog=data["changelog"],
+        )
+        return Response(
+            s.CatalogVersionSerializer(_catalog_version_dict(ver)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CatalogStatusView(AdminView):
+    @extend_schema(
+        operation_id="update_catalog_status",
+        summary="Activa, marca como obsoleta o retira con aviso una entrada del catálogo.",
+        request=s.CatalogStatusUpdateSerializer,
+        responses={
+            200: s.CatalogEntrySerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, entry_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        entry = _catalog_entry(org, entry_id)
+        body = s.CatalogStatusUpdateSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        act = data["action"]
+        if act == "activate":
+            updated = activate_catalog_entry(entry, data["version"], _user(request))
+        elif act == "deprecate":
+            updated = deprecate_catalog_entry(
+                entry,
+                data["notice"],
+                _user(request),
+                replacement_slug=data["replacement_slug"],
+                version=data["version"] or None,
+            )
+        else:
+            updated = retire_catalog_entry(entry, data["notice"], _user(request))
+        updated = _catalog_entry(org, updated.id)
+        return Response(s.CatalogEntrySerializer(_catalog_entry_dict(updated)).data)
+
+
+class CatalogAdoptView(AdminView):
+    @extend_schema(
+        operation_id="adopt_catalog_version",
+        summary="Registra un servidor MCP a partir de una versión activa del catálogo privado.",
+        request=s.CatalogAdoptSerializer,
+        responses={
+            201: s.CatalogAdoptResponseSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, entry_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        entry = _catalog_entry(org, entry_id)
+        body = s.CatalogAdoptSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        outcome = adopt_catalog_version(
+            entry,
+            data["server_slug"],
+            _user(request),
+            version=data["version"] or None,
+        )
+        return Response(
+            s.CatalogAdoptResponseSerializer(
+                {
+                    "server_id": outcome.server.id,
+                    "server_slug": outcome.server.slug,
+                    "version": outcome.version.version,
+                    "warning": outcome.warning,
+                }
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CatalogImportView(AdminView):
+    @extend_schema(
+        operation_id="import_official_catalog",
+        summary="Importa servidores del registro oficial configurado (apagado por defecto).",
+        request=s.CatalogImportRequestSerializer,
+        responses={
+            200: s.CatalogImportResponseSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        body = s.CatalogImportRequestSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        cfg = django_settings.KRONMCP
+        eff = effective_network(
+            org,
+            installation_private=cfg.private_servers,
+            installation_origins=cfg.allowed_origins,
+        )
+        result = import_official_catalog(
+            org,
+            cfg.registry_url,
+            _user(request),
+            guard=Guard(private=eff.private_servers),
+            query=data["query"],
+            limit=data["limit"],
+        )
+        entries = list(
+            CatalogEntry.objects.in_organization(org)
+            .filter(pk__in=[e.id for e in result.entries])
+            .select_related("current_version")
+            .order_by("slug")
+        )
+        return Response(
+            s.CatalogImportResponseSerializer(
+                {
+                    "imported": result.imported,
+                    "skipped": list(result.skipped),
+                    "entries": [_catalog_entry_dict(e) for e in entries],
                 }
             ).data
         )

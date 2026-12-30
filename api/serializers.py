@@ -453,3 +453,110 @@ class CapabilityGrantSerializer(serializers.Serializer[Any]):
     key_name = serializers.CharField()
     key_hint = serializers.CharField()
     created_at = serializers.DateTimeField()
+
+
+# --- Registro privado (T2-12)
+
+
+class CatalogVersionSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    version = serializers.CharField()
+    url = serializers.CharField()
+    digest = serializers.CharField()
+    provenance_note = serializers.CharField()
+    changelog = serializers.CharField()
+    imported_from = serializers.CharField()
+    status = serializers.CharField()
+    deprecation_notice = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class CatalogHistorySerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    action = serializers.CharField()
+    version = serializers.CharField()
+    status = serializers.CharField()
+    notice = serializers.CharField()
+    actor = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class CatalogEntrySerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    description = serializers.CharField()
+    provenance = serializers.CharField()
+    source_url = serializers.CharField()
+    upstream_name = serializers.CharField()
+    status = serializers.CharField()
+    deprecation_notice = serializers.CharField()
+    replacement_slug = serializers.CharField()
+    current_version = serializers.CharField(allow_null=True)
+    created_at = serializers.DateTimeField()
+    updated_at = serializers.DateTimeField()
+
+
+class CatalogEntryDetailSerializer(CatalogEntrySerializer):
+    versions = CatalogVersionSerializer(many=True)
+    history = CatalogHistorySerializer(many=True)
+
+
+class CatalogEntryCreateSerializer(serializers.Serializer[Any]):
+    slug = serializers.CharField(max_length=30)
+    name = serializers.CharField(max_length=120)
+    description = serializers.CharField(
+        max_length=1000, required=False, default="", allow_blank=True
+    )
+    provenance = serializers.ChoiceField(
+        choices=["manual", "internal", "official_registry"],
+        required=False,
+        default="manual",
+    )
+    source_url = serializers.CharField(
+        max_length=2000, required=False, default="", allow_blank=True
+    )
+    upstream_name = serializers.CharField(
+        max_length=200, required=False, default="", allow_blank=True
+    )
+
+
+class CatalogVersionCreateSerializer(serializers.Serializer[Any]):
+    version = serializers.CharField(max_length=64)
+    url = serializers.CharField(max_length=2000)
+    provenance_note = serializers.CharField(
+        max_length=500, required=False, default="", allow_blank=True
+    )
+    changelog = serializers.CharField(max_length=1000, required=False, default="", allow_blank=True)
+
+
+class CatalogStatusUpdateSerializer(serializers.Serializer[Any]):
+    action = serializers.ChoiceField(choices=["activate", "deprecate", "retire"])
+    version = serializers.CharField(max_length=64, required=False, default="", allow_blank=True)
+    notice = serializers.CharField(max_length=1000, required=False, default="", allow_blank=True)
+    replacement_slug = serializers.CharField(
+        max_length=30, required=False, default="", allow_blank=True
+    )
+
+
+class CatalogAdoptSerializer(serializers.Serializer[Any]):
+    server_slug = serializers.CharField(max_length=30)
+    version = serializers.CharField(max_length=64, required=False, default="", allow_blank=True)
+
+
+class CatalogAdoptResponseSerializer(serializers.Serializer[Any]):
+    server_id = serializers.UUIDField()
+    server_slug = serializers.CharField()
+    version = serializers.CharField()
+    warning = serializers.CharField()
+
+
+class CatalogImportRequestSerializer(serializers.Serializer[Any]):
+    query = serializers.CharField(max_length=100, required=False, default="", allow_blank=True)
+    limit = serializers.IntegerField(min_value=1, max_value=100, required=False, default=25)
+
+
+class CatalogImportResponseSerializer(serializers.Serializer[Any]):
+    imported = serializers.IntegerField()
+    skipped = serializers.ListField(child=serializers.CharField())
+    entries = CatalogEntrySerializer(many=True)

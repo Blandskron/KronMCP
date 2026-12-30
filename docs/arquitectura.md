@@ -419,7 +419,7 @@ Hay cuentas locales y claves con alcance. OAuth y KronIAM llegan en E3 por el mi
 
 ### ADR-15. Descubrir no es confiar
 
-KronMCP podrá importar del registro oficial. Lo importado entra apagado y sigue la misma revisión que lo demás. Su catálogo privado es propio.
+KronMCP mantiene su propio registro privado por organización (`registry/catalog.py`, `tools/catalog.py`: versiones inmutables, procedencia, historial y retirada con aviso) y puede importar del registro oficial solo si se define `KRONMCP_REGISTRY_URL` (apagado por defecto, siempre a través de `core.net.Guard`). Todo lo importado entra apagado (`disabled`), nunca crea servidores activos y, tras adoptarlo explícitamente, sigue la misma revisión, aceptación y concesión que cualquier otro servidor ([test_catalog.py](../tests/test_catalog.py)).
 
 - **Revisar si** el registro oficial sale de su versión preliminar.
 

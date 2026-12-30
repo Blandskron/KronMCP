@@ -205,6 +205,23 @@ ROUTES = {
     "/api/v1/organizations/<uuid:org_id>/network/": (
         "cruce con 404 probado en test_network_policy.py"
     ),
+    "/org/<uuid:org_id>/catalog/": "cruce con 404 probado en test_catalog.py",
+    "/api/v1/organizations/<uuid:org_id>/catalog/": "cruce con 404 probado en test_catalog.py",
+    "/api/v1/organizations/<uuid:org_id>/catalog/import/": (
+        "cruce con 404 probado en test_catalog.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/catalog/<uuid:entry_id>/": (
+        "cruce con 404 probado en test_catalog.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/catalog/<uuid:entry_id>/versions/": (
+        "cruce con 404 probado en test_catalog.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/catalog/<uuid:entry_id>/status/": (
+        "cruce con 404 probado en test_catalog.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/catalog/<uuid:entry_id>/adopt/": (
+        "cruce con 404 probado en test_catalog.py"
+    ),
 }
 
 
