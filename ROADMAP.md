@@ -11,7 +11,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
 | [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 0 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 0 |
-| [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
+| [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 62 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
 | [E6](#e6-madurez) | 1.0 | Operarlo con réplicas y depender de un contrato estable | 45 |
 
@@ -62,7 +62,6 @@ Completada: todas las tareas de E3 están implementadas y probadas (véase el [r
 |---|---|---|---|---|---|
 | T3-01 | Runner aislado y STDIO | P0 | — | Otro contenedor, sin red por defecto, sin root, con topes de CPU, memoria y tiempo. Pruebas de escape: ni archivos, ni secretos, ni red de KronMCP | 13 |
 | T3-05 | Funciones de Python | P1 | T3-01 | Solo en el runner, con dependencias fijadas y revisadas | 5 |
-| T3-03 | API sin OpenAPI y GraphQL | P1 | — | REST escrito a mano y consultas GraphQL fijadas al publicar, no por el cliente | 8 |
 | T3-04 | Constructor en la consola | P1 | — | Crear, versionar, clonar, exportar e importar; hacerlo público es un paso aparte | 8 |
 | T3-06 | Contrato de conectores | P0 | — | Paquete aparte que declara destinos, permisos y secretos; suite de conformidad y ejemplo de un tercero | 8 |
 | T3-07 | Bases de datos con control | P1 | T3-06 | PostgreSQL y MySQL: consultas aprobadas con parámetros, usuario de solo lectura, tope de filas | 5 |

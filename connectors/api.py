@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx2
 
+from connectors.custom import read_graphql, read_rest
 from connectors.document import read
 from core import net, telemetry
 from core.errors import (
@@ -45,7 +46,13 @@ class Api:
 
     async def discover(self, server: Server) -> Discovery:
         if server.openapi is None:  # pragma: no cover
-            raise TypeError("sin documento OpenAPI no se sabe qué ofrece")
+            raise TypeError(
+                "sin documento OpenAPI ni definición REST/GraphQL no se sabe qué ofrece"
+            )
+        if server.openapi.format == "rest":
+            return read_rest(server.openapi.text)
+        if server.openapi.format == "graphql":
+            return read_graphql(server.openapi.text)
         text = server.openapi.text or await self._download(server, server.openapi.url)
         return read(text, server.credential.header if server.credential else None)
 
@@ -66,17 +73,24 @@ class Api:
             raise UpstreamRejected("Su documento OpenAPI no es UTF-8.") from None
 
     async def call(self, server: Server, operation: Operation, arguments: dict[str, Any]) -> Result:
-        url = server.url.rstrip("/") + operation.target(arguments)
-        content, headers = None, {}
-        if operation.body and BODY in arguments:
-            content = encodable(BODY, json.dumps(arguments[BODY], ensure_ascii=False)).encode()
+        content: bytes | None = None
+        headers: dict[str, str] = {}
+        if operation.graphql is not None:
+            url = server.url.rstrip("/") + operation.path
+            payload = operation.graphql.payload(arguments)
+            content = encodable("variables", json.dumps(payload, ensure_ascii=False)).encode()
             headers["Content-Type"] = "application/json"
+        else:
+            url = server.url.rstrip("/") + operation.target(arguments)
+            if operation.body and BODY in arguments:
+                content = encodable(BODY, json.dumps(arguments[BODY], ensure_ascii=False)).encode()
+                headers["Content-Type"] = "application/json"
         with telemetry.span(
             "kronmcp.connector.call",
             kind=telemetry.SpanKind.CLIENT,
             attributes={
                 "http.request.method": operation.method,
-                # Plantilla de ruta de OpenAPI, nunca la URL con valores de argumentos.
+                # Plantilla de ruta, nunca la URL con valores ni variables GraphQL.
                 "url.template": operation.path,
                 "kronmcp.server": server.slug,
             },
@@ -100,7 +114,11 @@ class Api:
                 raise uncertain from None
             current_span.set_attribute("http.response.status_code", response.status_code)
             try:
-                result = _result(response)
+                result = (
+                    _graphql_result(response)
+                    if operation.graphql is not None
+                    else _result(response)
+                )
             except KronError as error:
                 telemetry.mark_error(current_span, error.code)
                 raise
@@ -113,6 +131,23 @@ def _uncertain(what: str) -> KronError:
     return UpstreamUncertain(
         f"{what} La operación pudo ejecutarse: compruébalo antes de repetirla."
     )
+
+
+def _graphql_result(response: httpx2.Response) -> Result:
+    """Interpreta una respuesta GraphQL sobre HTTP: HTTP 200 con ``errors`` cuenta como error."""
+    base = _result(response)
+    if base.is_error:
+        return base
+    text = str(base.content[0].get("text", ""))
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        raise _uncertain("El servidor GraphQL no devolvió JSON válido.") from None
+    if not isinstance(parsed, dict):
+        raise _uncertain("El servidor GraphQL no devolvió un objeto JSON.")
+    errors = parsed.get("errors")
+    has_errors = isinstance(errors, list) and len(errors) > 0
+    return Result(base.content, None, has_errors)
 
 
 def _result(response: httpx2.Response) -> Result:
