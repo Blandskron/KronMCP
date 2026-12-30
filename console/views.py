@@ -61,9 +61,19 @@ from console.forms import (
     ToolTestForm,
 )
 from core.errors import KronError
+from core.net import Guard
 from core.secret import Secret
 from installation.setup import InvalidCode, install_with_code, is_installed
 from registry.capabilities import accept_capability, publish_capability, unpublish_capability
+from registry.catalog import (
+    activate_catalog_entry,
+    add_catalog_version,
+    adopt_catalog_version,
+    create_catalog_entry,
+    deprecate_catalog_entry,
+    import_official_catalog,
+    retire_catalog_entry,
+)
 from registry.gateways import (
     create_gateway,
     gateway_path,
@@ -74,6 +84,9 @@ from registry.gateways import (
     withdraw_from_gateway,
 )
 from registry.models import (
+    CatalogEntry,
+    CatalogHistory,
+    CatalogVersion,
     Gateway,
     GatewayGrant,
     GatewayTool,
@@ -108,6 +121,7 @@ from registry.upstream_auth import (
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
 from tenancy.services import create_organization, create_project
+from tools.catalog import CatalogProvenance
 from tools.form import extract_fields, parse_form_arguments
 from tools.model import NEEDS_APPROVAL, Definition, Effect
 from tools.server import Credential
@@ -1735,4 +1749,132 @@ def audit_log(request: HttpRequest, org_id: UUID) -> HttpResponse:
             selected_action=selected,
             known_actions=sorted(ACTIONS),
         ),
+    )
+
+
+# --- Registro privado (T2-12)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def catalog(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    notice = ""
+    error = ""
+    status_code = 200
+    cfg = django_settings.KRONMCP
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            if action == "create_entry":
+                create_catalog_entry(
+                    org,
+                    request.POST.get("slug", ""),
+                    request.POST.get("name", ""),
+                    user,
+                    provenance=CatalogProvenance(request.POST.get("provenance", "manual")),
+                    source_url=request.POST.get("source_url", ""),
+                    description=request.POST.get("description", ""),
+                )
+                notice = "Entrada añadida al catálogo privado (apagada hasta activar versión)."
+            elif action == "add_version":
+                entry = get_object_or_404(
+                    CatalogEntry.objects.in_organization(org),
+                    pk=UUID(request.POST.get("entry_id", "")),
+                )
+                add_catalog_version(
+                    entry,
+                    request.POST.get("version", ""),
+                    request.POST.get("url", ""),
+                    user,
+                    provenance_note=request.POST.get("provenance_note", ""),
+                )
+                notice = "Versión añadida al historial."
+            elif action == "activate":
+                entry = get_object_or_404(
+                    CatalogEntry.objects.in_organization(org),
+                    pk=UUID(request.POST.get("entry_id", "")),
+                )
+                activate_catalog_entry(entry, request.POST.get("version", ""), user)
+                notice = "Versión activada en el catálogo privado."
+            elif action == "deprecate":
+                entry = get_object_or_404(
+                    CatalogEntry.objects.in_organization(org),
+                    pk=UUID(request.POST.get("entry_id", "")),
+                )
+                deprecate_catalog_entry(
+                    entry,
+                    request.POST.get("notice", ""),
+                    user,
+                    replacement_slug=request.POST.get("replacement_slug", ""),
+                )
+                notice = "Entrada marcada como obsoleta con aviso."
+            elif action == "retire":
+                entry = get_object_or_404(
+                    CatalogEntry.objects.in_organization(org),
+                    pk=UUID(request.POST.get("entry_id", "")),
+                )
+                retire_catalog_entry(entry, request.POST.get("notice", ""), user)
+                notice = "Entrada retirada con aviso."
+            elif action == "adopt":
+                entry = get_object_or_404(
+                    CatalogEntry.objects.in_organization(org),
+                    pk=UUID(request.POST.get("entry_id", "")),
+                )
+                adopted = adopt_catalog_version(entry, request.POST.get("server_slug", ""), user)
+                notice = f"Servidor «{adopted.server.slug}» creado desde el catálogo."
+            elif action == "import_official":
+                eff = effective_network(
+                    org,
+                    installation_private=cfg.private_servers,
+                    installation_origins=cfg.allowed_origins,
+                )
+                result = import_official_catalog(
+                    org,
+                    cfg.registry_url,
+                    user,
+                    guard=Guard(private=eff.private_servers),
+                    query=request.POST.get("query", ""),
+                )
+                notice = (
+                    f"Importadas {result.imported} versiones en estado apagado "
+                    f"(omitidas: {len(result.skipped)})."
+                )
+        except ValueError:
+            raise Http404 from None
+        except NotAllowed as exc:
+            error = str(exc)
+            status_code = 403
+        except KronError as exc:
+            error = str(exc)
+            status_code = 400
+
+    items = []
+    for entry in (
+        CatalogEntry.objects.in_organization(org).select_related("current_version").order_by("slug")
+    ):
+        items.append(
+            {
+                "entry": entry,
+                "versions": list(CatalogVersion.objects.in_organization(org).filter(entry=entry)),
+                "history": list(
+                    CatalogHistory.objects.in_organization(org).filter(entry=entry)[:30]
+                ),
+            }
+        )
+    return render(
+        request,
+        "console/catalog.html",
+        _ctx(
+            "Catálogo privado",
+            org=org,
+            section="catalog",
+            notice=notice,
+            error=error,
+            entries=items,
+            registry_url=cfg.registry_url,
+            can_manage=decide(user, Permission.SERVER_MANAGE, org).allowed,
+        ),
+        status=status_code,
     )

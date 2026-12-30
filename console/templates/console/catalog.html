@@ -1,0 +1,175 @@
+{% extends "console/base.html" %}
+{% block content %}
+<p class="k-muted">
+  Catálogo privado de servidores MCP de <strong>{{ org.name }}</strong> con versiones, procedencia,
+  historial y retirada con aviso. Lo importado del registro oficial entra siempre apagado hasta su
+  revisión y activación explícitas.
+</p>
+
+{% if can_manage %}
+<div class="k-grid">
+  <section class="k-card k-stack">
+    <h2>Nueva entrada</h2>
+    <form method="post" class="k-stack">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create_entry">
+      <div class="k-field">
+        <label class="k-label" for="id_slug">Identificador</label>
+        <input id="id_slug" name="slug" type="text" required maxlength="30" class="k-input" placeholder="docs-mcp">
+      </div>
+      <div class="k-field">
+        <label class="k-label" for="id_name">Nombre</label>
+        <input id="id_name" name="name" type="text" required maxlength="120" class="k-input">
+      </div>
+      <div class="k-field">
+        <label class="k-label" for="id_provenance">Procedencia</label>
+        <select id="id_provenance" name="provenance" class="k-input">
+          <option value="manual">Manual</option>
+          <option value="internal">Interno</option>
+          <option value="official_registry">Registro oficial</option>
+        </select>
+      </div>
+      <div class="k-field">
+        <label class="k-label" for="id_source_url">Origen / repositorio (opcional)</label>
+        <input id="id_source_url" name="source_url" type="url" maxlength="2000" class="k-input" placeholder="https://git.ejemplo.test/org/mcp">
+      </div>
+      <div class="k-field">
+        <label class="k-label" for="id_description">Descripción</label>
+        <input id="id_description" name="description" type="text" maxlength="1000" class="k-input">
+      </div>
+      <button type="submit" class="k-button" data-variant="primary">Crear entrada</button>
+    </form>
+  </section>
+
+  <section class="k-card k-stack">
+    <h2>Importar del registro oficial</h2>
+    {% if registry_url %}
+    <p class="k-muted">Origen configurado: <code>{{ registry_url }}</code>. Toda entrada entra apagada.</p>
+    <form method="post" class="k-stack">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="import_official">
+      <div class="k-field">
+        <label class="k-label" for="id_query">Filtro (opcional)</label>
+        <input id="id_query" name="query" type="text" maxlength="100" class="k-input">
+      </div>
+      <button type="submit" class="k-button" data-variant="secondary">Importar (apagado)</button>
+    </form>
+    {% else %}
+    <p class="k-muted">
+      Apagado por defecto. Define <code>KRONMCP_REGISTRY_URL</code> en la instalación para habilitar
+      la importación explícita del registro oficial MCP.
+    </p>
+    {% endif %}
+  </section>
+</div>
+{% endif %}
+
+<section class="k-card k-stack">
+  <h2>Entradas registradas ({{ entries|length }})</h2>
+  {% if entries %}
+  {% for item in entries %}
+  <article class="k-card k-stack">
+    <div class="k-header-actions">
+      <h3>{{ item.entry.name }} (<code>{{ item.entry.slug }}</code>)</h3>
+      <span class="k-badge">{{ item.entry.status }}</span>
+      <span class="k-muted">Procedencia: {{ item.entry.provenance }}</span>
+      {% if item.entry.current_version %}
+      <span class="k-muted">Versión vigente: <code>{{ item.entry.current_version.version }}</code></span>
+      {% endif %}
+    </div>
+    {% if item.entry.description %}<p>{{ item.entry.description }}</p>{% endif %}
+    {% if item.entry.source_url %}<p class="k-muted">Origen: <code>{{ item.entry.source_url }}</code></p>{% endif %}
+    {% if item.entry.deprecation_notice %}
+    <div class="k-alert" data-status="warning">
+      <strong>Aviso ({{ item.entry.status }}):</strong> {{ item.entry.deprecation_notice }}
+      {% if item.entry.replacement_slug %} · Sustituto sugerido: <code>{{ item.entry.replacement_slug }}</code>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if item.versions %}
+    <table class="k-table">
+      <thead>
+        <tr>
+          <th>Versión</th>
+          <th>Estado</th>
+          <th>Dirección</th>
+          <th>Procedencia</th>
+          <th>Huella</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ver in item.versions %}
+        <tr>
+          <td><code>{{ ver.version }}</code></td>
+          <td>{{ ver.status }}</td>
+          <td><code>{{ ver.url }}</code></td>
+          <td>{{ ver.provenance_note|default:"—" }}</td>
+          <td><code>{{ ver.digest|slice:":12" }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if can_manage and item.entry.status != "retired" %}
+    <form method="post" class="k-inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add_version">
+      <input type="hidden" name="entry_id" value="{{ item.entry.id }}">
+      <input name="version" type="text" required maxlength="64" class="k-input" placeholder="1.0.0" aria-label="Versión">
+      <input name="url" type="url" required maxlength="2000" class="k-input" placeholder="https://mcp.ejemplo.test/mcp" aria-label="Dirección">
+      <input name="provenance_note" type="text" maxlength="500" class="k-input" placeholder="commit o publicación" aria-label="Procedencia">
+      <button type="submit" class="k-button" data-variant="secondary">Añadir versión</button>
+    </form>
+    <form method="post" class="k-inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="activate">
+      <input type="hidden" name="entry_id" value="{{ item.entry.id }}">
+      <input name="version" type="text" required maxlength="64" class="k-input" placeholder="Versión a activar" aria-label="Versión a activar">
+      <button type="submit" class="k-button" data-variant="primary">Activar</button>
+    </form>
+    <form method="post" class="k-inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="deprecate">
+      <input type="hidden" name="entry_id" value="{{ item.entry.id }}">
+      <input name="notice" type="text" required maxlength="1000" class="k-input" placeholder="Aviso de obsolescencia" aria-label="Aviso de obsolescencia">
+      <input name="replacement_slug" type="text" maxlength="30" class="k-input" placeholder="Sustituto (opcional)" aria-label="Sustituto">
+      <button type="submit" class="k-button" data-variant="secondary">Marcar obsoleta</button>
+    </form>
+    <form method="post" class="k-inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="retire">
+      <input type="hidden" name="entry_id" value="{{ item.entry.id }}">
+      <input name="notice" type="text" required maxlength="1000" class="k-input" placeholder="Motivo de retirada" aria-label="Motivo de retirada">
+      <button type="submit" class="k-button" data-variant="danger">Retirar con aviso</button>
+    </form>
+    {% endif %}
+
+    {% if item.history %}
+    <details>
+      <summary>Historial ({{ item.history|length }})</summary>
+      <table class="k-table">
+        <thead>
+          <tr><th>Cuándo</th><th>Acción</th><th>Versión</th><th>Estado</th><th>Aviso</th></tr>
+        </thead>
+        <tbody>
+          {% for h in item.history %}
+          <tr>
+            <td>{{ h.created_at }}</td>
+            <td><code>{{ h.action }}</code></td>
+            <td>{{ h.version|default:"—" }}</td>
+            <td>{{ h.status|default:"—" }}</td>
+            <td>{{ h.notice|default:"—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+  {% else %}
+  <p class="k-muted">Todavía no hay entradas en el catálogo privado.</p>
+  {% endif %}
+</section>
+{% endblock %}

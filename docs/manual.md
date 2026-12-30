@@ -347,6 +347,7 @@ Todo por variables de entorno. Un valor inválido o un nombre desconocido impide
 | `KRONMCP_OAUTH_CLIENT_ID` | Identificador de cliente confidencial para introspección RFC 7662 (p. ej. cliente `api` en KronIAM) | Ninguno |
 | `KRONMCP_OAUTH_CLIENT_SECRET` | Secreto del cliente de introspección RFC 7662 (debe ir junto a `KRONMCP_OAUTH_CLIENT_ID`) | Ninguno |
 | `KRONMCP_OAUTH_SCOPES` | Lista separada por comas de alcances anunciados en `scopes_supported` (RFC 9728) | `openid,roles` |
+| `KRONMCP_REGISTRY_URL` | Dirección del registro oficial MCP para importar entradas al catálogo privado (siempre en estado apagado, ADR-15) | Apagado |
 
 Con el papel `all`, `kronmcp serve` prepara la base y, la primera vez, crea la clave maestra. Con los demás hay que ejecutar antes `kronmcp migrate`, una vez por despliegue; todos comparten base y clave. Fuera del propio equipo hace falta un proxy con HTTPS.
 
