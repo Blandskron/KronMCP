@@ -339,6 +339,8 @@ Todo por variables de entorno. Un valor inválido o un nombre desconocido impide
 | `KRONMCP_PRIVATE_SERVERS` | Destinos de la red propia que se autorizan, como `mcp.lan:8000,10.0.0.5:80`. Sin comodines | Ninguno |
 | `KRONMCP_CALLS_PER_MINUTE` | Peticiones por minuto de cada clave, también las de listar. Hasta 100000 | `600` |
 | `KRONMCP_CALLS_AT_ONCE` | Peticiones a la vez de cada clave. Hasta 1000 | `20` |
+| `KRONMCP_METRICS` | Activa `/metrics` en formato Prometheus (`true` o `false`) | `false` |
+| `KRONMCP_OTEL_ENDPOINT` | Dirección OTLP/HTTP JSON para enviar trazas OpenTelemetry (p. ej. `http://otel:4318/v1/traces`) | Apagado |
 
 Con el papel `all`, `kronmcp serve` prepara la base y, la primera vez, crea la clave maestra. Con los demás hay que ejecutar antes `kronmcp migrate`, una vez por despliegue; todos comparten base y clave. Fuera del propio equipo hace falta un proxy con HTTPS.
 

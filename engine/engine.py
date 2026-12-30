@@ -39,6 +39,7 @@ from agnara.execution import (
 )
 from agnara.execution import invoke_result as run
 
+from core import telemetry
 from core.errors import InvalidResult, KronError, UnknownTool
 from engine.resilience import Resilience
 from tools.model import NEEDS_APPROVAL, Publication, Result
@@ -89,7 +90,10 @@ class Record:
 
 
 def log(record: Record) -> None:
-    LOGGER.info(json.dumps({"event": "tool.call", **vars(record)}, ensure_ascii=False))
+    entry: dict[str, Any] = {"event": "tool.call", **vars(record)}
+    if ids := telemetry.current_trace_ids():
+        entry["trace_id"], entry["span_id"] = ids
+    LOGGER.info(json.dumps(entry, ensure_ascii=False))
 
 
 class _Schema:
@@ -281,21 +285,35 @@ class Engine:
         )
         started = time.monotonic()
         outcome = "cancelled"
-        try:
-            value: Success[object] | Failure = await run(plan, context)
-            answer = _outcome(value, context.execution_id)
-            tool_failed = answer.result is not None and answer.result.is_error
-            outcome = answer.code or ("tool_error" if tool_failed else "ok")
-            return answer
-        finally:
-            self._observe(
-                Record(
-                    execution=context.execution_id,
-                    request=request,
-                    identity=identity.id,
-                    tool=name,
-                    server=publication.server,
-                    outcome=outcome,
-                    milliseconds=round((time.monotonic() - started) * 1000),
+        attrs: dict[str, Any] = {
+            "kronmcp.execution_id": context.execution_id,
+            "kronmcp.tool": name,
+            "kronmcp.server": publication.server,
+            "kronmcp.repeatable": publication.repeatable,
+        }
+        if request is not None:
+            attrs["kronmcp.request_id"] = request
+        with telemetry.span("kronmcp.engine.call", attributes=attrs) as current_span:
+            try:
+                value: Success[object] | Failure = await run(plan, context)
+                answer = _outcome(value, context.execution_id)
+                tool_failed = answer.result is not None and answer.result.is_error
+                outcome = answer.code or ("tool_error" if tool_failed else "ok")
+                return answer
+            finally:
+                duration_ms = round((time.monotonic() - started) * 1000)
+                current_span.set_attribute("kronmcp.outcome", outcome)
+                current_span.set_attribute("kronmcp.duration_ms", duration_ms)
+                if outcome != "ok":
+                    telemetry.mark_error(current_span, outcome)
+                self._observe(
+                    Record(
+                        execution=context.execution_id,
+                        request=request,
+                        identity=identity.id,
+                        tool=name,
+                        server=publication.server,
+                        outcome=outcome,
+                        milliseconds=duration_ms,
+                    )
                 )
-            )

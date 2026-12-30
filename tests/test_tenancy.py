@@ -65,6 +65,9 @@ ROUTES = {
     "/setup/": "antes de que haya organizaciones",
     "/livez": "solo dice que el proceso responde",
     "/readyz": "solo dice si la base responde",
+    "/metrics": (
+        "métricas agregadas de Prometheus sin secretos ni organizaciones; apagado por defecto"
+    ),
     "/mcp": "entra una clave y ve solo lo concedido a ella; el cruce, en test_publishing.py",
     "/g/{gateway}/mcp": (
         "entra una clave y ve solo lo concedido a ella en ese gateway; el cruce, en "

@@ -9,7 +9,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
-| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 40 |
+| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 32 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
@@ -55,7 +55,6 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | T1-10 | Consola | P0 | — | Todo lo que hace el archivo, en pantalla: servidores, revisión con sus diferencias, permisos, claves, personas y auditoría. Con KronDesignSystem, claro y oscuro, teclado y móvil. Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404 | 13 |
 | T1-11 | Probar una herramienta | P0 | T1-10 | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
 | T2-08 | Playground | P1 | T1-11 | Formularios desde el esquema, simulación frente a ejecución real, tiempos e historial sin secretos | 5 |
-| T2-10 | Observabilidad | P0 | — | Una llamada se sigue de punta a punta con OpenTelemetry; métricas de Prometheus; una prueba busca secretos en trazas y registros | 8 |
 | T2-11 | API de administración v1 | P0 | — | Mismos servicios que la consola y el archivo; OpenAPI; un cambio incompatible hace fallar la CI | 8 |
 | T2-13 | Red por organización | P1 | — | Destinos y orígenes admitidos por organización, dentro de lo que permita la instalación | 3 |
 
@@ -95,11 +94,11 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 |---|---|---|---|---|---|
 | T5-01 | Motor de políticas | P0 | — | Reglas por identidad, efecto, destino, horario y argumento; se prueban sin aplicarlas y explican su decisión | 8 |
 | T5-02 | Aprobación humana | P0 | T5-01, T4-01 | Quien pide no aprueba. La aprobación vale para esos argumentos, una vez y con caducidad, y sobrevive a un reinicio | 13 |
-| T5-03 | Presupuestos y cuotas | P1 | T2-10 | Por organización, clave y herramienta; se cortan antes de ejecutar | 5 |
+| T5-03 | Presupuestos y cuotas | P1 | — | Por organización, clave y herramienta; se cortan antes de ejecutar | 5 |
 | T5-04 | Revocación inmediata | P0 | T5-01 | Un botón corta un servidor, una clave o una herramienta en todas las réplicas; mide cuánto tarda | 3 |
 | T5-05 | Inspección de entradas y salidas | P1 | T5-01 | Datos personales, secretos y señales de inyección: avisa, oculta o bloquea. Se publican sus aciertos y fallos | 8 |
 | T5-06 | Auditoría verificable | P0 | — | Una fila alterada se detecta; se exporta a un sistema externo; retención configurable | 5 |
-| T5-07 | Alertas e incidentes | P1 | T2-10 | Cambio de definición, errores y picos avisan por webhook o correo | 5 |
+| T5-07 | Alertas e incidentes | P1 | — | Cambio de definición, errores y picos avisan por webhook o correo | 5 |
 | T5-08 | Revisión externa | P0 | T5-02, T3-01 | Alguien ajeno al proyecto ataca permisos, runner y red; todo lo grave queda corregido | 8 |
 
 ## E6. Madurez

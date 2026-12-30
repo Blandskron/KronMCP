@@ -33,6 +33,7 @@ Todavía no hay ninguna versión. Esto es lo que ya hace y llevará la 0.1.
 
 - Imagen que atiende sin más configuración que su servicio en el `compose.yaml`: sin root, en solo lectura y con sonda.
 - `kronmcp serve` y `migrate`, con SQLite o PostgreSQL, papeles `all`, `console` y `gateway`, y sondas `/livez` y `/readyz`.
+- Observabilidad opcional (apagada por defecto): trazas OpenTelemetry de punta a punta con propagación W3C `traceparent` y exportación OTLP/HTTP JSON (`KRONMCP_OTEL_ENDPOINT`), correlación `trace_id`/`span_id` en registros y métricas Prometheus en `/metrics` (`KRONMCP_METRICS=true`), sin secretos ni argumentos ([telemetry.py](core/telemetry.py), [test_observability.py](tests/test_observability.py)).
 - Primer administrador con un código del registro, cuentas locales y bloqueo progresivo de intentos.
 - Roles por organización (`owner`, `operator`, `reviewer`, `viewer`) y permisos finos por organización, servidor y herramienta evaluados en una sola decisión que deniega por defecto y donde prevalece la denegación explícita ([permissions.py](access/permissions.py), [test_permissions.py](tests/test_permissions.py)).
 - Organizaciones y proyectos con sus datos separados, y auditoría de administración. Aún no hay pantalla para leerla.

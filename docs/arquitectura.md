@@ -76,7 +76,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 
 | Módulo | Responsabilidad | Puede depender de |
 |---|---|---|
-| `core` | Configuración, clave maestra, cifrado, errores, secretos y la única salida de red. Puro | — |
+| `core` | Configuración, clave maestra, cifrado, errores, secretos, telemetría y la única salida de red. Puro | — |
 | `tools` | Definición, esquema, clasificación, huella y nombre público. Puro, sin red | `core` |
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |
@@ -208,6 +208,14 @@ Cada cambio deja un evento con la acción, quién, cuándo, sobre qué y, si es 
 Lo que hace una orden consta como `server`: alguien con acceso al servidor, o su arranque. La pantalla para leerlo llega con T1-10.
 
 `/livez` dice que el proceso responde; `/readyz`, que además responde la base de datos. La imagen [pregunta por la segunda](../config/probe.py) para decir si está sana.
+
+### Observabilidad
+
+Lo opcional nace apagado ([telemetry.py](../core/telemetry.py)):
+
+- **Trazas OpenTelemetry de punta a punta.** Cada petición HTTP en el gateway extrae el contexto W3C (`traceparent`/`tracestate`), abre los spans `kronmcp.gateway` → `kronmcp.engine.call` → `kronmcp.resilience.call` → `kronmcp.upstream.call` o `kronmcp.connector.call`, propaga `traceparent` hacia el servidor remoto y añade `trace_id` y `span_id` al registro JSON de llamadas (`kronmcp.calls`). Solo se exportan por OTLP/HTTP JSON cuando se configura `KRONMCP_OTEL_ENDPOINT`.
+- **Métricas de Prometheus.** `/metrics` devuelve `404` por defecto y expone contadores, histogramas de latencia y estados agregados de salud y circuit breaker de servidores cuando `KRONMCP_METRICS=true`. Ninguna etiqueta lleva secretos, argumentos ni datos de organizaciones.
+- **Sin secretos.** Ningún span registra excepciones crudas, `Secret`, credenciales, argumentos ni resultados; en conectores OpenAPI solo se registra la plantilla de ruta (`url.template`). [Una prueba](../tests/test_observability.py) lo comprueba sobre trazas, OTLP, métricas y registros.
 
 ## Datos
 

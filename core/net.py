@@ -6,6 +6,7 @@ al registrar: el DNS puede cambiar después. Detalle en SECURITY.md, A-04.
 """
 
 import ipaddress
+import logging
 import socket
 import ssl
 from collections.abc import AsyncIterator, Mapping
@@ -27,6 +28,9 @@ _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _GLOBAL_V6 = ipaddress.ip_network("2000::/3")
 
 MAX_RESPONSE = 8 * 1024 * 1024
+# httpx2 escribe en INFO la URL saliente completa, que en conectores OpenAPI contiene argumentos.
+for _logger in ("httpx2", "httpcore2"):
+    logging.getLogger(_logger).setLevel(logging.CRITICAL + 1)
 
 
 def _plain(address: str) -> IP:

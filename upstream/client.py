@@ -23,7 +23,7 @@ from mcp_types import (
 )
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
-from core import net
+from core import net, telemetry
 from core.errors import (
     BlockedAddress,
     KronError,
@@ -101,9 +101,10 @@ class Upstream:
             mode = "auto"
         else:
             mode = server.protocol if server.protocol in MODERN_PROTOCOL_VERSIONS else "legacy"
-        headers = {}
+        headers: dict[str, str] = {}
         if server.credential:
             headers[server.credential.header] = server.credential.value.reveal()
+        telemetry.inject_trace_headers(headers)
         async with (
             net.client(self._guard, headers=headers, seconds=self._timeout) as http,
             Client(
@@ -153,18 +154,38 @@ class Upstream:
     async def call(self, server: Server, tool: str, arguments: dict[str, Any]) -> Result:
         """Una llamada, un envío. Nunca se repite: el servidor pudo haberla ejecutado."""
         sent = False
-        try:
-            async with self._connect(server) as client:
-                sent = True
-                answer = await client.session.call_tool(tool, arguments, allow_input_required=True)
-        except Exception as error:
-            raise _translate(error, sent=sent) from error
-        if isinstance(answer, InputRequiredResult):
-            raise UpstreamRejected("La herramienta pide datos a la persona y aún no se admite.")
-        blocks = [
-            block.model_dump(mode="json", by_alias=True, exclude_none=True)
-            for block in answer.content
-        ]
-        for block in blocks:
-            block.pop("_meta", None)
-        return Result(tuple(blocks), answer.structured_content, answer.is_error)
+        with telemetry.span(
+            "kronmcp.upstream.call",
+            kind=telemetry.SpanKind.CLIENT,
+            attributes={
+                "mcp.method.name": "tools/call",
+                "kronmcp.server": server.slug,
+                "kronmcp.upstream.tool": tool,
+                "kronmcp.upstream.protocol": server.protocol or "auto",
+            },
+        ) as current_span:
+            try:
+                async with self._connect(server) as client:
+                    sent = True
+                    answer = await client.session.call_tool(
+                        tool, arguments, allow_input_required=True
+                    )
+            except Exception as error:
+                translated = _translate(error, sent=sent)
+                telemetry.mark_error(current_span, translated.code)
+                raise translated from error
+            if isinstance(answer, InputRequiredResult):
+                refused = UpstreamRejected(
+                    "La herramienta pide datos a la persona y aún no se admite."
+                )
+                telemetry.mark_error(current_span, refused.code)
+                raise refused
+            if answer.is_error:
+                telemetry.mark_error(current_span, "tool_error")
+            blocks = [
+                block.model_dump(mode="json", by_alias=True, exclude_none=True)
+                for block in answer.content
+            ]
+            for block in blocks:
+                block.pop("_meta", None)
+            return Result(tuple(blocks), answer.structured_content, answer.is_error)

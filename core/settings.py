@@ -24,6 +24,8 @@ LISTEN_PORT = "KRONMCP_PORT"
 PRIVATE_SERVERS = "KRONMCP_PRIVATE_SERVERS"
 CALLS_PER_MINUTE = "KRONMCP_CALLS_PER_MINUTE"
 CALLS_AT_ONCE = "KRONMCP_CALLS_AT_ONCE"
+METRICS = "KRONMCP_METRICS"
+OTEL_ENDPOINT = "KRONMCP_OTEL_ENDPOINT"
 KNOWN = {
     DATA_DIR,
     MASTER_KEY_FILE,
@@ -35,6 +37,8 @@ KNOWN = {
     PRIVATE_SERVERS,
     CALLS_PER_MINUTE,
     CALLS_AT_ONCE,
+    METRICS,
+    OTEL_ENDPOINT,
 }
 HOST = re.compile(r"[0-9a-z_-][0-9a-z._-]*|[0-9a-f:.]*:[0-9a-f:.]*")
 POSTGRES_OPTIONS = {"sslmode", "sslrootcert", "sslcert", "sslkey", "connect_timeout"}
@@ -89,6 +93,9 @@ class Settings:
     # Lo que puede pedir cada clave. No se pueden quitar: MCP exige limitar las llamadas.
     calls_per_minute: int
     calls_at_once: int
+    # Lo opcional nace apagado: /metrics y exportación OTLP solo si se activan aquí.
+    metrics_enabled: bool = False
+    otel_endpoint: str | None = None
 
     @property
     def local_host(self) -> str:
@@ -195,6 +202,35 @@ def _amount(name: str, value: str, most: int) -> int:
     return int(value)
 
 
+def _flag(name: str, value: str) -> bool:
+    normal = value.strip().lower()
+    if normal in {"1", "true"}:
+        return True
+    if normal in {"0", "false"}:
+        return False
+    raise ConfigurationError(f"{name}: debe ser true o false")
+
+
+def _otel_endpoint(value: str | None) -> str | None:
+    if value is None:
+        return None
+    wrong = ConfigurationError(
+        f"{OTEL_ENDPOINT}: debe ser una dirección http o https sin credenciales ni parámetros"
+    )
+    if len(value) > 2000 or "?" in value or "#" in value or "@" in value:
+        raise wrong
+    try:
+        parts = urlsplit(value)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        raise wrong from None
+    if parts.scheme not in {"http", "https"} or not host or not HOST.fullmatch(host):
+        raise wrong
+    if port is not None and not 0 < port < 65536:
+        raise wrong
+    return value
+
+
 def load(environment: Mapping[str, str]) -> Settings:
     unknown = sorted(name for name in environment if name.startswith(PREFIX) and name not in KNOWN)
     if unknown:
@@ -221,4 +257,6 @@ def load(environment: Mapping[str, str]) -> Settings:
             CALLS_PER_MINUTE, environment.get(CALLS_PER_MINUTE, "600"), 100_000
         ),
         calls_at_once=_amount(CALLS_AT_ONCE, environment.get(CALLS_AT_ONCE, "20"), 1000),
+        metrics_enabled=_flag(METRICS, environment.get(METRICS, "false")),
+        otel_endpoint=_otel_endpoint(environment.get(OTEL_ENDPOINT)),
     )
