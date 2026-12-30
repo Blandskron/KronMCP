@@ -60,6 +60,16 @@ urlpatterns = [
         name="api-v1-tool-test",
     ),
     path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/simulate/",
+        views.ToolSimulateView.as_view(),
+        name="api-v1-tool-simulate",
+    ),
+    path(
+        "organizations/<uuid:org_id>/playground/history/",
+        views.PlaygroundHistoryView.as_view(),
+        name="api-v1-playground-history",
+    ),
+    path(
         "organizations/<uuid:org_id>/tools/<uuid:tool_id>/grants/",
         views.ToolGrantListView.as_view(),
         name="api-v1-tool-grants",

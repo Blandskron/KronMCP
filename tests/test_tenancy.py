@@ -70,6 +70,7 @@ ROUTES = {
     "/org/<uuid:org_id>/servers/": "cruce con 404 probado en test_console.py",
     "/org/<uuid:org_id>/servers/<uuid:server_id>/": "cruce con 404 probado en test_console.py",
     "/org/<uuid:org_id>/tools/<uuid:tool_id>/": "cruce con 404 probado en test_console.py",
+    "/org/<uuid:org_id>/playground/": "cruce con 404 probado en test_playground.py",
     "/org/<uuid:org_id>/gateways/": "cruce con 404 probado en test_console.py",
     "/org/<uuid:org_id>/gateways/<uuid:gateway_id>/": "cruce con 404 probado en test_console.py",
     "/org/<uuid:org_id>/keys/": "cruce con 404 probado en test_console.py",
@@ -111,6 +112,12 @@ ROUTES = {
     ),
     "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/test/": (
         "cruce con 404 probado en test_tool_test.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/simulate/": (
+        "cruce con 404 probado en test_playground.py"
+    ),
+    "/api/v1/organizations/<uuid:org_id>/playground/history/": (
+        "cruce con 404 probado en test_playground.py"
     ),
     "/api/v1/organizations/<uuid:org_id>/tools/<uuid:tool_id>/grants/": (
         "cruce con 404 probado en test_api.py"

@@ -22,6 +22,7 @@ urlpatterns = [
         views.tool_review,
         name="console-tool-review",
     ),
+    path("org/<uuid:org_id>/playground/", views.playground, name="console-playground"),
     path("org/<uuid:org_id>/gateways/", views.gateways, name="console-gateways"),
     path(
         "org/<uuid:org_id>/gateways/<uuid:gateway_id>/",

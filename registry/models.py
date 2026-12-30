@@ -180,3 +180,38 @@ class GatewayGrant(OrganizationOwned):
 
     def __str__(self) -> str:
         return str(self.id)
+
+
+class PlaygroundMode(StrEnum):
+    SIMULATE = "simulate"
+    REAL = "real"
+
+
+class PlaygroundRun(OrganizationOwned):
+    """Historial sin secretos de simulaciones y pruebas reales en el Playground (T2-08).
+
+    Nunca guarda argumentos, resultados, credenciales ni mensajes de error ajenos (A-11).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    tool = models.ForeignKey(ServerTool, on_delete=models.PROTECT, related_name="playground_runs")
+    actor_type = models.CharField(max_length=20)
+    actor_id = models.UUIDField(null=True)
+    mode = models.CharField(max_length=16)
+    execution_id = models.CharField(max_length=64)
+    tool_name = models.CharField(max_length=PUBLIC_LENGTH)
+    outcome = models.CharField(max_length=64)
+    argument_count = models.PositiveIntegerField(default=0)
+    milliseconds = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(mode__in=sorted(item.value for item in PlaygroundMode)),
+                name="playground_run_valid_mode",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.mode}:{self.tool_name}:{self.outcome}"
