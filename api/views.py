@@ -55,7 +55,7 @@ from registry.services import (
     remove_server,
     replace_credential,
 )
-from registry.testing import run_tool_test
+from registry.testing import list_playground_history, run_tool_test, simulate_tool_test
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
 from tenancy.services import create_organization, create_project
@@ -561,6 +561,105 @@ class ToolTestView(AdminView):
             "structured": outcome.result.structured if outcome.result is not None else None,
         }
         return Response(s.ToolTestOutcomeSerializer(payload).data)
+
+
+class ToolSimulateView(AdminView):
+    @extend_schema(
+        operation_id="simulate_tool",
+        summary=(
+            "Simula validación, aprobación y red de una herramienta aceptada "
+            "sin llamar al servidor."
+        ),
+        request=s.ToolSimulateRequestSerializer,
+        responses={
+            200: s.ToolSimulationOutcomeSerializer,
+            400: s.ErrorSerializer,
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def post(self, request: Request, org_id: UUID, tool_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        tool = get_object_or_404(
+            ServerTool.objects.in_organization(org).select_related(
+                "organization", "server", "accepted"
+            ),
+            pk=tool_id,
+        )
+        body = s.ToolSimulateRequestSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        outcome = simulate_tool_test(
+            tool,
+            body.validated_data["arguments"],
+            _user(request),
+            installation_private=django_settings.KRONMCP.private_servers,
+        )
+        payload = {
+            "execution": outcome.execution,
+            "tool_name": outcome.tool_name,
+            "would_execute": outcome.would_execute,
+            "valid_input": outcome.valid_input,
+            "needs_approval": outcome.needs_approval,
+            "effects": list(outcome.effects),
+            "repeatable": outcome.repeatable,
+            "milliseconds": outcome.milliseconds,
+            "code": outcome.code,
+            "message": outcome.message,
+            "operation_preview": outcome.operation_preview,
+        }
+        return Response(s.ToolSimulationOutcomeSerializer(payload).data)
+
+
+class PlaygroundHistoryView(AdminView):
+    @extend_schema(
+        operation_id="list_playground_history",
+        summary="Lista el historial reciente sin secretos de simulaciones y pruebas reales.",
+        parameters=[
+            OpenApiParameter(
+                name="tool_id",
+                type=str,
+                required=False,
+                description="Filtra por el identificador UUID de una herramienta.",
+            )
+        ],
+        responses={
+            200: s.PlaygroundRunSerializer(many=True),
+            403: s.ErrorSerializer,
+            404: s.ErrorSerializer,
+        },
+    )
+    def get(self, request: Request, org_id: UUID) -> Response:
+        org = _organization(request, org_id)
+        raw_tool_id = request.query_params.get("tool_id", "").strip()
+        tool_obj: ServerTool | None = None
+        if raw_tool_id:
+            try:
+                tool_uuid = UUID(raw_tool_id)
+            except ValueError:
+                raise Http404 from None
+            tool_obj = get_object_or_404(ServerTool.objects.in_organization(org), pk=tool_uuid)
+        runs = list_playground_history(org, _user(request), tool=tool_obj, limit=50)
+        return Response(
+            s.PlaygroundRunSerializer(
+                [
+                    {
+                        "id": r.id,
+                        "tool_id": r.tool_id,
+                        "tool_name": r.tool_name,
+                        "mode": r.mode,
+                        "execution_id": r.execution_id,
+                        "outcome": r.outcome,
+                        "argument_count": r.argument_count,
+                        "milliseconds": r.milliseconds,
+                        "actor_type": r.actor_type,
+                        "actor_id": r.actor_id,
+                        "created_at": r.created_at,
+                    }
+                    for r in runs
+                ],
+                many=True,
+            ).data
+        )
 
 
 class ToolGrantListView(AdminView):

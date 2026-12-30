@@ -124,6 +124,7 @@
 {% if can_publish and tool.accepted and tool.state.value != "missing" %}
 <section class="k-card k-stack">
   <h2>Probar herramienta (ejecución real)</h2>
+  <p><a class="k-button" data-variant="secondary" href="{% url "console-playground" org_id=org.id %}?tool={{ tool.id }}">Abrir en Playground (simulación y formulario)</a></p>
   <div class="k-alert" data-status="warning">
     <strong>Ejecución real:</strong> esta prueba envía una llamada real al servidor remoto con las mismas reglas de validación, política de red, resiliencia y aprobación que un cliente MCP.
   </div>

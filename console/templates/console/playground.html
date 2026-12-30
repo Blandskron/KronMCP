@@ -1,0 +1,263 @@
+{% extends "console/base.html" %}
+{% block content %}
+<section class="k-card k-stack">
+  <h2>Seleccionar herramienta aceptada</h2>
+  {% if available_tools %}
+  <form method="get" class="k-inline-form">
+    <label class="k-field">
+      Herramienta
+      <select name="tool" class="k-input">
+        {% for item in available_tools %}
+        <option value="{{ item.id }}"{% if selected_tool and selected_tool.id == item.id %} selected{% endif %}>{{ item.server.slug }} · {{ item.name }}{% if item.public_name %} ({{ item.public_name }}){% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="k-button" data-variant="secondary">Cargar esquema</button>
+  </form>
+  {% else %}
+  <p class="k-muted">Aún no hay herramientas aceptadas y activas en esta organización. Acepta primero una desde Servidores.</p>
+  {% endif %}
+</section>
+
+{% if selected_tool %}
+<section class="k-card k-stack">
+  <h2>{{ selected_tool.server.slug }} · <code>{{ selected_tool.name }}</code></h2>
+  <dl class="k-form-grid">
+    <div>
+      <dt class="k-muted">Efectos aceptados</dt>
+      <dd>{{ selected_tool.accepted.effects|join:", " }}</dd>
+    </div>
+    <div>
+      <dt class="k-muted">Aprobación</dt>
+      <dd>
+        {% if selected_needs_approval %}
+        <span class="k-badge" data-status="warning">Requiere aprobación</span>
+        {% else %}
+        <span class="k-badge" data-status="success">Sin aprobación previa</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt class="k-muted">Repetible</dt>
+      <dd>{% if selected_tool.accepted.repeatable %}Sí{% else %}No{% endif %}</dd>
+    </div>
+  </dl>
+  {% if selected_tool.state.value == "changed" %}
+  <div class="k-alert" data-status="info">
+    El servidor cambió esta definición: el Playground siempre evalúa la última revisión aceptada, igual que un cliente MCP.
+  </div>
+  {% endif %}
+
+  <form method="post" class="k-stack" data-playground-form novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="tool_id" value="{{ selected_tool.id }}">
+    <input type="hidden" name="input_source" value="{{ input_source }}" data-input-source>
+
+    <fieldset class="k-stack">
+      <legend>Modo de prueba</legend>
+      <div class="k-choices">
+        <label class="k-choice">
+          <input type="radio" name="mode" value="simulate" class="k-check"{% if mode != "real" %} checked{% endif %}>
+          Simulación (valida esquema, política y red sin llamar al servidor)
+        </label>
+        {% if can_real %}
+        <label class="k-choice">
+          <input type="radio" name="mode" value="real" class="k-check"{% if mode == "real" %} checked{% endif %}>
+          Ejecución real (llama al servidor remoto por el motor MCP)
+        </label>
+        {% endif %}
+      </div>
+    </fieldset>
+
+    {% if can_real %}
+    <div class="k-stack" data-real-warning{% if mode != "real" %} hidden{% endif %}>
+      <div class="k-alert" data-status="warning">
+        <strong>Ejecución real:</strong> esta acción enviará una petición real al servidor remoto con las mismas reglas de esquema, red, resiliencia y aprobación que un cliente MCP.
+      </div>
+      <label class="k-choice">
+        <input type="checkbox" name="confirm_real" class="k-check"{% if confirm_real %} checked{% endif %}>
+        Confirmo que quiero realizar una ejecución real contra el servidor remoto
+      </label>
+    </div>
+    {% endif %}
+
+    {% if schema_fields %}
+    <fieldset class="k-stack">
+      <legend>Formulario generado desde el esquema JSON</legend>
+      {% for field in schema_fields %}
+      <div class="k-stack">
+        <label class="k-field" for="pg-field-{{ field.name }}">
+          <span>{{ field.title }}{% if field.required %} <strong>*</strong>{% endif %} <span class="k-muted">({{ field.field_type }})</span></span>
+          {% if field.field_type == "enum" %}
+          <select id="pg-field-{{ field.name }}" name="field__{{ field.name }}" class="k-input" data-schema-field data-field-name="{{ field.name }}" data-field-type="enum">
+            <option value="">— (sin indicar)</option>
+            {% for opt_val, opt_label in field.enum %}
+            <option value="{{ opt_val }}"{% if field.current_value == opt_val %} selected{% endif %}>{{ opt_label }}</option>
+            {% endfor %}
+          </select>
+          {% elif field.field_type == "boolean" %}
+          <select id="pg-field-{{ field.name }}" name="field__{{ field.name }}" class="k-input" data-schema-field data-field-name="{{ field.name }}" data-field-type="boolean">
+            <option value=""{% if field.current_value == "" %} selected{% endif %}>— (sin indicar)</option>
+            <option value="true"{% if field.current_value == "true" %} selected{% endif %}>Sí (true)</option>
+            <option value="false"{% if field.current_value == "false" %} selected{% endif %}>No (false)</option>
+          </select>
+          {% elif field.field_type == "integer" %}
+          <input id="pg-field-{{ field.name }}" type="number" step="1" name="field__{{ field.name }}" value="{{ field.current_value }}" class="k-input" data-schema-field data-field-name="{{ field.name }}" data-field-type="integer"{% if field.minimum is not None %} min="{{ field.minimum }}"{% endif %}{% if field.maximum is not None %} max="{{ field.maximum }}"{% endif %}>
+          {% elif field.field_type == "number" %}
+          <input id="pg-field-{{ field.name }}" type="number" step="any" name="field__{{ field.name }}" value="{{ field.current_value }}" class="k-input" data-schema-field data-field-name="{{ field.name }}" data-field-type="number"{% if field.minimum is not None %} min="{{ field.minimum }}"{% endif %}{% if field.maximum is not None %} max="{{ field.maximum }}"{% endif %}>
+          {% elif field.field_type == "json" %}
+          <textarea id="pg-field-{{ field.name }}" name="field__{{ field.name }}" rows="3" class="k-input" spellcheck="false" data-schema-field data-field-name="{{ field.name }}" data-field-type="json">{{ field.current_value }}</textarea>
+          {% else %}
+          <input id="pg-field-{{ field.name }}" type="text" name="field__{{ field.name }}" value="{{ field.current_value }}" class="k-input" data-schema-field data-field-name="{{ field.name }}" data-field-type="string">
+          {% endif %}
+        </label>
+        {% if field.description %}
+        <p class="k-muted">{{ field.description }}</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+
+    <label class="k-field" for="pg-arguments-json">
+      Argumentos en JSON (alternativa o vista sincronizada)
+      <textarea id="pg-arguments-json" name="arguments_json" rows="5" class="k-input" spellcheck="false" data-playground-json>{{ arguments_json }}</textarea>
+    </label>
+
+    <div class="k-row">
+      <button type="submit" class="k-button">Ejecutar en Playground</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if simulation %}
+<section class="k-card k-stack">
+  <h2>Resultado de la simulación</h2>
+  <dl class="k-form-grid">
+    <div>
+      <dt class="k-muted">Modo</dt>
+      <dd><span class="k-badge" data-status="info">simulación (sin red)</span></dd>
+    </div>
+    <div>
+      <dt class="k-muted">Decisión</dt>
+      <dd>
+        {% if simulation.would_execute %}
+        <span class="k-badge" data-status="success">se ejecutaría</span>
+        {% else %}
+        <span class="k-badge" data-status="warning">{{ simulation.outcome_label }}</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt class="k-muted">Entrada válida</dt>
+      <dd>{% if simulation.valid_input %}Sí{% else %}No{% endif %}</dd>
+    </div>
+    <div>
+      <dt class="k-muted">Duración</dt>
+      <dd>{{ simulation.milliseconds }} ms</dd>
+    </div>
+    <div>
+      <dt class="k-muted">Ejecución</dt>
+      <dd><code>{{ simulation.execution }}</code></dd>
+    </div>
+    {% if simulation.operation_preview %}
+    <div>
+      <dt class="k-muted">Plantilla HTTP</dt>
+      <dd><code>{{ simulation.operation_preview }}</code></dd>
+    </div>
+    {% endif %}
+  </dl>
+  <p>{{ simulation.message }}</p>
+</section>
+{% endif %}
+
+{% if real_outcome %}
+<section class="k-card k-stack">
+  <h2>Resultado de la ejecución real</h2>
+  <dl class="k-form-grid">
+    <div>
+      <dt class="k-muted">Modo</dt>
+      <dd><span class="k-badge" data-status="warning">ejecución real</span></dd>
+    </div>
+    <div>
+      <dt class="k-muted">Estado</dt>
+      <dd>
+        {% if real_outcome.ok %}
+        <span class="k-badge" data-status="success">ok</span>
+        {% else %}
+        <span class="k-badge" data-status="error">{{ real_outcome.outcome_label }}</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt class="k-muted">Duración</dt>
+      <dd>{{ real_outcome.milliseconds }} ms</dd>
+    </div>
+    <div>
+      <dt class="k-muted">Ejecución</dt>
+      <dd><code>{{ real_outcome.execution }}</code></dd>
+    </div>
+  </dl>
+  {% if real_outcome.message %}
+  <p>{{ real_outcome.message }}</p>
+  {% endif %}
+  {% if real_content_json %}
+  <div>
+    <p class="k-muted">Contenido devuelto (escapado, sin interpretar)</p>
+    <pre class="k-code-block">{{ real_content_json }}</pre>
+  </div>
+  {% endif %}
+  {% if real_structured_json %}
+  <div>
+    <p class="k-muted">Salida estructurada</p>
+    <pre class="k-code-block">{{ real_structured_json }}</pre>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="k-card k-stack">
+  <h2>Historial reciente (sin secretos)</h2>
+  <p class="k-muted">Solo se guardan modo, estado, duración, número de argumentos e identificador de ejecución; nunca argumentos ni respuestas.</p>
+  {% if history %}
+  <div class="k-scroll" tabindex="0" role="region" aria-label="Historial del Playground de {{ org.name }}">
+    <table class="k-table">
+      <caption>Últimas simulaciones y pruebas reales en {{ org.name }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Fecha</th>
+          <th scope="col">Herramienta</th>
+          <th scope="col">Modo</th>
+          <th scope="col">Resultado</th>
+          <th scope="col">Duración</th>
+          <th scope="col">Args</th>
+          <th scope="col">Ejecución</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in history %}
+        <tr>
+          <td>{{ run.created_at|date:"Y-m-d H:i:s" }}</td>
+          <td><code>{{ run.tool_name }}</code></td>
+          <td>
+            {% if run.mode == "simulate" %}
+            <span class="k-badge" data-status="info">simulación</span>
+            {% else %}
+            <span class="k-badge" data-status="warning">real</span>
+            {% endif %}
+          </td>
+          <td><code>{{ run.outcome }}</code></td>
+          <td>{{ run.milliseconds }} ms</td>
+          <td>{{ run.argument_count }}</td>
+          <td><code>{{ run.execution_id }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="k-muted">Todavía no hay ejecuciones registradas en el Playground.</p>
+  {% endif %}
+</section>
+{% endblock %}

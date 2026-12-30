@@ -81,10 +81,17 @@ from registry.services import (
     remove_server,
     replace_credential,
 )
-from registry.testing import ToolTestOutcome, run_tool_test
+from registry.testing import (
+    ToolSimulationOutcome,
+    ToolTestOutcome,
+    list_playground_history,
+    run_tool_test,
+    simulate_tool_test,
+)
 from tenancy.models import Organization, Project
 from tenancy.network import effective_network, get_network_policy, set_network_policy
 from tenancy.services import create_organization, create_project
+from tools.form import extract_fields, parse_form_arguments
 from tools.model import NEEDS_APPROVAL, Definition, Effect
 from tools.server import Credential
 
@@ -93,6 +100,7 @@ _ASSETS: dict[str, tuple[str, str]] = {
     "console.css": ("console.css", "text/css; charset=utf-8"),
     "interactions.js": ("interactions.js", "application/javascript; charset=utf-8"),
     "console.js": ("console.js", "application/javascript; charset=utf-8"),
+    "playground.js": ("playground.js", "application/javascript; charset=utf-8"),
 }
 
 
@@ -730,6 +738,214 @@ def tool_review(request: HttpRequest, org_id: UUID, tool_id: UUID) -> HttpRespon
             can_grant=decide(
                 user, Permission.TOOL_GRANT, org, server_id=tool.server_id, tool_id=tool.id
             ).allowed,
+        ),
+        status=status_code,
+    )
+
+
+# --- Playground (T2-08)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def playground(request: HttpRequest, org_id: UUID) -> HttpResponse:
+    user = _user(request)
+    org = _organization(request, org_id)
+    if not decide(user, Permission.SERVER_VIEW, org).allowed:
+        return render(
+            request,
+            "console/playground.html",
+            _ctx(
+                "Playground",
+                org=org,
+                section="playground",
+                error="No tienes permiso para acceder al Playground.",
+                available_tools=[],
+                selected_tool=None,
+                history=[],
+            ),
+            status=403,
+        )
+
+    available = list(
+        ServerTool.objects.in_organization(org)
+        .filter(accepted__isnull=False)
+        .exclude(offered="")
+        .select_related("server", "accepted", "organization")
+        .order_by("server__slug", "name")
+    )
+    requested_tool_id = (
+        request.POST.get("tool_id", "").strip()
+        if request.method == "POST"
+        else request.GET.get("tool", "").strip()
+    )
+    selected_tool: ServerTool | None = None
+    if requested_tool_id:
+        try:
+            selected_uuid = UUID(requested_tool_id)
+        except ValueError:
+            raise Http404 from None
+        selected_tool = next((item for item in available if item.id == selected_uuid), None)
+        if selected_tool is None:
+            # Recurso inexistente o de otra organización: siempre 404 (A-02).
+            raise Http404
+    elif available:
+        selected_tool = available[0]
+
+    schema_specs = (
+        extract_fields(selected_tool.accepted.content.input.document)
+        if selected_tool is not None and selected_tool.accepted is not None
+        else ()
+    )
+    mode = request.POST.get("mode", "simulate") if request.method == "POST" else "simulate"
+    if mode not in {"simulate", "real"}:
+        mode = "simulate"
+    default_source = "form" if schema_specs else "json"
+    input_source = (
+        request.POST.get("input_source", default_source)
+        if request.method == "POST"
+        else default_source
+    )
+    confirm_real = request.POST.get("confirm_real") == "on" if request.method == "POST" else False
+    arguments_json = request.POST.get("arguments_json", "{}") if request.method == "POST" else "{}"
+
+    error = ""
+    notice = ""
+    status_code = 200
+    simulation: ToolSimulationOutcome | None = None
+    real_outcome: ToolTestOutcome | None = None
+
+    if request.method == "POST":
+        if selected_tool is None:
+            error = "Selecciona una herramienta aceptada para probar."
+            status_code = 400
+        else:
+            parsed_args: dict[str, Any] | None = None
+            try:
+                if input_source == "form" and schema_specs:
+                    parsed_args = parse_form_arguments(schema_specs, request.POST)
+                    arguments_json = json.dumps(parsed_args, indent=2, ensure_ascii=False)
+                else:
+                    raw = arguments_json.strip() or "{}"
+                    loaded = json.loads(raw)
+                    if not isinstance(loaded, dict):
+                        error = "Los argumentos deben formar un objeto JSON."
+                        status_code = 400
+                    else:
+                        parsed_args = loaded
+            except json.JSONDecodeError:
+                error = "Los argumentos deben ser un objeto JSON válido."
+                status_code = 400
+            except KronError as exc:
+                error = str(exc)
+                status_code = 400
+
+            if parsed_args is not None:
+                try:
+                    if mode == "real":
+                        real_outcome = run_tool_test(
+                            selected_tool,
+                            parsed_args,
+                            user,
+                            confirmed_real=confirm_real,
+                            runner=django_settings.KRONMCP_TOOL_RUNNER,
+                            installation_private=django_settings.KRONMCP.private_servers,
+                        )
+                        if real_outcome.ok:
+                            notice = f"Ejecución real completada en {real_outcome.milliseconds} ms."
+                        else:
+                            error = (
+                                real_outcome.message
+                                or "La herramienta devolvió un error en la ejecución real."
+                            )
+                    else:
+                        simulation = simulate_tool_test(
+                            selected_tool,
+                            parsed_args,
+                            user,
+                            installation_private=django_settings.KRONMCP.private_servers,
+                        )
+                        if simulation.would_execute:
+                            notice = f"Simulación correcta en {simulation.milliseconds} ms."
+                        else:
+                            error = simulation.message
+                except NotAllowed as exc:
+                    error = str(exc)
+                    status_code = 403
+                except KronError as exc:
+                    error = str(exc)
+                    status_code = 400
+
+    rendered_fields = [
+        {
+            "name": field.name,
+            "field_type": field.field_type,
+            "required": field.required,
+            "title": field.title,
+            "description": field.description,
+            "enum": field.enum,
+            "minimum": field.minimum,
+            "maximum": field.maximum,
+            "current_value": (
+                request.POST.get(f"field__{field.name}", "")
+                if request.method == "POST"
+                else field.default_text
+            ),
+        }
+        for field in schema_specs
+    ]
+    real_content_json = (
+        json.dumps(list(real_outcome.result.content), indent=2, ensure_ascii=False)
+        if real_outcome is not None and real_outcome.result is not None
+        else ""
+    )
+    real_structured_json = (
+        json.dumps(real_outcome.result.structured, indent=2, ensure_ascii=False)
+        if real_outcome is not None
+        and real_outcome.result is not None
+        and real_outcome.result.structured is not None
+        else ""
+    )
+    can_real = (
+        decide(
+            user,
+            Permission.TOOL_PUBLISH,
+            org,
+            server_id=selected_tool.server_id,
+            tool_id=selected_tool.id,
+        ).allowed
+        if selected_tool is not None
+        else False
+    )
+    selected_needs_approval = (
+        bool({Effect(e) for e in selected_tool.accepted.effects} & NEEDS_APPROVAL)
+        if selected_tool is not None and selected_tool.accepted is not None
+        else False
+    )
+    history = list_playground_history(org, user, limit=50)
+    return render(
+        request,
+        "console/playground.html",
+        _ctx(
+            "Playground",
+            org=org,
+            section="playground",
+            notice=notice,
+            error=error,
+            available_tools=available,
+            selected_tool=selected_tool,
+            selected_needs_approval=selected_needs_approval,
+            schema_fields=rendered_fields,
+            mode=mode,
+            input_source=input_source,
+            confirm_real=confirm_real,
+            arguments_json=arguments_json,
+            can_real=can_real,
+            simulation=simulation,
+            real_outcome=real_outcome,
+            real_content_json=real_content_json,
+            real_structured_json=real_structured_json,
+            history=history,
         ),
         status=status_code,
     )

@@ -297,3 +297,35 @@ class ToolTestOutcomeSerializer(serializers.Serializer[Any]):
     is_error = serializers.BooleanField()
     content = serializers.ListField(child=serializers.DictField(child=serializers.JSONField()))
     structured = serializers.JSONField(allow_null=True)
+
+
+class ToolSimulateRequestSerializer(serializers.Serializer[Any]):
+    arguments = serializers.DictField(child=serializers.JSONField(), required=False, default=dict)
+
+
+class ToolSimulationOutcomeSerializer(serializers.Serializer[Any]):
+    execution = serializers.CharField()
+    tool_name = serializers.CharField()
+    would_execute = serializers.BooleanField()
+    valid_input = serializers.BooleanField()
+    needs_approval = serializers.BooleanField()
+    effects = serializers.ListField(child=serializers.CharField())
+    repeatable = serializers.BooleanField()
+    milliseconds = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    message = serializers.CharField()
+    operation_preview = serializers.CharField(allow_null=True)
+
+
+class PlaygroundRunSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    tool_id = serializers.UUIDField()
+    tool_name = serializers.CharField()
+    mode = serializers.CharField()
+    execution_id = serializers.CharField()
+    outcome = serializers.CharField()
+    argument_count = serializers.IntegerField()
+    milliseconds = serializers.IntegerField()
+    actor_type = serializers.CharField()
+    actor_id = serializers.UUIDField(allow_null=True)
+    created_at = serializers.DateTimeField()

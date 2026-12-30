@@ -609,6 +609,64 @@
         ],
         "type": "string"
       },
+      "PlaygroundRun": {
+        "properties": {
+          "actor_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_type": {
+            "type": "string"
+          },
+          "argument_count": {
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "execution_id": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "milliseconds": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "tool_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tool_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor_id",
+          "actor_type",
+          "argument_count",
+          "created_at",
+          "execution_id",
+          "id",
+          "milliseconds",
+          "mode",
+          "outcome",
+          "tool_id",
+          "tool_name"
+        ],
+        "type": "object"
+      },
       "Project": {
         "properties": {
           "created_at": {
@@ -957,6 +1015,75 @@
         },
         "required": [
           "public_name"
+        ],
+        "type": "object"
+      },
+      "ToolSimulateRequest": {
+        "properties": {
+          "arguments": {
+            "additionalProperties": {},
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ToolSimulationOutcome": {
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "execution": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "milliseconds": {
+            "type": "integer"
+          },
+          "needs_approval": {
+            "type": "boolean"
+          },
+          "operation_preview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repeatable": {
+            "type": "boolean"
+          },
+          "tool_name": {
+            "type": "string"
+          },
+          "valid_input": {
+            "type": "boolean"
+          },
+          "would_execute": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "effects",
+          "execution",
+          "message",
+          "milliseconds",
+          "needs_approval",
+          "operation_preview",
+          "repeatable",
+          "tool_name",
+          "valid_input",
+          "would_execute"
         ],
         "type": "object"
       },
@@ -2616,6 +2743,75 @@
         ]
       }
     },
+    "/api/v1/organizations/{org_id}/playground/history/": {
+      "get": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "list_playground_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filtra por el identificador UUID de una herramienta.",
+            "in": "query",
+            "name": "tool_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlaygroundRun"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Lista el historial reciente sin secretos de simulaciones y pruebas reales.",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
     "/api/v1/organizations/{org_id}/projects/": {
       "get": {
         "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
@@ -3602,6 +3798,92 @@
           }
         ],
         "summary": "Publica o renombra una herramienta aceptada en el extremo general /mcp.",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/tools/{tool_id}/simulate/": {
+      "post": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "simulate_tool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSimulateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSimulationOutcome"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Simula validación, aprobación y red de una herramienta aceptada sin llamar al servidor.",
         "tags": [
           "organizations"
         ]
