@@ -61,6 +61,7 @@ ACROSS = {
     "registry/publishing.py": "lo mismo: lee lo concedido a una clave ya comprobada",
     "vault/services.py": "rotar la clave maestra o comprobar una copia revisa lo de todas",
     "config/asgi.py": "pregunta si la base responde",
+    "connectors/database.py": "abre un cursor en la base externa del conector, no en la de KronMCP",
 }
 # Rutas que no enseñan datos de una organización, y por qué. Una con datos se pide desde otra
 # organización y debe dar 404: esa prueba entra en el mismo cambio que la ruta.

@@ -81,7 +81,7 @@ Cada uno es una carpeta en la raíz, como en KronIAM. Las dependencias van en un
 | `engine` | Ejecutar lo publicado, sobre Agnara. Puro | `core`, `tools` |
 | `upstream` | Cliente de servidores MCP ajenos. Puro | `core`, `tools` |
 | `gateway` | Servidor MCP que ven los clientes. Puro | `core`, `tools`, `engine` |
-| `connectors` | API y servicios como herramientas: OpenAPI 3.0/3.1, REST escrito a mano, GraphQL con consultas fijadas, KronRAG opcional y el hospedador `ConnectorHost` sobre el paquete independiente `kronmcp-connector`. Puro | `core`, `tools` |
+| `connectors` | API y servicios como herramientas: OpenAPI 3.0/3.1, REST escrito a mano, GraphQL con consultas fijadas, KronRAG opcional, bases de datos controladas (PostgreSQL y MySQL) y el hospedador `ConnectorHost` sobre `kronmcp-connector`. Puro | `core`, `tools` |
 | `runner` | Hablar con el proceso aislado que ejecuta STDIO y código (E4). Puro | `core`, `tools` |
 | `audit` | Eventos de administración: quién, qué y cuándo | `core` |
 | `vault` | Columnas cifradas: guardar un secreto, leerlo y renovarlo | `core` |
