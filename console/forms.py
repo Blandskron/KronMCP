@@ -125,6 +125,20 @@ class ToolPublishForm(forms.Form):
     )
 
 
+class ToolTestForm(forms.Form):
+    arguments_json = forms.CharField(
+        label="Argumentos (objeto JSON)",
+        required=False,
+        initial="{}",
+        widget=forms.Textarea(attrs={"class": "k-input", "rows": 5, "spellcheck": "false"}),
+    )
+    confirm_real = forms.BooleanField(
+        label="Confirmo que esta prueba realiza una ejecución real contra el servidor remoto",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "k-check"}),
+    )
+
+
 class GatewayCreateForm(forms.Form):
     slug = forms.CharField(
         label="Identificador (slug)",

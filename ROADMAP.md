@@ -9,7 +9,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
-| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 8 |
+| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 5 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
@@ -52,8 +52,7 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T1-11 | Probar una herramienta | P0 | — | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
-| T2-08 | Playground | P1 | T1-11 | Formularios desde el esquema, simulación frente a ejecución real, tiempos e historial sin secretos | 5 |
+| T2-08 | Playground | P1 | — | Formularios desde el esquema, simulación frente a ejecución real, tiempos e historial sin secretos | 5 |
 
 ## E3. Identidad y ecosistema
 

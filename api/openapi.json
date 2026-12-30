@@ -1006,6 +1006,74 @@
           "state"
         ],
         "type": "object"
+      },
+      "ToolTestOutcome": {
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "items": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "execution": {
+            "type": "string"
+          },
+          "is_error": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "milliseconds": {
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "structured": {
+            "oneOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "content",
+          "execution",
+          "is_error",
+          "message",
+          "milliseconds",
+          "ok",
+          "structured",
+          "tool_name"
+        ],
+        "type": "object"
+      },
+      "ToolTestRequest": {
+        "properties": {
+          "arguments": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "confirm_real": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -3534,6 +3602,92 @@
           }
         ],
         "summary": "Publica o renombra una herramienta aceptada en el extremo general /mcp.",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{org_id}/tools/{tool_id}/test/": {
+      "post": {
+        "description": "Base para las vistas JSON de la API v1: sesión de Django, nunca claves de cliente MCP.",
+        "operationId": "test_tool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolTestOutcome"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Ejecuta de verdad una herramienta aceptada con los mismos controles que un cliente.",
         "tags": [
           "organizations"
         ]

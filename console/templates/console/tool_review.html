@@ -121,6 +121,68 @@
 </section>
 {% endif %}
 
+{% if can_publish and tool.accepted and tool.state.value != "missing" %}
+<section class="k-card k-stack">
+  <h2>Probar herramienta (ejecución real)</h2>
+  <div class="k-alert" data-status="warning">
+    <strong>Ejecución real:</strong> esta prueba envía una llamada real al servidor remoto con las mismas reglas de validación, política de red, resiliencia y aprobación que un cliente MCP.
+  </div>
+  {% if tool.state.value == "changed" %}
+  <div class="k-alert" data-status="info">
+    Se ejecutará la última definición aceptada, igual que en un cliente MCP, no los cambios pendientes sin revisar.
+  </div>
+  {% endif %}
+  <form method="post" class="k-stack" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="test">
+    {{ test_form.as_div }}
+    <div>
+      <button type="submit" class="k-button">Ejecutar prueba real</button>
+    </div>
+  </form>
+  {% if test_outcome %}
+  <div class="k-stack">
+    <h3>Resultado de la prueba real</h3>
+    <dl class="k-form-grid">
+      <div>
+        <dt class="k-muted">Estado</dt>
+        <dd>
+          {% if test_outcome.ok %}
+          <span class="k-badge" data-status="success">ok</span>
+          {% else %}
+          <span class="k-badge" data-status="error">{{ test_outcome.outcome_label }}</span>
+          {% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt class="k-muted">Ejecución</dt>
+        <dd><code>{{ test_outcome.execution }}</code></dd>
+      </div>
+      <div>
+        <dt class="k-muted">Duración</dt>
+        <dd>{{ test_outcome.milliseconds }} ms</dd>
+      </div>
+    </dl>
+    {% if test_outcome.message %}
+    <p>{{ test_outcome.message }}</p>
+    {% endif %}
+    {% if test_content_json %}
+    <div>
+      <p class="k-muted">Contenido devuelto (escapado, sin interpretar)</p>
+      <pre class="k-code-block">{{ test_content_json }}</pre>
+    </div>
+    {% endif %}
+    {% if test_structured_json %}
+    <div>
+      <p class="k-muted">Salida estructurada</p>
+      <pre class="k-code-block">{{ test_structured_json }}</pre>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if can_publish and tool.accepted %}
 <section class="k-card k-stack">
   <h2>Publicación en /mcp</h2>

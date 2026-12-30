@@ -5,12 +5,14 @@ from datetime import timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
+from config.execution import run_publication
 from core import master_key
 from core.cipher import Purpose
 from core.master_key import MasterKeyMissing
 from core.settings import Settings, load
 
 KRONMCP = load(os.environ)
+KRONMCP_TOOL_RUNNER = run_publication
 
 
 def _database(settings: Settings) -> dict[str, Any]:

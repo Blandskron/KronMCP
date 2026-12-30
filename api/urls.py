@@ -55,6 +55,11 @@ urlpatterns = [
         name="api-v1-tool-publish",
     ),
     path(
+        "organizations/<uuid:org_id>/tools/<uuid:tool_id>/test/",
+        views.ToolTestView.as_view(),
+        name="api-v1-tool-test",
+    ),
+    path(
         "organizations/<uuid:org_id>/tools/<uuid:tool_id>/grants/",
         views.ToolGrantListView.as_view(),
         name="api-v1-tool-grants",
