@@ -15,13 +15,15 @@ from starlette.routing import BaseRoute, Mount, Route
 
 from access.api_keys import identify, key_context
 from connectors.api import Api
+from connectors.kronrag import KronRagConnector
 from core import master_key
 from core.changes import ChangeHub, default_hub
 from core.cipher import Cipher, Purpose
 from core.elicitation import ElicitationStateCodec
 from core.net import Guard
 from core.oauth import OAuthClaims, OAuthUnavailable, OAuthVerifier, protected_resource_metadata
-from core.settings import Settings
+from core.secret import Secret
+from core.settings import KronRagSettings, Settings
 from core.telemetry import Metrics, configure_tracing, shutdown_tracing
 from engine.engine import Engine, GetPrompt, Identity, Invoke, ReadResource, Record, log
 from engine.resilience import Policy, Resilience
@@ -45,7 +47,8 @@ from registry.gateways import granted_in_gateway
 from registry.models import Gateway, McpServer
 from registry.oauth import granted_to_oauth
 from registry.publishing import Granted, granted_to
-from registry.upstream_auth import resolve_server_for_caller
+from registry.services import reach
+from registry.upstream_auth import resolve_person_oauth_token, resolve_server_for_caller
 from tenancy.models import Organization
 from tenancy.network import EffectiveNetwork, effective_network
 from tools.capabilities import PromptGetResult, ResourceReadResult
@@ -86,17 +89,62 @@ def _invoke(
     servers: dict[str, McpServer],
     upstream: Upstream,
     api: Api,
+    guard: Guard,
     *,
     installation_private: frozenset[str],
     project_id: UUID | None = None,
     principal_subject: str | None = None,
+    principal_roles: frozenset[str] = frozenset(),
+    kronrag: KronRagSettings | None = None,
 ) -> Invoke:
     async def call(publication: Publication, arguments: dict[str, Any]) -> Result:
+        model = servers[publication.server]
+        if kronrag is not None and model.url.rstrip("/") == kronrag.url.rstrip("/"):
+            # KronRAG opcional: clave de servicio + permiso personal (X-KronRAG-User-Token o OAuth).
+            def _resolve_kronrag() -> tuple[Secret[str], Secret[str] | None]:
+                try:
+                    static_server = reach(model)
+                    if static_server.credential is not None:
+                        raw_val = static_server.credential.value.reveal()
+                        if raw_val.lower().startswith("bearer "):
+                            raw_val = raw_val[7:]
+                        service_key = Secret(raw_val)
+                    else:
+                        service_key = kronrag.api_key
+                    person_tok = resolve_person_oauth_token(
+                        model,
+                        principal_subject=principal_subject,
+                        installation_private=installation_private,
+                    )
+                    return service_key, person_tok
+                finally:
+                    connection.close()
+
+            service_key, person_tok = await anyio.to_thread.run_sync(_resolve_kronrag)
+            principals: tuple[str, ...] = ()
+            if person_tok is None and principal_subject:
+                principals = (
+                    f"user:{principal_subject}",
+                    *(f"role:{role}" for role in sorted(principal_roles)),
+                )
+            connector = KronRagConnector(
+                guard,
+                url=kronrag.url,
+                api_key=service_key,
+                allowed_knowledge_bases=frozenset(kronrag.knowledge_base_ids),
+            )
+            return await connector.call(
+                publication.definition.name,
+                arguments,
+                person_token=person_tok,
+                principals=principals,
+            )
+
         # La credencial se abre o renueva aquí, solo si se va a usar, sin reenviar la del cliente.
         def _resolve() -> Server:
             try:
                 return resolve_server_for_caller(
-                    servers[publication.server],
+                    model,
                     project_id=project_id,
                     principal_subject=principal_subject,
                     installation_private=installation_private,
@@ -243,7 +291,9 @@ def _access_for(
     gateway_id: UUID | None = None,
     project_id: UUID | None = None,
     principal_subject: str | None = None,
+    principal_roles: frozenset[str] = frozenset(),
     capabilities: GrantedCapabilities | None = None,
+    kronrag: KronRagSettings | None = None,
 ) -> Access:
     caps = capabilities or GrantedCapabilities()
     publications = [item.publication for item in granted]
@@ -272,9 +322,12 @@ def _access_for(
                 servers,
                 upstream,
                 api,
+                guard,
                 installation_private=installation_private,
                 project_id=project_id,
                 principal_subject=principal_subject,
+                principal_roles=principal_roles,
+                kronrag=kronrag,
             ),
             observe=observe,
             resilience=resilience,
@@ -350,6 +403,7 @@ def _authenticate(
             organization_id=org_id,
             project_id=project_id,
             capabilities=caps,
+            kronrag=settings.kronrag,
         )
 
     def read_oauth(claims: OAuthClaims) -> Access | None:
@@ -380,6 +434,8 @@ def _authenticate(
             installation_private=settings.private_servers,
             organization_id=org_id,
             principal_subject=claims.subject,
+            principal_roles=claims.roles,
+            kronrag=settings.kronrag,
         )
 
     async def authenticate(key: str) -> Access | None:
@@ -437,6 +493,7 @@ def _authenticate_gateway(
             organization_id=org_id,
             gateway_id=gateway_id,
             project_id=project_id,
+            kronrag=settings.kronrag,
         )
 
     def read_oauth(claims: OAuthClaims, gateway_id: UUID) -> Access | None:
@@ -479,6 +536,8 @@ def _authenticate_gateway(
             gateway_id=gateway_id,
             project_id=project_id,
             principal_subject=claims.subject,
+            principal_roles=claims.roles,
+            kronrag=settings.kronrag,
         )
 
     async def authenticate(key: str, gateway: str) -> Access | None:

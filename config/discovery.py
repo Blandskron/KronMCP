@@ -7,6 +7,7 @@ import anyio
 from django.conf import settings
 
 from connectors.api import Api
+from connectors.kronrag import discover_kronrag
 from core.errors import UpstreamUnavailable
 from core.net import Guard
 from tools.server import Discovery, Server
@@ -32,7 +33,20 @@ def discover_for(organization: Organization) -> Callable[[Server], Discovery]:
     return lambda server: ask(server, allowed)
 
 
+def _is_configured_kronrag(server: Server) -> bool:
+    try:
+        kronrag = settings.KRONMCP.kronrag
+    except Exception:
+        return False
+    if kronrag is None:
+        return False
+    return server.url.rstrip("/") == kronrag.url.rstrip("/")
+
+
 def ask(server: Server, private: frozenset[str]) -> Discovery:
+    if _is_configured_kronrag(server) and settings.KRONMCP.kronrag is not None:
+        return discover_kronrag(default_knowledge_bases=settings.KRONMCP.kronrag.knowledge_base_ids)
+
     async def go() -> Discovery:
         guard = Guard(private=private)
         with anyio.fail_after(MAX_SECONDS):
