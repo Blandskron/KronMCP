@@ -343,6 +343,7 @@ def granted_in_gateway(key: UUID, gateway: UUID) -> tuple[Granted, ...] | None:
             "gateway_tool__tool__server_id",
             "gateway_tool__tool__accepted_id",
             "gateway_tool__tool__accepted__effects",
+            "gateway_tool__tool__accepted__repeatable",
         )
     )
     return materialize(allowed)

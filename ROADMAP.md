@@ -9,7 +9,7 @@ Este es el único plan y **solo lleva lo pendiente**. Lo terminado se quita de a
 | Etapa | Versión | Al terminar se puede… | Puntos |
 |---|---|---|---|
 | [E1](#e1-un-archivo-un-mcp) | 0.1 | Integrar un proyecto con un archivo y un agente, sin abrir un panel | 5 |
-| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 45 |
+| [E2](#e2-personas-y-equipos) | 0.2 | Administrarlo desde una consola, con roles y métricas | 40 |
 | [E3](#e3-identidad-y-ecosistema) | 0.3 | Que cada persona use sus propios permisos en KronDocs, KronLearn y otros | 59 |
 | [E4](#e4-más-orígenes) | 0.4 | Convertir en MCP lo que no es ni una API ni un servidor remoto | 70 |
 | [E5](#e5-gobernanza) | 0.5 | Aprobar, limitar y demostrar cada acción sensible | 55 |
@@ -55,7 +55,6 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 | T1-10 | Consola | P0 | — | Todo lo que hace el archivo, en pantalla: servidores, revisión con sus diferencias, permisos, claves, personas y auditoría. Con KronDesignSystem, claro y oscuro, teclado y móvil. Una prueba recorre cada ruta con un usuario de otra organización y obtiene 404 | 13 |
 | T1-11 | Probar una herramienta | P0 | T1-10 | Ejecución **real**, avisada como tal, con las mismas reglas que un cliente | 3 |
 | T2-08 | Playground | P1 | T1-11 | Formularios desde el esquema, simulación frente a ejecución real, tiempos e historial sin secretos | 5 |
-| T2-09 | Resiliencia | P0 | — | Salud, corte por servidor y reintento **solo** de lo declarado repetible. Un servidor lento no retrasa a los demás | 5 |
 | T2-10 | Observabilidad | P0 | — | Una llamada se sigue de punta a punta con OpenTelemetry; métricas de Prometheus; una prueba busca secretos en trazas y registros | 8 |
 | T2-11 | API de administración v1 | P0 | — | Mismos servicios que la consola y el archivo; OpenAPI; un cambio incompatible hace fallar la CI | 8 |
 | T2-13 | Red por organización | P1 | — | Destinos y orígenes admitidos por organización, dentro de lo que permita la instalación | 3 |
@@ -79,14 +78,14 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T3-01 | Runner aislado y STDIO | P0 | T2-09 | Otro contenedor, sin red por defecto, sin root, con topes de CPU, memoria y tiempo. Pruebas de escape: ni archivos, ni secretos, ni red de KronMCP | 13 |
+| T3-01 | Runner aislado y STDIO | P0 | — | Otro contenedor, sin red por defecto, sin root, con topes de CPU, memoria y tiempo. Pruebas de escape: ni archivos, ni secretos, ni red de KronMCP | 13 |
 | T3-05 | Funciones de Python | P1 | T3-01 | Solo en el runner, con dependencias fijadas y revisadas | 5 |
 | T3-03 | API sin OpenAPI y GraphQL | P1 | — | REST escrito a mano y consultas GraphQL fijadas al publicar, no por el cliente | 8 |
 | T3-04 | Constructor en la consola | P1 | T1-10 | Crear, versionar, clonar, exportar e importar; hacerlo público es un paso aparte | 8 |
 | T3-06 | Contrato de conectores | P0 | — | Paquete aparte que declara destinos, permisos y secretos; suite de conformidad y ejemplo de un tercero | 8 |
 | T3-07 | Bases de datos con control | P1 | T3-06 | PostgreSQL y MySQL: consultas aprobadas con parámetros, usuario de solo lectura, tope de filas | 5 |
 | T3-10 | Webhooks | P1 | T2-11 | Salientes firmados y con reintento; entrantes con firma, fecha y sin repetición | 5 |
-| T4-01 | Trabajos y workers | P0 | T2-09 | Cola en la base de datos, cancelación, bandeja de fallidos; un worker muerto no pierde ni repite un trabajo con efectos | 8 |
+| T4-01 | Trabajos y workers | P0 | — | Cola en la base de datos, cancelación, bandeja de fallidos; un worker muerto no pierde ni repite un trabajo con efectos | 8 |
 | T4-02 | Idempotencia | P0 | T4-01 | Repetir con la misma clave devuelve el primer resultado, también tras un reinicio | 5 |
 | T4-03 | Tareas largas en MCP | P1 | T4-01 | La extensión oficial de tareas, sin perder permisos entre consultas | 5 |
 
@@ -107,7 +106,7 @@ Lo mínimo para cumplir la meta. La consola espera a la E2: un agente no la nece
 
 | ID | Tarea | Prioridad | Depende de | Está hecho cuando | Puntos |
 |---|---|---|---|---|---|
-| T6-01 | Réplicas | P0 | T2-09 | Matar una réplica no pierde peticiones nuevas; límites compartidos con Valkey, opcional | 8 |
+| T6-01 | Réplicas | P0 | — | Matar una réplica no pierde peticiones nuevas; límites compartidos con Valkey, opcional | 8 |
 | T6-02 | Kubernetes | P1 | T6-01 | Chart probado en CI con un clúster efímero; runner por contenedor | 8 |
 | T6-03 | Rendimiento y resiliencia | P0 | T6-01 | Límites publicados y repetibles; base caída, red lenta y servidores hostiles a la vez | 8 |
 | T6-04 | Recuperación ante desastre | P0 | T6-01 | Ensayo completo con tiempos medidos | 5 |

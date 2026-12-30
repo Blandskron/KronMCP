@@ -61,3 +61,21 @@ class InvalidResult(KronError):
     """Se ejecutó, pero el resultado no cumple lo que la herramienta declara."""
 
     code = "invalid_result"
+
+
+class UpstreamTimeout(KronError):
+    """Se agotó el plazo hacia el servidor: la operación pudo ejecutarse."""
+
+    code = "timeout"
+
+
+class CircuitOpen(KronError):
+    """El servidor está en pausa temporal tras fallos repetidos. No se envió nada."""
+
+    code = "circuit_open"
+
+
+class ServerBusy(KronError):
+    """El servidor tiene demasiadas llamadas en curso. No se envió nada."""
+
+    code = "server_busy"

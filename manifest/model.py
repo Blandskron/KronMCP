@@ -49,6 +49,7 @@ class ToolEntry:
     effects: frozenset[Effect]
     fingerprint: str
     alias: str
+    repeatable: bool = False
 
 
 @dataclass(frozen=True)
@@ -140,7 +141,13 @@ def _server(slug: str, data: Mapping[str, Any], problems: list[str]) -> ServerEn
             problems.append(f"{where}.tools.{name}: el nombre público no cabe. Ponle un alias.")
             continue
         effects = frozenset(map(Effect, entry["effects"]))
-        tools.append(ToolEntry(name, public, effects, entry["fingerprint"], alias))
+        repeatable = bool(entry.get("repeatable", False))
+        if repeatable and Effect.IRREVERSIBLE in effects:
+            problems.append(
+                f"{where}.tools.{name}: una herramienta irreversible no puede ser repetible."
+            )
+            continue
+        tools.append(ToolEntry(name, public, effects, entry["fingerprint"], alias, repeatable))
     return ServerEntry(
         slug,
         url,

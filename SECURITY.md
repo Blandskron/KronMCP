@@ -45,7 +45,7 @@ Qué se protege, de quién y con qué. **Hecho** lleva una prueba enlazada; lo d
 | A-13 | Código ajeno en el proceso | No se ejecuta: STDIO y funciones no se admiten hasta el runner aislado | Hecho por ausencia. Runner, en T3-01 |
 | A-14 | Dependencias o CI comprometidas | Versiones con hash, imágenes por digest, acciones por SHA, SBOM y escáner; la CI no tiene secretos | Hecho: [suministro](tests/test_supply_chain.py). Firma, en T1-15 |
 | A-15 | Una página web usa el gateway desde el navegador | `Host` y `Origin` con lista de admitidos, cerrada por defecto | Hecho: [extremo a extremo](tests/test_end_to_end.py) |
-| A-16 | Repetir una operación con efectos | Un envío por llamada; el error dice si pudo ejecutarse | Hecho: [motor](tests/test_engine.py), [extremo a extremo](tests/test_end_to_end.py) |
+| A-16 | Repetir una operación con efectos | Un envío por llamada por defecto; reintento solo si una persona declara la herramienta repetible (nunca `irreversible` ni desde anotaciones ajenas); el error dice si pudo ejecutarse | Hecho: [motor](tests/test_engine.py), [extremo a extremo](tests/test_end_to_end.py) y [resiliencia](tests/test_resilience.py) |
 | A-17 | Token de otro servicio o de otro emisor | Audiencia y emisor obligatorios | T2-06 |
 | A-18 | Fuerza bruta contra cuentas o claves | Claves aleatorias largas; bloqueo progresivo por cuenta y por dirección; la misma respuesta exista o no la cuenta | Hecho: [cuentas](tests/test_access.py), [claves](tests/test_api_keys.py) |
 | A-19 | HTML ajeno en la consola | Todo texto de un servidor se escapa; política de contenido sin código en línea | T1-10 |

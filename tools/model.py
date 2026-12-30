@@ -135,6 +135,8 @@ class Publication:
     effects: frozenset[Effect]
     # Sin decir nada, lo peligroso pide aprobación. Quitarla es una decisión explícita.
     approval: bool | None = field(default=None)
+    # Solo se reintenta una llamada si una persona la declaró explícitamente repetible (ADR-11).
+    repeatable: bool = False
 
     def __post_init__(self) -> None:
         if not PUBLIC_NAME.fullmatch(self.name):
@@ -143,6 +145,8 @@ class Publication:
             raise ValueError("identificador de servidor no válido")
         if not self.effects:
             raise ValueError("una herramienta sin clasificar no se publica")
+        if self.repeatable and Effect.IRREVERSIBLE in self.effects:
+            raise ValueError("una herramienta irreversible no puede declararse repetible")
 
     @property
     def needs_approval(self) -> bool:

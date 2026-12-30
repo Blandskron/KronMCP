@@ -91,6 +91,8 @@ class Revision(OrganizationOwned):
     definition = models.TextField()
     # Valores de ``Effect``, ordenados.
     effects = models.JSONField()
+    # Solo se reintenta si una persona declara explícitamente que es repetible (ADR-11).
+    repeatable = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:

@@ -195,7 +195,7 @@ class _Work:
                 "Léela otra vez antes de cambiarla."
             )
         else:
-            accept_tool(tool, entry.fingerprint, entry.effects, SERVER)
+            accept_tool(tool, entry.fingerprint, entry.effects, SERVER, repeatable=entry.repeatable)
             effects = ", ".join(sorted(entry.effects))
             operation = Definition.load(tool.offered).operation
             self.change("tool.accept", where, f"{effects}  {operation or ''}".rstrip())
@@ -284,6 +284,7 @@ def _is_accepted(tool: ServerTool, entry: ToolEntry) -> bool:
         tool.accepted is not None
         and fingerprint(tool.accepted.definition) == entry.fingerprint
         and tool.accepted.effects == sorted(entry.effects)
+        and tool.accepted.repeatable == entry.repeatable
     )
 
 

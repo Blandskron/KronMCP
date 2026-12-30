@@ -205,7 +205,14 @@ def check_server(server: McpServer, by: Author, discover: Discover) -> Discovery
 
 
 @transaction.atomic
-def accept_tool(tool: ServerTool, seen: str, effects: Iterable[Effect], by: Author) -> Revision:
+def accept_tool(
+    tool: ServerTool,
+    seen: str,
+    effects: Iterable[Effect],
+    by: Author,
+    *,
+    repeatable: bool = False,
+) -> Revision:
     """``seen`` es la huella de lo que la persona leyó: si ya no es lo que hay, no vale."""
     actor = authorize(
         by, Permission.TOOL_ACCEPT, tool.organization, server_id=tool.server_id, tool_id=tool.pk
@@ -213,6 +220,8 @@ def accept_tool(tool: ServerTool, seen: str, effects: Iterable[Effect], by: Auth
     classified = sorted({Effect(effect).value for effect in effects})
     if not classified:
         raise CannotAccept("Una herramienta sin clasificar no se acepta.")
+    if repeatable and Effect.IRREVERSIBLE.value in classified:
+        raise CannotAccept("Una herramienta irreversible no puede declararse repetible.")
     rows = ServerTool.objects.in_organization(tool.organization)
     current = rows.select_for_update().filter(pk=tool.pk).first()
     if current is None or current.state is State.MISSING:
@@ -220,22 +229,30 @@ def accept_tool(tool: ServerTool, seen: str, effects: Iterable[Effect], by: Auth
     if current.fingerprint != seen:
         raise CannotAccept("La definición cambió mientras la leías. Revísala otra vez.")
     before = current.accepted
-    if before and (before.definition, before.effects) == (current.offered, classified):
+    if before and (before.definition, before.effects, before.repeatable) == (
+        current.offered,
+        classified,
+        repeatable,
+    ):
         return before
     revision = Revision.objects.create(
         organization_id=tool.organization_id,
         tool=current,
         definition=current.offered,
         effects=classified,
+        repeatable=repeatable,
     )
     current.accepted = revision
     current.save(update_fields=["accepted"])
+    details: dict[str, str | int] = {"revision": str(revision.id)}
+    if repeatable:
+        details["repeatable"] = True
     record(
         "tool.accepted",
         actor,
         target=str(tool.pk),
         organization=tool.organization_id,
-        revision=str(revision.id),
+        **details,
     )
     return revision
 

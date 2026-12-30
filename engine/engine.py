@@ -40,6 +40,7 @@ from agnara.execution import (
 from agnara.execution import invoke_result as run
 
 from core.errors import InvalidResult, KronError, UnknownTool
+from engine.resilience import Resilience
 from tools.model import NEEDS_APPROVAL, Publication, Result
 from tools.schema import Checker, InvalidValue
 
@@ -142,13 +143,23 @@ def _capability(name: str) -> CapabilityId:
     return CapabilityId("tools", f"t_{name.replace('-', '_')}_{digest}")
 
 
-def _compile(publication: Publication, invoke: Invoke) -> ExecutionPlan:
+def _compile(
+    publication: Publication,
+    invoke: Invoke,
+    resilience: Resilience | None = None,
+    server_key: Callable[[Publication], str] | None = None,
+) -> ExecutionPlan:
     output = publication.definition.output
     checker = Checker(output) if output else None
 
     async def handler(arguments: Arguments) -> Result | Failure:
         try:
-            result = await invoke(publication, dict(arguments))
+            payload = dict(arguments)
+            if resilience is not None:
+                key = server_key(publication) if server_key else publication.server
+                result = await resilience.call(key, publication, invoke, payload)
+            else:
+                result = await invoke(publication, payload)
             if checker and not result.is_error:
                 try:
                     checker.check(result.structured)
@@ -217,6 +228,8 @@ class Engine:
         *,
         timeout: float = 30,
         observe: Callable[[Record], None] = log,
+        resilience: Resilience | None = None,
+        server_key: Callable[[Publication], str] | None = None,
     ) -> None:
         # Orden estable: los clientes guardan la lista y los modelos reutilizan su contexto.
         ordered = sorted(publications, key=lambda item: item.name)
@@ -229,6 +242,8 @@ class Engine:
         self._plans: dict[str, ExecutionPlan] = {}
         self._timeout = timeout
         self._observe = observe
+        self._resilience = resilience
+        self._server_key = server_key
         self._container = DIContainer(DIRegistry())
 
     def visible(self, identity: Identity) -> tuple[Publication, ...]:
@@ -248,7 +263,9 @@ class Engine:
             raise UnknownTool("No existe esa herramienta.")
         plan = self._plans.get(name)
         if plan is None:
-            plan = self._plans[name] = _compile(publication, self._invoke)
+            plan = self._plans[name] = _compile(
+                publication, self._invoke, self._resilience, self._server_key
+            )
         invocation = Invocation(
             capability_id=plan.definition.id,
             payload={"arguments": dict(arguments)},
